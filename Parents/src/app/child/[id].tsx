@@ -1,22 +1,22 @@
 // One child: details, receipts (paid items and whether they were collected), control numbers to pay, things given out.
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import ChildPhoto from '@/components/child-photo';
 import { Icon } from '@/components/icons';
 import { PAD, C, Card, Empty, ErrorText, Loading, Pill, Row, Screen, Section, Tabs, nice, s, schoolColor } from '@/components/ui';
-import { api, type Bill, type Child, type Issued, type Notice, type Receipt } from '@/lib/api';
+import { api, type Bill, type Child, type ChildFees, type Issued, type Notice, type Receipt, type ResultCard, type ResultPaper } from '@/lib/api';
 import { fmtDate, tsh } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
-type Tab = 'overview' | 'receipts' | 'bills' | 'issued';
+type Tab = 'overview' | 'receipts' | 'bills' | 'fees' | 'results' | 'issued';
 type Data = { child: Child; receipts: Receipt[]; bills: Bill[]; issued: Issued[]; notices: Notice[] };
 
 export default function ChildScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab: tabParam } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { t } = useSession();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(tabParam === 'results' || tabParam === 'fees' ? tabParam : 'overview');
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -60,15 +60,63 @@ export default function ChildScreen() {
             { value: 'overview', label: t('overview'), icon: 'overview' },
             { value: 'receipts', label: t('receipts'), icon: 'receipt' },
             { value: 'bills', label: t('bills'), icon: 'card', count: pendingBills },
+            { value: 'fees', label: t('feesTab'), icon: 'card' },
+            { value: 'results', label: t('results'), icon: 'receipt' },
             { value: 'issued', label: t('issued'), icon: 'hand' },
           ]} />
         </View>
         {tab === 'overview' && <Overview d={d} />}
         {tab === 'receipts' && (d.receipts.length ? d.receipts.map((r) => <ReceiptCard key={r.id} r={r} />) : <Card><Empty icon="receipt">{t('noReceipts')}</Empty></Card>)}
         {tab === 'bills' && (d.bills.length ? d.bills.map((b) => <BillCard key={b.id} b={b} childId={Number(id)} onSent={load} />) : <Card><Empty icon="card">{t('noBills')}</Empty></Card>)}
+        {tab === 'fees' && <FeesPane id={Number(id)} />}
+        {tab === 'results' && <ResultsPane id={Number(id)} />}
         {tab === 'issued' && (d.issued.length ? <Card>{d.issued.map((x) => <IssuedRow key={x.id} x={x} />)}</Card> : <Card><Empty icon="hand">{t('noIssued')}</Empty></Card>)}
       </ScrollView>
     </Screen>
+  );
+}
+
+function FeesPane({ id }: { id: number }) {
+  const { t } = useSession();
+  const [d, setD] = useState<ChildFees | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { api<ChildFees>('GET', `/children/${id}/fees`, undefined, t('netError')).then(setD).catch((e) => setError((e as Error).message)); }, [id, t]);
+  if (error) return <ErrorText error={error} />;
+  if (!d) return <Loading />;
+  return (
+    <Card>
+      <Row label={t('due')} value={tsh(d.due)} />
+      <Row label={t('paid')} value={tsh(d.paid)} />
+      <Row label={t('balance')} value={tsh(d.balance)} />
+      {!d.lines.length && !d.payments.length ? <Empty icon="card">{t('noFees')}</Empty> : null}
+      {d.payments.map((p) => <Row key={p.id} label={p.number} value={tsh(p.amount)} />)}
+    </Card>
+  );
+}
+
+function ResultsPane({ id }: { id: number }) {
+  const { t } = useSession();
+  const [papers, setPapers] = useState<ResultPaper[] | null>(null);
+  const [cards, setCards] = useState<ResultCard[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api<{ papers: ResultPaper[]; cards: ResultCard[] }>('GET', `/children/${id}/results`, undefined, t('netError'))
+      .then((d) => { setPapers(d.papers); setCards(d.cards); }).catch((e) => setError((e as Error).message));
+  }, [id, t]);
+  if (error) return <ErrorText error={error} />;
+  if (!papers || !cards) return <Loading />;
+  if (!papers.length && !cards.length) return <Card><Empty icon="receipt">{t('noResults')}</Empty></Card>;
+  return (
+    <>
+      {cards.map((c) => (
+        <Card key={c.id}>
+          <Text style={{ fontWeight: '800' }}>{t('results')} · {c.year} T{c.term}</Text>
+          <Row label={t('average')} value={`${c.average}%`} />
+          {(c.subjects || []).map((s, i) => <Row key={i} label={s.subject} value={`${s.total}/${s.max}`} />)}
+        </Card>
+      ))}
+      {papers.map((p) => <Card key={p.id}><Row label={`${p.subject} · ${p.year} T${p.term}`} value={`${p.percent}%`} /></Card>)}
+    </>
   );
 }
 
@@ -100,7 +148,6 @@ function Overview({ d }: { d: Data }) {
           <Text style={st.when}>{fmtDate(lang, n.at, true)}{n.ref ? `  ·  ${n.ref}` : ''}</Text>
         </View>
       ))}</Card> : <Card><Empty icon="bell">{t('noNotices')}</Empty></Card>}
-      <View style={st.soonRow}><Icon name="sparkle" size={16} color={C.muted} /><Text style={st.soon}>{t('comingSoon')}</Text></View>
     </>
   );
 }

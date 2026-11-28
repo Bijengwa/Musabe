@@ -1,7 +1,7 @@
 // Notices about all the children (or one), newest first. Opening this screen marks them as seen.
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icons';
 import { BAR_SPACE, PAD, Button, C, Card, Empty, ErrorText, Loading, Screen, Tabs, nice } from '@/components/ui';
@@ -9,7 +9,7 @@ import { api, type Me, type Notice } from '@/lib/api';
 import { fmtDate } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
-const KIND_ICON: Record<Notice['kind'], IconName> = { given: 'hand', issued: 'box', returned: 'check', receipt: 'receipt' };
+const KIND_ICON: Record<Notice['kind'], IconName> = { given: 'hand', issued: 'box', returned: 'check', receipt: 'receipt', report: 'receipt', announce: 'bell' };
 
 export default function Notices() {
   const { t, lang } = useSession();
@@ -35,7 +35,7 @@ export default function Notices() {
     api<Me>('GET', '/me').then((m) => setKids(m.children.map((c) => ({ id: c.id, name: nice(c.firstName) })))).catch(() => {});
   }, [load]));
   const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
-  const KIND: Record<Notice['kind'], string> = { given: t('k_given'), issued: t('k_issued'), returned: t('k_returned'), receipt: t('k_receipt') };
+  const KIND: Record<Notice['kind'], string> = { given: t('k_given'), issued: t('k_issued'), returned: t('k_returned'), receipt: t('k_receipt'), report: t('k_report'), announce: t('k_announce') };
 
   return (
     <Screen title={t('notices')} back={false} tab="notices">
@@ -52,6 +52,7 @@ export default function Notices() {
           ListEmptyComponent={<Card><Empty icon="bell">{t('noNotices')}</Empty></Card>}
           ListFooterComponent={more ? <Button kind="plain" label={t('more')} onPress={() => load(list[list.length - 1]?.id)} /> : undefined}
           renderItem={({ item: n }) => (
+            <Pressable onPress={() => { if (n.childId && n.link === 'results') router.push(`/child/${n.childId}?tab=results`); }}>
             <Card>
               <View style={st.top}>
                 <View style={[st.icon, n.unread && { backgroundColor: C.goldSoft }]}>
@@ -67,6 +68,7 @@ export default function Notices() {
               <Text style={st.body}>{n.body}</Text>
               {n.ref ? <Text style={st.ref}>{n.ref}</Text> : null}
             </Card>
+            </Pressable>
           )} />
       )}
     </Screen>

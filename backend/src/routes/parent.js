@@ -295,6 +295,42 @@ router.get('/children/:id/issued', async (req, res) => {
     comesBack: !!r.copy_id, returned: r.returned, returnedAt: r.returned_at })) });
 });
 
+// Released subject results (primary and secondary) and released primary report cards.
+router.get('/children/:id/results', async (req, res) => {
+  const s = await myChild(req);
+  const papers = await db('academic_exam_marks as m').join('academic_exam_papers as p', 'p.id', 'm.paper_id')
+    .join('academic_subjects as sub', 'sub.id', 'p.subject_id')
+    .where({ 'm.student_id': s.id, 'p.status': 'released' })
+    .orderBy('p.year', 'desc').orderBy('p.term').orderBy('sub.name')
+    .select('p.id', 'p.title', 'p.year', 'p.term', 'p.total_marks', 'sub.name as subject', 'm.total', 'm.percent', 'm.grade');
+  const cards = await db('academic_primary_report_cards').where({ student_id: s.id, status: 'released' })
+    .orderBy('year', 'desc').orderBy('term', 'desc')
+    .select('id', 'year', 'term', 'subjects', 'total', 'average', 'position', 'out_of', 'grade');
+  res.json({
+    papers: papers.map((p) => ({ id: p.id, title: p.title, subject: p.subject, year: p.year, term: p.term, total: Number(p.total), max: Number(p.total_marks), percent: Number(p.percent), grade: p.grade })),
+    cards: cards.map((c) => ({ id: c.id, year: c.year, term: c.term, total: Number(c.total), average: Number(c.average), position: c.position, outOf: c.out_of, grade: c.grade, subjects: c.subjects })),
+  });
+});
+
+// School fees (karo) for this child: what is due this year and what has been paid.
+router.get('/children/:id/fees', async (req, res) => {
+  const s = await myChild(req);
+  const year = Number(req.query.year) || new Date().getFullYear();
+  const st = await db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where('s.id', s.id)
+    .select('s.school_id', 's.residence', 'c.level').first();
+  const lines = await db('fee_lines').where({ school_id: st.school_id, year, status: 'approved' });
+  const dueLines = lines.filter((l) => (!l.level || l.level === st.level) && (l.residence === 'all' || l.residence === st.residence));
+  const payments = await db('fee_payments').where({ student_id: s.id, year }).orderBy('paid_on', 'desc')
+    .select('id', 'number', 'amount', 'method', 'reference', 'paid_on', 'status', 'term');
+  const due = dueLines.reduce((n, l) => n + l.amount, 0);
+  const paid = payments.reduce((n, p) => n + p.amount, 0);
+  res.json({
+    year, due, paid, balance: due - paid, residence: st.residence,
+    lines: dueLines.map((l) => ({ name: l.name, amount: l.amount, term: l.term })),
+    payments: payments.map((p) => ({ id: p.id, number: p.number, amount: p.amount, method: p.method, reference: p.reference, paidOn: p.paid_on, status: p.status, term: p.term })),
+  });
+});
+
 // ---------- Notices ----------
 // From the school about the children: items collected, issued, returned, receipts. Newest first, 40 at a time.
 router.get('/notices', async (req, res) => {
@@ -302,8 +338,10 @@ router.get('/notices', async (req, res) => {
   let ids = await childIds(p);
   if (req.query.child) ids = ids.filter((i) => i === Number(req.query.child));
   if (!ids.length) return res.json({ notices: [], unread: 0, more: false });
-  const q = db('parent_notices as n').join('students as s', 's.id', 'n.student_id').join('schools as sc', 'sc.id', 'n.school_id')
-    .whereIn('n.student_id', ids).orderBy('n.id', 'desc').limit(41)
+  const schools = await db('students').whereIn('id', ids).pluck('school_id');
+  const q = db('parent_notices as n').leftJoin('students as s', 's.id', 'n.student_id').join('schools as sc', 'sc.id', 'n.school_id')
+    .where((w) => w.whereIn('n.student_id', ids).orWhere((a) => a.whereNull('n.student_id').whereIn('n.school_id', schools)))
+    .orderBy('n.id', 'desc').limit(41)
     .select('n.id', 'n.student_id', 'n.kind', 'n.title', 'n.body', 'n.ref', 'n.created_at', 's.first_name', 's.full_name', 'sc.short_name as school');
   if (Number(req.query.before) > 0) q.andWhere('n.id', '<', Number(req.query.before));
   const rows = await q;
@@ -311,15 +349,19 @@ router.get('/notices', async (req, res) => {
   const list = rows.slice(0, 40).map((x) => ({ ...x, id: Number(x.id) }));
   const fresh = list.filter((n) => n.id > p.notices_seen).map((n) => n.id);
   if (fresh.length) await db('parent_notices').whereIn('id', fresh).whereNull('sent_at').update({ sent_at: db.fn.now() });
-  const { n } = await db('parent_notices').whereIn('student_id', ids).andWhere('id', '>', p.notices_seen).count({ n: '*' }).first();
-  res.json({ unread: Number(n), more, notices: list.map((x) => ({ id: x.id, childId: x.student_id, child: x.first_name, childFull: x.full_name, school: x.school,
-    kind: x.kind, title: x.title, body: x.body, ref: x.ref, at: x.created_at, unread: x.id > p.notices_seen })) });
+  const { n } = await db('parent_notices').where('id', '>', p.notices_seen)
+    .where((w) => w.whereIn('student_id', ids).orWhere((a) => a.whereNull('student_id').whereIn('school_id', schools)))
+    .count({ n: '*' }).first();
+  res.json({ unread: Number(n), more, notices: list.map((x) => ({ id: x.id, childId: x.student_id, child: x.first_name || 'School', childFull: x.full_name || x.school, school: x.school,
+    kind: x.kind, title: x.title, body: x.body, ref: x.ref, at: x.created_at, unread: x.id > p.notices_seen,
+    link: x.kind === 'report' ? 'results' : null })) });
 });
 
 // The parent has seen the notices up to this one.
 router.post('/notices/seen', async (req, res) => {
   const ids = await childIds(req.parent);
-  const top = ids.length ? Number((await db('parent_notices').whereIn('student_id', ids).max({ m: 'id' }).first()).m) || 0 : 0;
+  const schools = ids.length ? await db('students').whereIn('id', ids).pluck('school_id') : [];
+  const top = ids.length ? Number((await db('parent_notices').where((w) => w.whereIn('student_id', ids).orWhere((a) => a.whereNull('student_id').whereIn('school_id', schools))).max({ m: 'id' }).first()).m) || 0 : 0;
   const upTo = Math.min(Number(req.body?.upTo) || top, top);
   if (upTo > req.parent.notices_seen) await db('parents').where({ id: req.parent.id }).update({ notices_seen: upTo });
   res.json({ ok: true });
