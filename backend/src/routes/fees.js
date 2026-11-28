@@ -211,6 +211,9 @@ router.post('/payments', requirePage('fees', 'f'), async (req, res) => {
   const paidOn = isDate(b.paidOn) ? b.paidOn : today();
   if (paidOn > today()) throw new HttpError(400, 'The date cannot be in the future.');
   const id = await db.transaction(async (trx) => {
+    // Lock before reading what is already paid. Two clerks (or two taps) must not both
+    // pass the balance check and then both insert, which would record more than the child owes.
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`fee_payments:${req.user.school_id}`]);
     const st = await trx('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where({ 's.id': Number(b.studentId) || 0, 's.school_id': req.user.school_id })
       .select('s.id', 's.full_name', 's.residence', 'c.level').first();
     if (!st) throw new HttpError(404, 'Student not found in your school.');
@@ -219,7 +222,6 @@ router.post('/payments', requirePage('fees', 'f'), async (req, res) => {
     if (!due) throw new HttpError(409, `No approved fees for this child in ${year}. The Finance Manager writes them and the Manager approves them first${st.residence ? '' : ' (and day or boarding must be set)'}.`);
     const [{ paid }] = await trx('fee_payments').where({ student_id: st.id, year }).sum('amount as paid');
     if ((Number(paid) || 0) + amount > due) throw new HttpError(409, `This is more than the child owes for ${year}: due TSh ${due.toLocaleString('en-GB')}, paid TSh ${(Number(paid) || 0).toLocaleString('en-GB')}, balance TSh ${(due - (Number(paid) || 0)).toLocaleString('en-GB')}.`);
-    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`fee_payments:${req.user.school_id}`]);
     const [{ n }] = await trx('fee_payments').where({ school_id: req.user.school_id }).max('seq as n');
     const seq = (Number(n) || 0) + 1;
     const school = await trx('schools').where({ id: req.user.school_id }).first('receipt_prefix');
