@@ -181,7 +181,8 @@ async function lockBill(trx, req) {
 }
 
 // Paid: write the receipt now (gap-free number), with the prices on the control number.
-router.post('/:id/paid', requirePage('bills', 'f'), async (req, res) => {
+router.post('/:id/paid', requirePage('bills'), async (req, res) => {
+  // The bursar writes the number. Only the Accountant office confirms the money was seen (never the bursar's own slip).
   if (!['acc', 'aacc'].includes(req.user.role)) throw new HttpError(403, 'Only the Accountant or Assistant Accountant confirms a control-number payment.');
   const paidRef = clean(req.body?.paidRef, 60).toUpperCase();
   if (paidRef.length < 4) throw new HttpError(400, 'Type the bank or mobile money transaction number of this payment.');
@@ -194,6 +195,9 @@ router.post('/:id/paid', requirePage('bills', 'f'), async (req, res) => {
     if (req.body?.controlNo != null && String(req.body.controlNo).replace(/\s/g, '') !== b.control_no)
       throw new HttpError(400, 'The control number typed does not match this one.');
     if (new Date(b.expires_at) < new Date()) throw new HttpError(409, `${spaced(b.control_no)} has expired. The bursar must renew it first (check with the parent).`);
+    const typed = req.body?.controlNo == null ? '' : String(req.body.controlNo).replace(/\s/g, '');
+    if (!validControl(typed)) throw new HttpError(400, 'Type the 12-digit control number from the slip before confirming the payment.');
+    if (typed !== b.control_no) throw new HttpError(400, 'The control number typed does not match this one.');
     const used = await trx('bills').where({ paid_ref: paidRef, school_id: b.school_id }).first('control_no');
     if (used) throw new HttpError(409, `Transaction ${paidRef} was already used for ${spaced(used.control_no)}.`);
     const lines = await trx('bill_lines').where({ bill_id: b.id }).orderBy('id');
