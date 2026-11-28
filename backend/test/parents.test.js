@@ -55,10 +55,15 @@ test.before(async () => {
 });
 test.after(async () => { sms.send = realSend; if (server) server.close(); if (db) await db.destroy(); });
 
-test('a number not on any student record cannot get a code', { skip }, async () => {
-  const r = await app_('POST', '/api/parent/auth/start', { body: { phone: '0600000001' }, lang: 'en' });
-  assert.equal(r.status, 404);
-  assert.match(r.json.error, /not written as a parent/);
+test('a number not on any student record gets the same answer as a real parent, and no code', { skip }, async () => {
+  const unknownPhone = '0600000001';
+  const r = await app_('POST', '/api/parent/auth/start', { body: { phone: unknownPhone }, lang: 'en' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.ok, true);
+  assert.equal(Number((await db('parent_codes').where({ phone: unknownPhone }).count({ n: '*' }).first()).n), 0);
+  const v = await app_('POST', '/api/parent/auth/verify', { body: { phone: unknownPhone, code: '000000' }, lang: 'en' });
+  assert.equal(v.status, 400);
+  assert.doesNotMatch(v.json.error, /not written as a parent/);
 });
 
 test('the code works once; a wrong code is refused', { skip }, async () => {
