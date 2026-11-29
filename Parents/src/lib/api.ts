@@ -83,5 +83,8 @@ export type Bill = {
   status: 'pending' | 'paid' | 'cancelled' | 'expired'; lines: { item: string; qty: number; amount: number }[];
 };
 export type Issued = { id: number; number: string; at: string; item: string; unit: string; qty: number; comesBack: boolean; returned: 'good' | 'damaged' | 'lost' | null; returnedAt: string | null };
-export type Notice = { id: number; childId: number; child: string; childFull: string; school: string; kind: 'given' | 'issued' | 'returned' | 'receipt'; title: string; body: string; ref: string | null; at: string; unread: boolean };
+export type Notice = { id: number; childId: number | null; child: string; childFull: string; school: string; kind: 'given' | 'issued' | 'returned' | 'receipt' | 'report' | 'announce'; title: string; body: string; ref: string | null; at: string; unread: boolean; link: 'results' | null };
+export type ResultPaper = { id: number; title: string; subject: string; year: number; term: number; total: number; max: number; percent: number; grade: string | null };
+export type ResultCard = { id: number; year: number; term: number; total: number; average: number; position: number | null; outOf: number | null; grade: string | null; subjects: { subject: string; total: number; max: number; percent: number; grade: string }[] };
+export type ChildFees = { year: number; due: number; paid: number; balance: number; lines: { name: string; amount: number; term: number }[]; payments: { id: number; number: string; amount: number; method: string; paidOn: string; status: string }[] };
 export type Request = { id: number; childName: string; admissionNo: string | null; className: string | null; relation: string; status: 'pending' | 'done' | 'rejected'; answer: string | null; school: string; at: string };

@@ -15,3 +15,10 @@ dist/
 # Photos of real school papers (names, phones) - keep off the public repo
 docs/School Docs in pics.zip
 docs/pictures of the paperbooks used in the offices/
+
+# Real school data (student, guardian, bank) - never commit
+docs/crdb control numbers/
+docs/bank statement/
+docs/imports/
+docs/musabe-students-*.xlsx
+
