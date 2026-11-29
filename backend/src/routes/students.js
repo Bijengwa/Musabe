@@ -220,10 +220,13 @@ function search(q, text) {
 }
 
 router.get('/', requirePage('students'), async (req, res) => {
-  const schoolId = await schoolOf(req);
+  // Administration with "All schools" at the top of the page (school=all): students of every school, no school filter.
+  const everySchool = allSchools(req.user) && req.query.school === 'all';
+  const schoolId = everySchool ? null : await schoolOf(req);
   const { q, status = 'active', sex, residence } = req.query;
   const cls = req.query.class;
-  const query = base().where('s.school_id', schoolId);
+  const query = base();
+  if (schoolId) query.where('s.school_id', schoolId);
   if (cls === 'none') query.whereNull('s.class_id');
   else if (cls) query.where('s.class_id', Number(cls));
   if (status !== 'all') query.where('s.status', status === 'left' ? 'left' : 'active');
@@ -402,9 +405,10 @@ async function checkFile(buffer, schoolId, classId, fixes = {}) {
     // What the row says, to fill the "Fix" form on the review page.
     const typedIn = { ...input, middleName: eraseMiddle ? '' : input.middleName, className: get('className'), status: get('status'),
       guardians: fix && !fix.skip && fix.guardians ? fix.guardians : rowGuardians(cell, cols).map(({ old, ...g }) => g) }; // eslint-disable-line no-unused-vars
-    if (fix?.skip) {
+    if (fix?.skip || fix?.deleted) {
+      // Deleted: taken out of this upload (never saved, not in the left-out file). Skipped: left out when the upload is saved.
       lines.push({ row: r.row, admissionNo: admOf(input.admissionNo), fullName: [input.firstName, input.middleName, input.lastName].map(nameText).filter(Boolean).join(' '),
-        sex: sexOf(input.sex), className: '', guardians: [], change: 'Skipped', from: '', errors: [], warnings: [], skipped: true, fixed: true, input: typedIn });
+        sex: sexOf(input.sex), className: '', guardians: [], change: fix.deleted ? 'Deleted' : 'Skipped', from: '', errors: [], warnings: [], skipped: !!fix.skip, deleted: !!fix.deleted, fixed: true, input: typedIn });
       continue;
     }
 
@@ -497,7 +501,7 @@ async function checkFile(buffer, schoolId, classId, fixes = {}) {
   const summary = {
     rows: lines.length, errors: lines.filter((l) => l.errors.length).length,
     errorRows: lines.filter((l) => l.errors.length).map((l) => l.row), warnings: lines.filter((l) => l.warnings.length).length,
-    skipped: lines.filter((l) => l.skipped).length, fixed: lines.filter((l) => l.fixed && !l.skipped).length,
+    skipped: lines.filter((l) => l.skipped).length, deleted: lines.filter((l) => l.deleted).length, fixed: lines.filter((l) => l.fixed && !l.skipped).length,
     new: count('New'), update: count('Update'), move: count('Move'), back: count('Back at school'), left: count('Left school'), same: count('No change'), many,
     boys: lines.filter((l) => l.sex === 'M').length, girls: lines.filter((l) => l.sex === 'F').length,
     guardians: lines.reduce((n, l) => n + l.guardians.length, 0), maxGuardians: Math.max(0, ...lines.map((l) => l.guardians.length)),
@@ -568,7 +572,7 @@ router.post('/imports/:id/approve', requirePage('students', 'f'), async (req, re
       .update({ status: 'approved', decided_at: trx.fn.now(), decided_by: req.user.id, summary: JSON.stringify(summary) });
     if (!n) throw new HttpError(409, 'This upload was already approved or discarded.');
     for (const l of lines) {
-      if (l.change === 'No change' || l.skipped || l.errors.length) continue;
+      if (l.change === 'No change' || l.skipped || l.deleted || l.errors.length) continue;
       const d = l.data;
       if (l.change === 'New') {
         const [student] = await trx('students').insert({ ...d, school_id: m.school_id, class_id: l.classId, import_id: m.id, created_by: req.user.id, updated_by: req.user.id }).returning('id');
@@ -600,6 +604,7 @@ router.put('/imports/:id/rows/:row', requirePage('students', 'f'), async (req, r
   const str = (v, n) => String(v ?? '').slice(0, n);
   if (b.undo) delete fixes[row];
   else if (b.skip) fixes[row] = { skip: true };
+  else if (b.delete) fixes[row] = { deleted: true };
   else {
     if (b.guardians !== undefined && !Array.isArray(b.guardians)) throw new HttpError(400, 'Guardians must be a list.');
     fixes[row] = { admissionNo: str(b.admissionNo, 30), firstName: str(b.firstName, 60), middleName: str(b.middleName, 60), lastName: str(b.lastName, 60),

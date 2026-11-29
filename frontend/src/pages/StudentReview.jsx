@@ -92,7 +92,7 @@ export default function StudentReview() {
               <div className="tw"><table className="reviewtable">
                 <thead><tr><th>Row</th><th className="stick">Name</th><th>Adm. No.</th><th>Sex</th><th>Day / Boarding</th>{s.many && <th>Class</th>}<th>Guardians</th><th>What happens</th>{edit && <th />}</tr></thead>
                 <tbody>{rows.map((l) => (
-                  <tr key={l.row} className={l.errors.length ? 'bad' : l.change === 'No change' || l.skipped ? 'same' : ''}>
+                  <tr key={l.row} className={l.errors.length ? 'bad' : l.change === 'No change' || l.skipped || l.deleted ? 'same' : ''}>
                     <td data-l="Row">{l.row}</td>
                     <td className="stick"><b>{l.fullName || <span className="muted">(no name)</span>}</b>
                       {[...l.errors.map((t) => ['err-t', t]), ...l.warnings.map((t) => ['warn-t', t])].map(([c, t], i) => <div key={i} className={`small ${c}`}>{t}</div>)}</td>
@@ -108,9 +108,10 @@ export default function StudentReview() {
                       {l.diff?.length > 0 && <div className="small muted">{l.diff.join(', ')}</div>}
                       {l.fixed && !l.skipped && <div className="small muted">Fixed here</div>}</td>
                     {edit && <td className="nowrap">
-                      {l.skipped ? <button className="btn sm" onClick={() => rowAction(l, { undo: true }, `Row ${l.row} is back in the list`)}>Undo skip</button> : <>
+                      {l.skipped || l.deleted ? <button className="btn sm" onClick={() => rowAction(l, { undo: true }, `Row ${l.row} is back in the list`)}>{l.deleted ? 'Undo delete' : 'Undo skip'}</button> : <>
                         <button className={`btn sm${l.errors.length ? ' p' : ''}`} onClick={() => setFixing(l)}><Icon name="edit" /> Fix</button>{' '}
-                        <button className="btn sm ghost" title="Leave this row out" onClick={() => rowAction(l, { skip: true }, `Row ${l.row} will be left out`)}>Skip</button>
+                        <button className="btn sm ghost" title="Leave this row out" onClick={() => rowAction(l, { skip: true }, `Row ${l.row} will be left out`)}>Skip</button>{' '}
+                        <button className="btn sm ghost" title="Take this person out of this upload" onClick={() => rowAction(l, { delete: true }, `Row ${l.row} removed from this upload`)}>Delete</button>
                         {l.fixed && <button className="linkbtn small" onClick={() => rowAction(l, { undo: true }, `Row ${l.row}: back to what the file says`)}>undo fix</button>}
                       </>}
                     </td>}

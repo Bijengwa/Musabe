@@ -164,8 +164,9 @@ for (const r of ['super', 'director', 'adirector', 'manager', 'fm', 'afm', 'acc'
 
 // Fees (2026-11-24), the Finance Office: the Finance Manager writes the fee structure, the Manager / Director approves it,
 // the Bursar records what parents pay, the Accountant office confirms each payment. The routes check who may do which step.
-for (const r of ['fm', 'manager', 'director', 'bursar', 'acc', 'aacc', 'sadmin']) ACCESS[r].fees = 'f';
-for (const r of ['afm', 'head', 'super']) ACCESS[r].fees = 'v';
+// Fees: the finance office, the accountants and the bursars work on it. School Admin and the others only look (2026-11-27).
+for (const r of ['fm', 'manager', 'director', 'bursar', 'acc', 'aacc']) ACCESS[r].fees = 'f';
+for (const r of ['afm', 'head', 'super', 'sadmin']) ACCESS[r].fees = 'v';
 // Internal audit (2026-11-24): the Accountant works the findings; others only look.
 ACCESS.acc.intaudit = 'f';
 for (const r of ['aacc', 'director', 'adirector', 'manager', 'super']) ACCESS[r].intaudit = 'v';

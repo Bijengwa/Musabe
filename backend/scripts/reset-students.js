@@ -5,6 +5,8 @@
 // Use (in the backend folder, on a TEST database only):
 //   node scripts/reset-students.js                       shows what would be deleted, deletes nothing
 //   node scripts/reset-students.js --yes --db=musabe_db  deletes (the --db name must be the real database name)
+//   node scripts/reset-students.js --schools=boys,girls  shows only the students of those schools (codes from the schools table)
+//   node scripts/reset-students.js --yes --db=musabe_db --schools=boys,girls  deletes only those schools' students
 // It uses the migration account (MIGRATION_DATABASE_*), all in ONE transaction: if anything fails, nothing is deleted.
 // It refuses to run when NODE_ENV=production.
 const knex = require('knex')(require('../knexfile'));
@@ -12,6 +14,7 @@ const knex = require('knex')(require('../knexfile'));
 const args = process.argv.slice(2);
 const YES = args.includes('--yes');
 const DB_GIVEN = (args.find((a) => a.startsWith('--db=')) || '').slice(5);
+const SCHOOLS_GIVEN = (args.find((a) => a.startsWith('--schools=')) || '').slice(10).split(',').map((c) => c.trim()).filter(Boolean);
 
 async function main() {
   if (process.env.NODE_ENV === 'production') throw new Error('Refused: NODE_ENV is production.');
@@ -20,9 +23,16 @@ async function main() {
     SELECT c.conrelid::regclass::text AS child, a.attname AS col, c.confrelid::regclass::text AS parent, NOT a.attnotnull AS nullable
     FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
     WHERE c.contype = 'f' AND array_length(c.conkey, 1) = 1`)).rows;
-  const total = Number((await knex('students').count('* as n').first()).n);
-  console.log(`Database: ${dbName}. Students now: ${total}.`);
-  if (!YES) { console.log('Nothing deleted. To delete, run again with:  --yes --db=' + dbName); return; }
+  let schoolIds = null;
+  if (SCHOOLS_GIVEN.length) {
+    const schools = await knex('schools').whereIn('code', SCHOOLS_GIVEN).select('id', 'code', 'name');
+    if (schools.length !== SCHOOLS_GIVEN.length) throw new Error(`Refused: unknown school code in --schools=${SCHOOLS_GIVEN.join(',')}.`);
+    schoolIds = schools.map((x) => x.id);
+    for (const x of schools) console.log(`School in scope: ${x.name} (${x.code}), students now: ${Number((await knex('students').where({ school_id: x.id }).count('* as n').first()).n)}.`);
+  }
+  const total = Number((await (schoolIds ? knex('students').whereIn('school_id', schoolIds) : knex('students')).count('* as n').first()).n);
+  console.log(`Database: ${dbName}. Students to delete: ${total}.`);
+  if (!YES) { console.log('Nothing deleted. To delete, run again with:  --yes --db=' + dbName + (SCHOOLS_GIVEN.length ? ' --schools=' + SCHOOLS_GIVEN.join(',') : '')); return; }
   if (DB_GIVEN !== dbName) throw new Error(`Refused: write --db=${dbName} to confirm this is the database you mean.`);
 
   const touched = new Set(), report = {}, done = new Set();
@@ -45,9 +55,9 @@ async function main() {
       const r = await trx.raw(`DELETE FROM ${table} WHERE id = ANY(?)`, [ids]);
       report[table] = (report[table] || 0) + r.rowCount;
     };
-    const ids = (await trx('students').select('id')).map((r) => r.id);
+    const ids = (await (schoolIds ? trx('students').whereIn('school_id', schoolIds) : trx('students')).select('id')).map((r) => r.id);
     await wipe('students', ids);
-    await trx('student_imports').del().catch(() => {});
+    if (!schoolIds) await trx('student_imports').del().catch(() => {});
     for (const t of touched) await trx.raw(`ALTER TABLE ${t} ENABLE TRIGGER USER`);
   });
   console.log('Done. Rows deleted or cleared:');

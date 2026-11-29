@@ -9,11 +9,13 @@ import { useClasses, useStudentSchool } from './shared';
 import { GuardianLines } from './guardians';
 
 export default function StudentList() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const edit = can('students', 'f');
   const navigate = useNavigate();
-  const school = useStudentSchool();
-  const { classes: all, error: cErr } = useClasses(school);
+  // Administration: "All schools" at the top of the page (empty choice) shows the students of every school.
+  const picked = useStudentSchool();
+  const school = user.scope === 'all' ? (picked || 'all') : picked;
+  const { classes: all, error: cErr } = useClasses(school === 'all' ? '' : school);
   const classes = useMemo(() => (all || []).filter((c) => c.active), [all]);
   const [cls, setCls] = useState(() => { try { return sessionStorage.getItem('musabe-class') || ''; } catch { return ''; } });
   const [status, setStatus] = useState('active');
