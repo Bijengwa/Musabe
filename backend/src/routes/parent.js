@@ -27,6 +27,17 @@ const CODE_MIN = 10;                      // a code works for 10 minutes
 const MAX_TRIES = 5;                      // wrong tries per code
 const MAX_SENDS = 3;                      // codes per phone in 15 minutes
 const MAX_PHONES = 5;                     // phones signed in at the same time per parent
+// Codes asked for, per phone, including numbers that are not on a student record.
+// Counted here so the answer (and the "too many" reply) is the same either way.
+const sendTimes = new Map();
+function recentSends(phone) {
+  const now = Date.now();
+  const list = (sendTimes.get(phone) || []).filter((t) => now - t < 15 * 60000);
+  if (list.length) sendTimes.set(phone, list);
+  else sendTimes.delete(phone);
+  if (sendTimes.size > 10000) sendTimes.clear();
+  return list;
+}
 
 // ---------- Messages (Kiswahili / English) ----------
 const T = {
@@ -81,21 +92,28 @@ const onRecord = async (phone) => !!(await db('student_guardians').where({ phone
 
 router.post('/auth/start', startAddrLimit, startLimit, async (req, res) => {
   const phone = phoneOf(req, req.body?.phone);
-  const p = await db('parents').where({ phone }).first();
-  if (p && !p.active) throw fail(req, 403, 'off');
-  if (!p && !(await onRecord(phone))) throw fail(req, 404, 'unknown');
+  // Same reply for a number on a student's record and a number that is not. Saying "not found"
+  // would let anyone check which phones belong to guardians of children.
   if (!sms.mode()) throw fail(req, 503, 'smsOff');
-  const { n } = await db('parent_codes').where({ phone }).andWhereRaw("created_at > now() - interval '15 minutes'").count({ n: '*' }).first();
-  if (Number(n) >= MAX_SENDS) throw fail(req, 429, 'tooMany');
-  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  await db.transaction(async (trx) => {
-    await trx('parent_codes').where({ phone }).whereNull('used_at').update({ used_at: trx.fn.now() }); // older codes stop working
-    await trx('parent_codes').insert({ phone, code_hash: sha256(`${phone}|${code}`), ip: req.ip, expires_at: new Date(Date.now() + CODE_MIN * 60000) });
-  });
-  const text = lang(req) === 'en'
-    ? `Musabe Parents: your sign-in code is ${code}. It works for ${CODE_MIN} minutes. Do not give it to anyone.`
-    : `Musabe Parents: namba yako ya kuingia ni ${code}. Inafanya kazi kwa dakika ${CODE_MIN}. Usimpe mtu yeyote.`;
-  if (!(await sms.send(phone, text).catch(() => false))) throw fail(req, 502, 'smsFail');
+  const recent = recentSends(phone);
+  if (recent.length >= MAX_SENDS) throw fail(req, 429, 'tooMany');
+  const p = await db('parents').where({ phone }).first();
+  const registered = !!p?.active || (!p && await onRecord(phone));
+  if (registered) {
+    const { n } = await db('parent_codes').where({ phone }).andWhereRaw("created_at > now() - interval '15 minutes'").count({ n: '*' }).first();
+    if (Number(n) >= MAX_SENDS) throw fail(req, 429, 'tooMany');
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    await db.transaction(async (trx) => {
+      await trx('parent_codes').where({ phone }).whereNull('used_at').update({ used_at: trx.fn.now() }); // older codes stop working
+      await trx('parent_codes').insert({ phone, code_hash: sha256(`${phone}|${code}`), ip: req.ip, expires_at: new Date(Date.now() + CODE_MIN * 60000) });
+    });
+    const text = lang(req) === 'en'
+      ? `Musabe Parents: your sign-in code is ${code}. It works for ${CODE_MIN} minutes. Do not give it to anyone.`
+      : `Musabe Parents: namba yako ya kuingia ni ${code}. Inafanya kazi kwa dakika ${CODE_MIN}. Usimpe mtu yeyote.`;
+    if (!(await sms.send(phone, text).catch(() => false))) throw fail(req, 502, 'smsFail');
+  }
+  recent.push(Date.now());
+  sendTimes.set(phone, recent);
   res.json({ ok: true, hint: sms.hint(phone), minutes: CODE_MIN, dev: sms.mode() === 'dev' });
 });
 
@@ -103,11 +121,14 @@ router.post('/auth/verify', verifyLimit, async (req, res) => {
   const phone = phoneOf(req, req.body?.phone);
   const code = String(req.body?.code || '').replace(/\D/g, '');
   const row = await db('parent_codes').where({ phone }).whereNull('used_at').andWhere('expires_at', '>', db.fn.now()).orderBy('id', 'desc').first();
-  if (!row || row.attempts >= MAX_TRIES) throw fail(req, 400, 'code');
+  // One message for a wrong code, an old code, a used code and a number with no code,
+  // so this step does not reveal whether the phone is on a student's record.
+  const wrongCode = () => fail(req, 400, 'codeWrong');
+  if (!row || row.attempts >= MAX_TRIES) throw wrongCode();
   const good = code.length === 6 && crypto.timingSafeEqual(Buffer.from(sha256(`${phone}|${code}`)), Buffer.from(row.code_hash));
   if (!good) {
     await db('parent_codes').where({ id: row.id }).increment('attempts', 1);
-    throw fail(req, 400, row.attempts + 1 >= MAX_TRIES ? 'code' : 'codeWrong');
+    throw wrongCode();
   }
   // Used once only, even if two taps arrive together.
   if (!(await db('parent_codes').where({ id: row.id }).whereNull('used_at').update({ used_at: db.fn.now() }))) throw fail(req, 400, 'code');

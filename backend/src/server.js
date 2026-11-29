@@ -87,7 +87,8 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 // Errors: known ones go to the user, unknown ones are logged.
 // eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {
-  if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
+  // 503 is a planned answer (SMS not set up, code could not be sent), not an unexpected crash.
+  if (err.status && (err.status < 500 || err.status === 503)) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' });
   // Values the database cannot read (letters where a number belongs, a number too big, a broken date or character)
   // and objects sent where text belongs: a wrong request, not a server fault.
