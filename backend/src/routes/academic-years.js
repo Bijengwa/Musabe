@@ -6,6 +6,7 @@ const { requireAuth, requirePage } = require('../auth/session');
 const { ROLES } = require('../auth/roles');
 const { levelsFor } = require('../lib/levels');
 const { currentRow, destination } = require('../lib/academic-year');
+const { closeNotes, terminalOf } = require('../lib/curriculum');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -78,10 +79,10 @@ async function loadClass(schoolId, classId) {
   return cls;
 }
 
-function defaultLines(students, classes, levels, from) {
+function defaultLines(students, classes, levels, from, opts) {
   return students.map((s) => {
-    const d = destination(levels, classes, from);
-    return { studentId: s.id, name: s.full_name, admissionNo: s.admission_no, decision: d.decision, toClassId: d.toClassId, missing: d.missing || null };
+    const d = destination(levels, classes, from, opts);
+    return { studentId: s.id, name: s.full_name, admissionNo: s.admission_no, decision: d.decision, toClassId: d.toClassId, missing: d.missing || null, reason: d.reason || null };
   });
 }
 
@@ -96,8 +97,10 @@ router.get('/promotion', requirePage('acyear'), async (req, res) => {
     .select('l.*', 's.full_name', 's.admission_no') : [];
   const students = await db('students').where({ school_id: schoolId, status: 'active' }).select('id', 'full_name', 'admission_no', 'class_id');
   const levels = levelsFor(school.code);
+  const opts = { schoolCode: school.code, year: year.year };
   res.json({
     year: out(year),
+    transition: closeNotes(school.code, year.year),
     canPrepare: ['teacher', 'acad', 'head', 'super'].includes(req.user.role),
     canCheck: req.user.role === 'acad' || req.user.role === 'super',
     canApprove: ['head', 'super'].includes(req.user.role),
@@ -110,7 +113,7 @@ router.get('/promotion', requirePage('acyear'), async (req, res) => {
         classTeacherId: c.class_teacher_id, stream: c.stream,
         status: list?.status || 'empty', listId: list?.id || null,
         lines: saved ? saved.map((l) => ({ studentId: l.student_id, name: l.full_name, admissionNo: l.admission_no, decision: l.decision, toClassId: l.to_class_id }))
-          : defaultLines(mine, classes, levels, c),
+          : defaultLines(mine, classes, levels, c, opts),
       };
     }),
   });
@@ -134,6 +137,8 @@ router.post('/promotion/:classId', requirePage('acyear', 'f'), async (req, res) 
   const year = await currentRow(db, schoolId);
   if (!year) throw new HttpError(409, 'This school has no current academic year.');
   const cls = await loadClass(schoolId, Number(req.params.classId) || 0);
+  const school = await db('schools').where({ id: schoolId }).first('code');
+  const terminal = terminalOf(school?.code, year.year, cls.level);
   const teaches = await db('class_subjects').where({ class_id: cls.id, teacher_id: req.user.id }).first('id');
   const allowed = req.user.role === 'super' || req.user.role === 'acad' || req.user.role === 'head'
     || cls.class_teacher_id === req.user.id || (!cls.class_teacher_id && teaches);
@@ -145,6 +150,7 @@ router.post('/promotion/:classId', requirePage('acyear', 'f'), async (req, res) 
   const classes = await db('classes').where({ school_id: schoolId });
   for (const l of body) {
     if (!['promote', 'repeat', 'leave', 'graduate'].includes(l.decision)) throw new HttpError(400, 'Each student is promoted, repeats, leaves, or graduates.');
+    if (l.decision === 'promote' && terminal) throw new HttpError(400, `${cls.short_name || cls.name} graduates this year. Mark the pupil to graduate, repeat, or leave.`);
     if (l.decision === 'promote' && !classes.some((c) => c.id === Number(l.toClassId))) throw new HttpError(400, 'A promoted student needs the class they move to.');
   }
   const listId = await db.transaction(async (trx) => {
@@ -204,6 +210,7 @@ router.get('/close-preview', requirePage('acyear'), async (req, res) => {
   const p = await previewClose(schoolId);
   res.json({
     year: p.year.year, ready: p.ready, nextYear: p.next?.year || null,
+    transition: closeNotes((await db('schools').where({ id: schoolId }).first('code'))?.code, p.year.year),
     waiting: p.missing.map((c) => [c.short_name || c.name, c.stream].filter(Boolean).join(' ')),
     moves: p.lines.map((l) => ({ name: l.full_name, admissionNo: l.admission_no, decision: l.decision, toClassId: l.to_class_id })),
   });
@@ -218,6 +225,13 @@ router.post('/close', requirePage('acyear', 'f'), async (req, res) => {
   if (p.missing.length) throw new HttpError(409, `These classes are not approved yet: ${p.missing.map((c) => [c.short_name || c.name, c.stream].filter(Boolean).join(' ')).join(', ')}.`);
   const bad = p.lines.filter((l) => l.decision === 'promote' && !l.to_class_id);
   if (bad.length) throw new HttpError(409, `${bad[0].full_name} is marked to move up but has no class to move to.`);
+  const code = (await db('schools').where({ id: schoolId }).first('code'))?.code;
+  const classRows = await db('classes').where({ school_id: schoolId });
+  const held = p.lines.filter((l) => {
+    const cls = classRows.find((c) => c.id === l.class_id);
+    return cls && terminalOf(code, p.year.year, cls.level) && l.decision === 'promote';
+  });
+  if (held.length) throw new HttpError(409, 'A last class of this year is still marked to move up. Mark those pupils to graduate, repeat, or leave.');
   await db.transaction(async (trx) => {
     for (const l of p.lines) {
       await trx('student_enrolments').insert({

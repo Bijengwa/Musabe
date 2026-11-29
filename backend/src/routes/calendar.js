@@ -29,7 +29,7 @@ router.get('/', requirePage('calendar'), async (req, res) => {
   const school = schoolOf(req.user, req.query.school);
   const year = await yearOrCurrent(db, school, req.query.year);
   const terms = await db('school_terms').where({ school_id: school, year }).orderBy('term')
-    .select('id', 'term', D('opens_on', 'opensOn'), D('closes_on', 'closesOn'), D('break_from', 'breakFrom'), D('break_to', 'breakTo'), 'study_days as studyDays');
+    .select('id', 'term', D('opens_on', 'opensOn'), D('closes_on', 'closesOn'), D('break_from', 'breakFrom'), D('break_to', 'breakTo'), 'study_days as studyDays', 'source_note as sourceNote', 'verified');
   const holidays = await db('school_holidays as h').leftJoin('holiday_programs as p', 'p.holiday_id', 'h.id').where({ 'h.school_id': school, 'h.year': year }).orderBy('h.from_date')
     .select('h.id', 'h.name', D('h.from_date', 'fromDate'), D('h.to_date', 'toDate'), 'p.id as programId', 'p.status as programStatus', 'p.title as programTitle');
   const classes = await db('holiday_program_classes as pc').join('classes as c', 'c.id', 'pc.class_id').whereIn('pc.program_id', holidays.map((h) => h.programId).filter(Boolean)).select('pc.program_id', 'c.short_name', 'c.stream');
@@ -53,7 +53,7 @@ router.post('/terms', requirePage('calendar', 'f'), async (req, res) => {
   if (studyDays != null && (!Number.isInteger(studyDays) || studyDays < 1 || studyDays > 300)) throw new HttpError(400, 'Study days must be a whole number.');
   await db.transaction(async (trx) => {
     const old = await trx('school_terms').where({ school_id: school, year, term }).first();
-    const row = { school_id: school, year, term, opens_on: b.opensOn, closes_on: b.closesOn, break_from: hasBreak ? b.breakFrom : null, break_to: hasBreak ? b.breakTo : null, study_days: studyDays, set_by: req.user.id, set_at: trx.fn.now() };
+    const row = { school_id: school, year, term, opens_on: b.opensOn, closes_on: b.closesOn, break_from: hasBreak ? b.breakFrom : null, break_to: hasBreak ? b.breakTo : null, study_days: studyDays, set_by: req.user.id, set_at: trx.fn.now(), verified: true, source_note: null };
     const other = await trx('school_terms').where({ school_id: school, year }).whereNot({ term }).select('term', D('opens_on', 'o'), D('closes_on', 'c'));
     for (const o of other) if (b.opensOn <= o.c && b.closesOn >= o.o) throw new HttpError(409, `This overlaps term ${o.term}.`);
     if (old) await trx('school_terms').where({ id: old.id }).update(row); else await trx('school_terms').insert(row);

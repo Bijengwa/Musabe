@@ -2,6 +2,7 @@
 // A new school starts with one current year (the year it was added). Moving to the next year is a Head's action.
 const { HttpError } = require('./util');
 const { levelsFor } = require('./levels');
+const { terminalOf } = require('./curriculum');
 
 async function currentRow(db, schoolId) {
   return db('academic_years').where({ school_id: schoolId, status: 'current' }).first();
@@ -26,7 +27,9 @@ async function yearOrCurrent(db, schoolId, given) {
 // Where a student goes at the end of the year. Terminal levels graduate.
 // If the next level exists on paper but this school has no class of that level, the student graduates
 // (Form 4 graduates when the school does not run Form 5).
-function destination(levels, classes, from) {
+function destination(levels, classes, from, opts = {}) {
+  const term = terminalOf(opts.schoolCode, opts.year, from.level);
+  if (term) return { decision: 'graduate', toClassId: null, reason: term.reason };
   const keys = levels.map((l) => l.key);
   const i = keys.indexOf(from.level);
   const nextKey = i >= 0 ? keys[i + 1] : null;

@@ -49,6 +49,7 @@ app.use('/api/interviews', require('./routes/interviews'));
 app.use('/api/academic', require('./routes/academic'));
 app.use('/api/learn', require('./routes/learn'));
 app.use('/api/academic-years', require('./routes/academic-years'));
+app.use('/api/curriculum', require('./routes/curriculum'));
 app.use('/api/class-subjects', require('./routes/class-subjects'));
 app.use('/api/class-streams', require('./routes/class-streams'));
 app.use('/api/duty', require('./routes/duty'));

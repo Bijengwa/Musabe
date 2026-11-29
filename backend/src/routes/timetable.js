@@ -15,6 +15,7 @@ const { publish } = require('../realtime');
 const { checkXlsx } = require('../lib/excel');
 const { uploadLimit } = require('../lib/guard');
 const { yearOrCurrent } = require('../lib/academic-year');
+const { allocationWarnings } = require('../lib/curriculum');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -53,7 +54,7 @@ async function subjectsOf(c) {
   const parents = new Set(all.map((s) => s.parent_id).filter(Boolean));
   const subs = all.filter((s) => !parents.has(s.id));
   const cs = await db('class_subjects as cs').leftJoin('users as u', 'u.id', 'cs.teacher_id').where({ 'cs.class_id': c.id, 'cs.active': true }).select('cs.subject_id', 'cs.teacher_id', 'u.full_name as teacher');
-  return subs.map((s) => { const t = cs.find((x) => x.subject_id === s.id); return { id: s.id, name: s.name, short: s.short_name || s.code || s.name, teacherId: t?.teacher_id || null, teacher: t?.teacher || null }; });
+  return subs.map((s) => { const t = cs.find((x) => x.subject_id === s.id); return { id: s.id, name: s.name, short: s.short_name || s.code || s.name, periodsPerWeek: s.periods_per_week || null, teacherId: t?.teacher_id || null, teacher: t?.teacher || null }; });
 }
 
 // Two periods (of two classes) overlap in time? Without clock times: same period number.
@@ -332,8 +333,9 @@ router.get('/level', requirePage('year'), async (req, res) => {
     teacherNames(schoolId), schoolState(schoolId, year, term)]);
   const classes = [];
   for (const c of g.classes) classes.push({ id: c.id, label: label(c), level: c.level, levelName: LEVEL_NAMES[c.level] || c.level, stream: c.stream || '', subjects: await subjectsOf(c) });
+  const cells = entries.map((e) => ({ classId: e.class_id, day: e.day, period: e.period, subjectId: e.subject_id, activity: e.activity, teacherId: e.teacher_id }));
   res.json({ canWrite: canWrite(req), groups: groups.map((x) => ({ key: x.key, label: x.label })), group: { key: g.key, label: g.label }, layout, classes, written: entries.length > 0,
-    cells: entries.map((e) => ({ classId: e.class_id, day: e.day, period: e.period, subjectId: e.subject_id, activity: e.activity, teacherId: e.teacher_id })),
+    cells, warnings: allocationWarnings(cells, classes.flatMap((c) => c.subjects)),
     teachers: [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
     state: { periods: state.periods.filter((p) => !ids.includes(p.class_id)), entries: state.entries.filter((e) => !ids.includes(e.class_id)) } });
 });

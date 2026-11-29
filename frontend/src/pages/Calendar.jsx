@@ -44,6 +44,7 @@ export default function Calendar() {
         <div className="stack">
           {[1, 2].map((n) => <TermCard key={`${year}-${n}-${term(n)?.opensOn}`} n={n} year={year} school={school} t={term(n)} canWrite={d.canWrite} onSaved={() => { load(); toast(`Term ${n} saved`); }} />)}
           <p className="small muted">Study days are counted by the Ministry of Education. In 2027 the national calendar has 2 terms and 194 study days.</p>
+          {d.terms?.some((t) => t.sourceNote && t.verified === false) && <p className="small">{d.terms.find((t) => t.sourceNote)?.sourceNote}</p>}
         </div>
       ) : (
         <Panel flush title="Holidays" right={d.canWrite && <button className="btn p" onClick={() => setDeclare(true)}>Declare a holiday</button>}>

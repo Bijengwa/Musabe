@@ -60,6 +60,7 @@ export default function AcademicYear() {
           </div>
         )}
         {preview && <p>{preview.ready ? `Ready to close ${preview.year} and open ${preview.nextYear}. ${preview.moves.length} students.` : `Not ready. Waiting: ${preview.waiting.join(', ') || 'the next year'}.`}</p>}
+        {preview?.transition?.map((t) => <p key={t} className="small">{t}</p>)}
       </Panel>
     </>
   );
