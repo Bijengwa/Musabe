@@ -7,6 +7,7 @@ import { useLive } from '../live';
 import { useSchools } from '../layout/scope';
 import { Empty, ErrorNote, ExcelButton, Icon, Kpi, Loading, Modal, PageHead, Panel, Tabs, tsh, useToast } from '../components/ui';
 import { todayStr } from '../components/common';
+import { useAcademicYear } from '../academicYear';
 
 const RES = { all: 'Everyone', day: 'Day', boarding: 'Boarding' };
 const TONE = { draft: 'warn', approved: 'ok', closed: '', withdrawn: '' };
@@ -16,7 +17,8 @@ export default function Fees() {
   const schools = useSchools();
   const [tab, setTab] = useState(user.role === 'fm' || ['manager', 'director'].includes(user.role) ? 'structure' : 'payments');
   const [school, setSchool] = useState(user.school?.id ? String(user.school.id) : '');
-  const [year, setYear] = useState(new Date().getFullYear() + 1);
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   const admin = !user.school?.id;
   useEffect(() => { if (admin && !school && schools.length) setSchool(String(schools[0].id)); }, [admin, school, schools]);
   return (
@@ -26,10 +28,10 @@ export default function Fees() {
         <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} style={{ width: 90 }} aria-label="Year" />
       </PageHead>
       <Tabs tabs={[['structure', 'Fee structure'], ['payments', 'Payments'], ['balances', 'Balances'], ['bsmart', 'B-SMART (CRDB)']]} value={tab} onChange={setTab} />
-      {school && tab === 'structure' && <Structure school={school} year={year} />}
-      {school && tab === 'payments' && <Payments school={school} year={year} />}
-      {school && tab === 'balances' && <Balances school={school} year={year} />}
-      {school && tab === 'bsmart' && <Bsmart school={school} year={year} />}
+      {school && year && tab === 'structure' && <Structure school={school} year={year} />}
+      {school && year && tab === 'payments' && <Payments school={school} year={year} />}
+      {school && year && tab === 'balances' && <Balances school={school} year={year} />}
+      {school && year && tab === 'bsmart' && <Bsmart school={school} year={year} />}
     </>
   );
 }
@@ -190,6 +192,7 @@ function Balances({ school, year }) {
 const STATE = { paid: ['ok', 'Paid'], part: ['warn', 'Part paid'], unpaid: ['', 'Not paid'] };
 function Bsmart({ school, year }) {
   const toast = useToast();
+  const { user } = useAuth();
   const [files, setFiles] = useState(null);
   const [st, setSt] = useState(null);
   const [error, setError] = useState('');
@@ -262,7 +265,34 @@ function Bsmart({ school, year }) {
                 <td>{tsh(s.billed)}</td><td>{tsh(s.paid)}</td><td><b>{tsh(s.balance)}</b></td><td><span className={`pill ${STATE[s.state][0]}`}>{STATE[s.state][1]}</span></td><td className="small">{s.last || ''}</td></tr>
             ))}</tbody></table>{rows.length > 500 && <p className="small muted" style={{ padding: 8 }}>Showing 500 of {rows.length}. Search or use Excel to see all.</p>}</div>)}
       </Panel>
+      {['sadmin', 'super'].includes(user.role) && <PracticeLeave school={school} />}
     </>
+  );
+}
+
+function PracticeLeave({ school }) {
+  const toast = useToast();
+  const [rows, setRows] = useState(null);
+  const [picked, setPicked] = useState({});
+  const load = () => api.get(`/bsmart/practice?school=${school}`).then((d) => { setRows(d.students); setPicked({}); }).catch((e) => toast(e.message));
+  const leave = async () => {
+    const ids = Object.entries(picked).filter(([, on]) => on).map(([id]) => Number(id));
+    try {
+      const d = await api.post('/bsmart/practice/leave', { schoolId: Number(school), ids, confirm: 'LEAVE' });
+      toast(`${d.left} marked as left`); load();
+    } catch (e) { toast(e.message); }
+  };
+  return (
+    <Panel title="Practice students">
+      <p className="small">Students with no receipt, no fee payment, no exam mark and no B-SMART row. Tick the fake names. They are marked as left, not deleted. A real child who has never paid is in this list too.</p>
+      <button className="btn sm" onClick={load}>Show them</button>
+      {rows && <>
+        <div className="tw"><table className="stafftable"><tbody>{rows.map((s) => (
+          <tr key={s.id}><td><input type="checkbox" checked={!!picked[s.id]} onChange={(e) => setPicked({ ...picked, [s.id]: e.target.checked })} /></td><td>{s.admissionNo}</td><td>{s.name}</td></tr>
+        ))}</tbody></table></div>
+        <button className="btn sm danger" onClick={leave}>Mark ticked as left</button>
+      </>}
+    </Panel>
   );
 }
 

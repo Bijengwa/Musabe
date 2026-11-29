@@ -7,7 +7,7 @@ const express = require('express');
 const db = require('../db');
 const { HttpError, audit } = require('../lib/util');
 const { requireAuth, requirePage } = require('../auth/session');
-const { ROLES } = require('../auth/roles');
+const { ROLES, pageAccess } = require('../auth/roles');
 const { publish } = require('../realtime');
 const { sendExcel, readRows } = require('../lib/excel');
 const { uploadLimit } = require('../lib/guard');
@@ -18,13 +18,13 @@ router.use(requireAuth);
 
 const TZ = 'Africa/Dar_es_Salaam';
 const allSchools = (u) => ROLES[u.role]?.scope === 'all';
-const thisYear = () => Number(new Date().toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 4));
+const { yearOrCurrent } = require('../lib/academic-year');
 const schoolOf = (u, wanted) => {
   const id = allSchools(u) ? Number(wanted) || null : u.school_id;
   if (!id) throw new HttpError(400, 'Choose a school.');
   return id;
 };
-const yearOf = (v) => { const y = Number(v) || thisYear(); if (y < 2020 || y > 2100) throw new HttpError(400, 'Write a year like 2027.'); return y; };
+const yearOf = (schoolId, v) => yearOrCurrent(db, schoolId, v);
 // All data feeding is done at the school, by its Bursar (the school's accountant). The head office (Accountant, Assistant Accountant,
 // Manager, Director) approves what the Bursar uploads, downloads the reports of every school, and uploads the bank statement.
 const UPLOADERS = ['bursar'];
@@ -99,7 +99,7 @@ async function studentMap(schoolId) {
 router.post('/files', requirePage('fees', 'f'), uploadLimit, express.raw({ type: () => true, limit: '8mb' }), async (req, res) => {
   if (!UPLOADERS.includes(req.user.role)) throw new HttpError(403, 'The school Bursar uploads the B-SMART reports. The head office approves them.');
   const schoolId = schoolOf(req.user, req.query.school);
-  const year = yearOf(req.query.year);
+  const year = await yearOf(schoolId, req.query.year);
   const { kind, rows, errors } = await parseReport(req.body);
   // The Fee details and Payment reports do not say the academic year, so the Bursar chooses it. The Student details report says it in each row.
   const academic = kind === 'students' ? String(rows[0].year || '').slice(0, 12) : String(req.query.academic || '').trim().slice(0, 12);
@@ -224,7 +224,7 @@ async function statusRows(schoolId, year) {
 
 router.get('/status', requirePage('fees'), async (req, res) => {
   const schoolId = schoolOf(req.user, req.query.school);
-  const year = yearOf(req.query.year);
+  const year = await yearOf(schoolId, req.query.year);
   const { students, noBill } = await statusRows(schoolId, year);
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
   const unlinked = students.filter((s) => !s.studentId).length;
@@ -235,7 +235,7 @@ router.get('/status', requirePage('fees'), async (req, res) => {
 
 router.get('/status/export.xlsx', requirePage('fees'), async (req, res) => {
   const schoolId = schoolOf(req.user, req.query.school);
-  const year = yearOf(req.query.year);
+  const year = await yearOf(schoolId, req.query.year);
   const { students } = await statusRows(schoolId, year);
   const LABEL = { paid: 'Paid', part: 'Part paid', unpaid: 'Not paid' };
   await sendExcel(res, `bsmart-fees-${year}`, [{ name: 'Fees', columns: [
@@ -412,6 +412,39 @@ router.get('/students/export.xlsx', requirePage('fees'), async (req, res) => {
       { header: 'Made on', key: 'madeOn', width: 14 }, { header: 'Class on number', key: 'cls', width: 18 }, { header: 'Amount', key: 'amount', width: 14, type: 'money' }, { header: 'Paid on this number', key: 'paid', width: 14, type: 'money' }],
     rows: rows.flatMap((r) => r.numbers.map((n) => ({ ...n, adm: r.adm, name: r.name }))) },
   ]);
+});
+
+// Practice names (no receipt, no fee payment, no exam mark, no B-SMART row). The School Admin marks them as left.
+// Students are never deleted. This is the dry list to clear before a real B-SMART student upload.
+function canClearPractice(req) {
+  if (req.user.role === 'super') return;
+  if (req.user.role === 'sadmin' && pageAccess('sadmin', 'students') === 'f') return;
+  throw new HttpError(403, 'The School Admin clears practice students. The Bursar uploads B-SMART reports.');
+}
+const practiceQuery = (schoolId) => db('students as s').where({ 's.school_id': schoolId, 's.status': 'active' })
+  .whereNotExists(db('receipts').whereRaw('receipts.student_id = s.id'))
+  .whereNotExists(db('fee_payments').whereRaw('fee_payments.student_id = s.id'))
+  .whereNotExists(db('academic_exam_marks').whereRaw('academic_exam_marks.student_id = s.id'))
+  .whereNotExists(db('bsmart_bills').whereRaw('bsmart_bills.student_id = s.id'))
+  .whereNotExists(db('bsmart_payments').whereRaw('bsmart_payments.student_id = s.id'));
+
+router.get('/practice', async (req, res) => {
+  canClearPractice(req);
+  const schoolId = schoolOf(req.user, req.query.school);
+  const rows = await practiceQuery(schoolId).orderBy('s.full_name').limit(500).select('s.id', 's.admission_no', 's.full_name');
+  res.json({ students: rows.map((s) => ({ id: s.id, admissionNo: s.admission_no, name: s.full_name })) });
+});
+
+router.post('/practice/leave', async (req, res) => {
+  canClearPractice(req);
+  const schoolId = schoolOf(req.user, req.body?.schoolId);
+  if (String(req.body?.confirm || '') !== 'LEAVE') throw new HttpError(400, 'Type LEAVE to confirm. These students are marked as left, not deleted.');
+  const ids = [...new Set((req.body?.ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
+  if (!ids.length) throw new HttpError(400, 'Tick the practice students to mark as left.');
+  const allowed = await practiceQuery(schoolId).whereIn('s.id', ids).pluck('s.id');
+  const n = allowed.length ? await db('students').whereIn('id', allowed).update({ status: 'left', note: 'Marked left as a practice student before the real B-SMART list', updated_by: req.user.id, updated_at: db.fn.now() }) : 0;
+  await audit(req, 'students.practice', `Marked ${n} practice student${n === 1 ? '' : 's'} as left`, { schoolId });
+  res.json({ left: n, skipped: ids.length - allowed.length });
 });
 
 module.exports = router;

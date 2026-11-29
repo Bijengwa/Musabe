@@ -93,10 +93,14 @@ test('Money approval order: Manager first; when he is away the Assistant Manager
     assert.equal((await as('asm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN })).status, 200, 'the Manager is away: the Assistant Manager signs');
     id = await mk();
     assert.equal((await as('asm', 'PUT', '/api/me/away', { away: true })).status, 200);
+    const extraIds = await db('user_roles').where({ active: true }).whereIn('role', ['manager', 'amanager']).pluck('user_id');
+    if (extraIds.length) await db('users').whereIn('id', extraIds).update({ away: true });
     assert.equal((await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN })).status, 200, 'both away: the Finance Manager signs');
     assert.equal((await as('aacc', 'PUT', '/api/me/away', { away: true })).status, 403, 'only the Manager and the Assistant Manager can be away');
   } finally {
     await db('users').whereIn('id', others).update({ away: false });
+    const extraIds = await db('user_roles').where({ active: true }).whereIn('role', ['manager', 'amanager']).pluck('user_id');
+    if (extraIds.length) await db('users').whereIn('id', extraIds).update({ away: false });
     await db('users').whereIn('id', [P.manager.id, P.asm.id]).update({ away: false });
     await db('payment_requests').where({ requested_by: P.aacc.id }).whereIn('status', ['review']).del().catch(() => {});
   }

@@ -14,6 +14,7 @@ const { ROLES } = require('../auth/roles');
 const { publish } = require('../realtime');
 const { checkXlsx } = require('../lib/excel');
 const { uploadLimit } = require('../lib/guard');
+const { yearOrCurrent } = require('../lib/academic-year');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -119,7 +120,7 @@ function tidy(g, subjectsById, classRow) {
 // ---------- GET /api/timetable/grid?school=&class=&year=&term= ----------
 router.get('/grid', requirePage('year'), async (req, res) => {
   const schoolId = await schoolOf(req);
-  const year = int(req.query.year, 2000, 2100, 'Year'); const term = int(req.query.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, req.query.year); const term = int(req.query.term, 1, 2, 'Term');
   const classes = await classesOf(schoolId);
   const c = classes.find((x) => x.id === Number(req.query.class)) || classes[0];
   if (!c) return res.json({ classes: [], canWrite: canWrite(req) });
@@ -139,7 +140,7 @@ router.get('/grid', requirePage('year'), async (req, res) => {
 router.put('/grid', requirePage('year', 'f'), async (req, res) => {
   needWriter(req);
   const schoolId = await schoolOf(req); const b = req.body || {};
-  const year = int(b.year, 2000, 2100, 'Year'); const term = int(b.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, b.year); const term = int(b.term, 1, 2, 'Term');
   const list = Array.isArray(b.grids) ? b.grids.slice(0, 80) : [];
   if (!list.length) throw new HttpError(400, 'There is nothing to save.');
   const classes = await classesOf(schoolId); const byId = new Map(classes.map((c) => [c.id, c]));
@@ -174,7 +175,7 @@ router.put('/grid', requirePage('year', 'f'), async (req, res) => {
 router.post('/generate', requirePage('year', 'f'), async (req, res) => {
   needWriter(req);
   const schoolId = await schoolOf(req); const b = req.body || {};
-  const year = int(b.year, 2000, 2100, 'Year'); const term = int(b.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, b.year); const term = int(b.term, 1, 2, 'Term');
   const daysIn = b.days === 6 ? 6 : 5;
   const classes = await classesOf(schoolId); const byId = new Map(classes.map((c) => [c.id, c]));
   const ids = [...new Set((Array.isArray(b.classIds) ? b.classIds : []).map(Number))].filter((i) => byId.has(i)).slice(0, 80);
@@ -243,7 +244,7 @@ router.post('/generate', requirePage('year', 'f'), async (req, res) => {
 
 // GET /api/timetable/mine?year=&term= — the logged-in teacher's own week: days down, times across; only his / her lessons.
 router.get('/mine', requirePage('year'), async (req, res) => {
-  const year = int(req.query.year, 2000, 2100, 'Year'); const term = int(req.query.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, req.user.school_id, req.query.year); const term = int(req.query.term, 1, 2, 'Term');
   const rows = await db('academic_timetable_entries as e').join('classes as c', 'c.id', 'e.class_id').leftJoin('academic_subjects as s', 's.id', 'e.subject_id')
     .where({ 'e.teacher_id': req.user.id, 'e.year': year, 'e.term': term })
     .select('e.class_id', 'e.day', 'e.period', 'e.activity', 's.short_name as sshort', 's.name as sname', 'c.short_name as cshort', 'c.name as cname', 'c.stream');
@@ -320,7 +321,7 @@ const periodCols = () => [db.raw("to_char(starts,'HH24:MI') as starts"), db.raw(
 // GET /api/timetable/level?school=&group=&year=&term=
 router.get('/level', requirePage('year'), async (req, res) => {
   const schoolId = await schoolOf(req);
-  const year = int(req.query.year, 2000, 2100, 'Year'); const term = int(req.query.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, req.query.year); const term = int(req.query.term, 1, 2, 'Term');
   const groups = await groupsOf(schoolId);
   if (!groups.length) return res.json({ groups: [], canWrite: canWrite(req) });
   const g = groups.find((x) => x.key === req.query.group) || groups[0];
@@ -362,7 +363,7 @@ async function writeGrids(trx, schoolId, year, term, grids, userId) {
 router.put('/level', requirePage('year', 'f'), async (req, res) => {
   needWriter(req);
   const schoolId = await schoolOf(req); const b = req.body || {};
-  const year = int(b.year, 2000, 2100, 'Year'); const term = int(b.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, b.year); const term = int(b.term, 1, 2, 'Term');
   const groups = await groupsOf(schoolId); const g = groups.find((x) => x.key === b.group);
   if (!g) throw new HttpError(404, 'This class level was not found in this school.');
   const layout = b.layout ? normLayout(b.layout) : await layoutOf(schoolId, g.key);
@@ -395,7 +396,7 @@ const sheetName = (label2) => label2.replace(/[\\/*?:[\]]/g, ' ').slice(0, 31);
 // GET /api/timetable/template.xlsx?school=&year=&term= — every class level as in the paper timetable; written boxes are filled in.
 router.get('/template.xlsx', requirePage('year'), async (req, res) => {
   const schoolId = await schoolOf(req);
-  const year = int(req.query.year, 2000, 2100, 'Year'); const term = int(req.query.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, req.query.year); const term = int(req.query.term, 1, 2, 'Term');
   const school = await db('schools').where({ id: schoolId }).first('name');
   const wb = new (ExcelJS().Workbook)();
   const help = wb.addWorksheet('Read me');

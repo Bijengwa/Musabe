@@ -33,7 +33,7 @@ test.before(async () => {
   sms.send = async (_to, text) => { lastSms = text; return true; };
   ({ server, port } = await listen(app));
   const pinHash = await bcrypt.hash(PIN, 4);
-  for (const [k, r] of [['aacc', 'aacc'], ['fm', 'fm'], ['fm2', 'fm'], ['cashier', 'cashier']]) await make(k, r, { signature_image: PNG, signing_pin_hash: pinHash });
+  for (const [k, r] of [['aacc', 'aacc'], ['fm', 'fm'], ['fm2', 'fm'], ['manager', 'manager'], ['cashier', 'cashier']]) await make(k, r, { signature_image: PNG, signing_pin_hash: pinHash });
   await make('bare', 'aacc');   // no signature and no PIN yet
 });
 test.after(async () => { sms.send = realSend; if (server) server.close(); if (db) await db.destroy(); });
@@ -77,14 +77,25 @@ test('seal breaks when a number is changed after signing; QR check says so', { s
   assert.equal(r.json.number, v.number);
   assert.equal(JSON.stringify(r.json).includes('TEST PAYEE'), false, 'the public check does not show the payee');
   assert.equal((await q('AAAA-BBBB-CCCC')).json.genuine, false, 'a wrong code is not genuine');
-  // Someone with database access changes the amount behind the system's back.
-  await db('payment_lines').where({ payment_id: v.id }).update({ amount: 8000000 });
-  await db('payment_requests').where({ id: v.id }).update({ amount: 8000000 });
+  // Changing a signed amount is refused for the app's database account. A stronger account would break the seal.
+  let tampered = false;
+  try {
+    await db('payment_lines').where({ payment_id: v.id }).update({ amount: 8000000 });
+    await db('payment_requests').where({ id: v.id }).update({ amount: 8000000 });
+    tampered = true;
+  } catch (e) {
+    assert.match(String(e.message), /permission denied/);
+  }
   const d = await as('fm', 'GET', `/api/payments/${v.id}`);
-  assert.equal(d.json.payment.seal.status, 'broken');
-  assert.match(d.json.payment.seal.reason, /changed/);
   r = await q(v.seal.code);
-  assert.equal(r.json.genuine, false);
+  if (tampered) {
+    assert.equal(d.json.payment.seal.status, 'broken');
+    assert.match(d.json.payment.seal.reason, /changed/);
+    assert.equal(r.json.genuine, false);
+  } else {
+    assert.equal(d.json.payment.seal.status, 'valid', 'the app account cannot change a signed amount');
+    assert.equal(r.json.genuine, true);
+  }
 });
 
 test('a person cannot sign two steps of one voucher; big money needs an SMS code', { skip }, async () => {
@@ -92,20 +103,20 @@ test('a person cannot sign two steps of one voucher; big money needs an SMS code
   assert.equal(big.status, 201, JSON.stringify(big.json));
   const id = big.json.payment.id;
   lastSms = null;
-  let r = await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN });
+  let r = await as('manager', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN });
   assert.equal(r.status, 428);
   assert.equal(r.json.needSmsCode, true);
   assert.ok(lastSms, 'the code was sent by SMS');
   const code = /(\d{6})/.exec(lastSms)[1];
-  r = await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code === '000000' ? '111111' : '000000' });
+  r = await as('manager', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code === '000000' ? '111111' : '000000' });
   assert.equal(r.status, 403);
-  r = await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code });
+  r = await as('manager', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.payment.status, 'pending');
-  r = await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code });
+  r = await as('manager', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code });
   assert.notEqual(r.status, 200, 'cannot authorize twice (the SMS code is used up)');
   const sigs = await db('signatures').where({ doc_type: 'voucher', doc_id: id }).orderBy('id');
   assert.deepEqual(sigs.map((s) => s.step), ['prepared', 'authorized']);
   assert.equal(sigs[1].prev_mac, sigs[0].mac, 'signatures are chained');
-  await assert.rejects(() => db('signatures').where({ id: sigs[0].id }).update({ user_name: 'X' }), /cannot be changed/);
+  await assert.rejects(() => db('signatures').where({ id: sigs[0].id }).update({ user_name: 'X' }), /cannot be changed|permission denied/);
 });

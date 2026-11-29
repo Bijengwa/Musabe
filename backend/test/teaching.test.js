@@ -36,11 +36,11 @@ test.before(async () => {
     const r = await request({ port, method: 'POST', path: '/api/auth/login', body: { username, password } });
     P[key] = { id: u.id ?? u, cookie: cookie(r) };
   }
-  const [sy] = await db('syllabi').insert({ ref: `T${tag}`.slice(0, 12), title: 'Test maths', curriculum: 'new' }).returning('id');
-  const syId = sy.id ?? sy;
-  for (let i = 1; i <= 4; i++) await db('syllabus_topics').insert({ syllabus_id: syId, level: 'P4', sn: i, no: `${i}.1`, main_no: `${i}`, main_text: `Main ${i}`, text: `Topic ${i}`, periods: 3 });
-  [subj] = await db('academic_subjects').insert({ school_id: school.id, name: `Maths ${tag}`, stage: 'primary', level: 'P4', curriculum: 'new', syllabus_ref: `T${tag}`.slice(0, 12), sn: 1, created_by: P.acad.id }).returning('*');
-  topics = await db('syllabus_topics').where({ syllabus_id: syId }).orderBy('sn');
+  const sample = await db('syllabus_topics').where({ level: 'P4' }).orderBy('id').first();
+  if (!sample) throw new Error('P4 syllabus topics are not loaded. Run migrations before the tests.');
+  topics = await db('syllabus_topics').where({ syllabus_id: sample.syllabus_id, level: 'P4' }).orderBy('sn');
+  const sy = await db('syllabi').where({ id: sample.syllabus_id }).first('ref');
+  [subj] = await db('academic_subjects').insert({ school_id: school.id, name: `Maths ${tag}`, stage: 'primary', level: 'P4', curriculum: 'new', syllabus_ref: sy.ref, sn: 1, created_by: P.acad.id }).returning('*');
   // teacher teaches only P4 PINK; teacher2 teaches P4 BLUE
   await db('class_subjects').insert([{ class_id: c1.id, subject_id: subj.id, teacher_id: P.teacher.id, created_by: P.acad.id }, { class_id: c2.id, subject_id: subj.id, teacher_id: P.teacher2.id, created_by: P.acad.id }]);
   // terms of this year so the calendar decides
@@ -59,7 +59,7 @@ test('roles: gender-neutral titles, discipline role and HR exist, Head Master ha
 test('a teacher sees only his/her own class and students', { skip }, async () => {
   const me = (await as('teacher', 'GET', '/api/teaching/me')).json;
   assert.equal(me.assignments.length, 1); assert.equal(me.classes.length, 1); assert.equal(me.classes[0].students, 2);
-  assert.equal(me.assignments[0].topics, 4);
+  assert.equal(me.assignments[0].topics, topics.length);
   assert.equal((await as('teacher', 'GET', `/api/teaching/class/${c2.id}/subject/${subj.id}`)).status, 404, 'not my class');
   const mine = (await as('teacher', 'GET', `/api/teaching/class/${c1.id}/subject/${subj.id}`)).json;
   assert.equal(mine.students.length, 2);

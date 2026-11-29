@@ -5,6 +5,7 @@ import { useLive } from '../live';
 import { useAuth } from '../auth/AuthContext';
 import { useSchools } from '../layout/scope';
 import { Empty, ErrorNote, Loading, Modal, PageHead, Panel, Tabs, useToast } from '../components/ui';
+import { useAcademicYear } from '../academicYear';
 
 const NATIONAL_2027 = {
   1: { opensOn: '2027-01-11', breakFrom: '2027-03-25', breakTo: '2027-04-05', closesOn: '2027-06-08', studyDays: '95' },
@@ -19,14 +20,15 @@ export default function Calendar() {
   const schools = useSchools();
   const admin = !user.school?.id;
   const [school, setSchool] = useState(user.school?.id ? String(user.school.id) : '');
-  const [year, setYear] = useState(2027);
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   const [tab, setTab] = useState('terms');
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);   // holiday id
   const [declare, setDeclare] = useState(false);
   useEffect(() => { if (admin && !school && schools.length) setSchool(String(schools[0].id)); }, [admin, school, schools]);
-  const load = useCallback(() => (school || !admin) ? api.get(`/calendar?year=${year}${school ? `&school=${school}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)) : null, [school, year, admin]);
+  const load = useCallback(() => (year && (school || !admin)) ? api.get(`/calendar?year=${year}${school ? `&school=${school}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)) : null, [school, year, admin]);
   useEffect(() => { load(); }, [load]);
   useLive(['calendar'], load);
   const term = (n) => d?.terms.find((t) => t.term === n);

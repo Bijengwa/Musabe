@@ -7,6 +7,7 @@ const { HttpError, audit } = require('../lib/util');
 const { requireAuth, requirePage } = require('../auth/session');
 const { ROLES } = require('../auth/roles');
 const { publish } = require('../realtime');
+const { yearOrCurrent } = require('../lib/academic-year');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -26,7 +27,7 @@ const D = (c, a) => db.raw(`${c}::text as "${a}"`);
 
 router.get('/', requirePage('calendar'), async (req, res) => {
   const school = schoolOf(req.user, req.query.school);
-  const year = Number(req.query.year) || new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0);
+  const year = await yearOrCurrent(db, school, req.query.year);
   const terms = await db('school_terms').where({ school_id: school, year }).orderBy('term')
     .select('id', 'term', D('opens_on', 'opensOn'), D('closes_on', 'closesOn'), D('break_from', 'breakFrom'), D('break_to', 'breakTo'), 'study_days as studyDays');
   const holidays = await db('school_holidays as h').leftJoin('holiday_programs as p', 'p.holiday_id', 'h.id').where({ 'h.school_id': school, 'h.year': year }).orderBy('h.from_date')

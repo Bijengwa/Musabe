@@ -134,7 +134,17 @@ const sw = {
   tabs: 'Maelezo ya mtoto',
   retry: 'Jaribu tena',
   loading: 'Inapakia…',
-  comingSoon: 'Inakuja hivi karibuni: ada (karo), matokeo ya mitihani na ripoti za maendeleo.',
+  comingSoon: 'Matokeo, ada na taarifa za shule zipo kwenye ukurasa wa mtoto.',
+  results: 'Matokeo',
+  feesTab: 'Ada',
+  noResults: 'Bado hakuna matokeo yaliyotolewa.',
+  noFees: 'Bado hakuna ada zilizoandikwa kwa mwaka huu.',
+  balance: 'Salio',
+  average: 'Wastani',
+  due: 'Inayotakiwa',
+  paid: 'Imelipwa',
+  k_report: 'Matokeo',
+  k_announce: 'Taarifa ya shule',
 };
 
 const en: typeof sw = {
@@ -263,7 +273,17 @@ const en: typeof sw = {
   tabs: 'Child details',
   retry: 'Try again',
   loading: 'Loading…',
-  comingSoon: 'Coming soon: school fees, exam results and progress reports.',
+  comingSoon: 'Results, school fees and announcements are on the child\'s page.',
+  results: 'Results',
+  feesTab: 'Fees',
+  noResults: 'No released results yet.',
+  noFees: 'No school fees recorded for this year.',
+  balance: 'Balance',
+  average: 'Average',
+  due: 'Due',
+  paid: 'Paid',
+  k_report: 'Results',
+  k_announce: 'School announcement',
 };
 
 export type Key = keyof typeof sw;
