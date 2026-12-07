@@ -56,6 +56,7 @@ app.use('/api/bsmart', require('./routes/bsmart'));
 app.use('/api/intaudit', require('./routes/intaudit'));
 app.use('/api/calendar', require('./routes/calendar'));
 app.use('/api/teaching', require('./routes/teaching'));
+app.use('/api/progress', require('./routes/progress'));
 app.use('/api/years', require('./routes/years'));
 app.use('/api/plans', require('./routes/plans'));
 app.use('/api/timetable', require('./routes/timetable'));

@@ -557,4 +557,6 @@ router.get('/oversight/teacher/:id', requirePage('acadprogress'), async (req, re
     lessons: lessons.map((r) => ({ id: r.id, day: r.day, period: r.period, className: label(r), subject: r.subject, kind: r.kind, kindLabel: kindsText(r.kind, r.also), fileId: r.file_id || null, title: r.title, topic: r.topic || r.title, done: r.topic_done, understanding: r.understanding, absentReason: r.absent_reason })) });
 });
 
+// Used by the progress pages (routes/progress.js).
+router.helpers = { termOf, teachingDays, coverageOf };
 module.exports = router;
