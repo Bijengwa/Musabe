@@ -54,7 +54,7 @@ function Structure({ school, year }) {
   const act = async (fn, msg) => { setError(''); try { await fn(); toast(msg); load(); } catch (e) { setError(e.message); } };
   return (
     <>
-      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+      <div className="toolbar">
         {d?.canWrite && <button className="btn p" onClick={() => setAdd(true)}><Icon name="plus" /> Add fee</button>}
         {d?.canApprove && <button className="btn p" disabled={!d.drafts} onClick={() => act(() => api.post('/fees/structure/approve', { schoolId: Number(school), year }), 'Fees approved')}>Approve {d.drafts || ''} waiting</button>}
         <label className="small"><input type="checkbox" checked={hist} onChange={(e) => setHist(e.target.checked)} /> Show old and withdrawn lines</label>
@@ -108,7 +108,7 @@ function Payments({ school, year }) {
   const confirm = async (p) => { setError(''); try { await api.post(`/fees/payments/${p.id}/confirm`); toast('Confirmed'); load(); } catch (e) { setError(e.message); } };
   return (
     <>
-      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+      <div className="toolbar">
         <div className="seg">{[['', 'All'], ['recorded', 'Waiting for the Accountant'], ['confirmed', 'Confirmed']].map(([k, t]) => <button key={k} type="button" className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t}</button>)}</div>
         <ExcelButton href={`/api/fees/payments/export.xlsx?school=${school}`} />
         {d?.canRecord && <button className="btn p" onClick={() => setRec(true)}><Icon name="plus" /> Record payment</button>}
@@ -177,7 +177,7 @@ function Balances({ school, year }) {
   useLive(['fees'], load);
   return (
     <>
-      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+      <div className="toolbar">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a student" />
         <div className="seg">{[['owing', 'Those who owe'], ['credit', 'Paid too much'], ['', 'All']].map(([k, t]) => <button key={k} type="button" className={show === k ? 'on' : ''} onClick={() => setShow(k)}>{t}</button>)}</div>
         <ExcelButton href={`/api/fees/balances/export.xlsx?school=${school}&year=${year}`} />
@@ -259,7 +259,7 @@ function Bsmart({ school, year }) {
                   {(f.mine || files.canApprove) && <button className="btn sm" onClick={() => act(() => api.post(`/bsmart/files/${f.id}/discard`), 'Discarded')}>Discard</button>}</>}</div></td></tr>
             ))}</tbody></table></div>)}
       </Panel>
-      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+      <div className="toolbar">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, admission no. or class" />
         <select value={show} onChange={(e) => setShow(e.target.value)} aria-label="Show"><option value="all">All</option><option value="unpaid">Not paid</option><option value="part">Part paid</option><option value="paid">Paid</option></select>
         <ExcelButton href={`/api/bsmart/status/export.xlsx?school=${school}&year=${year}`} />
@@ -322,7 +322,7 @@ function Awards({ school, year }) {
   return (
     <>
       <p className="small muted" style={{ margin: '8px 0' }}>The Bursar or the Head asks; the Finance Manager approves in the Director's name. An approved one comes off the child's fees at once.</p>
-      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+      <div className="toolbar">
         <div className="seg">{[['', 'All'], ['asked', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Refused'], ['cancelled', 'Cancelled']].map(([k, t]) => <button key={k} type="button" className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t}</button>)}</div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a student or sponsor" aria-label="Search" />
         <ExcelButton href={`/api/fees/awards/export.xlsx?school=${school}&year=${year}`} />
@@ -458,7 +458,7 @@ function Refunds({ school, year }) {
   return (
     <>
       <p className="small muted" style={{ margin: '8px 0' }}>Money given back to a parent. The Bursar asks, the Finance Manager approves in the Director's name, the Accountant pays it out. Never more than the parent paid.</p>
-      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+      <div className="toolbar">
         <div className="seg">{[['', 'All'], ['asked', 'Waiting'], ['approved', 'To pay out'], ['paid', 'Paid out'], ['rejected', 'Refused'], ['cancelled', 'Cancelled']].map(([k, t]) => <button key={k} type="button" className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t}</button>)}</div>
         {d?.canAsk && <button className="btn p" onClick={() => setAsk(true)}><Icon name="plus" /> Ask for a refund</button>}
       </div>

@@ -223,7 +223,7 @@ export function StudentsToWatch() {
       <PageHead title="Students to watch" sub={d ? `Pupils who need help now${d.mineOnly ? ', in the classes you teach' : ''}. From the marks sent by the teachers and the roll call of term ${d.period.term} ${d.period.year}.` : 'Pupils who need help now.'}>
         <PeriodPicker period={d?.period} onChange={(p) => { setD(null); setPeriod(p); }} />
       </PageHead>
-      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+      <div className="toolbar">
         {d && d.levels.length > 1 && <select aria-label="Class level" value={f.level} onChange={(e) => setF({ ...f, level: e.target.value, class: '' })}><option value="">All levels</option>{d.levels.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select>}
         {d && <select aria-label="Class" value={f.class} onChange={(e) => setF({ ...f, class: e.target.value })}><option value="">All classes</option>{d.classes.filter((c) => !f.level || c.level === f.level).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>}
         <input aria-label="Search" placeholder="Search a pupil" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />

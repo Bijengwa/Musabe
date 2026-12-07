@@ -143,6 +143,9 @@ const RULES = [
   { actions: ['duty.appoint', 'duty.remove'], roles: ['head'], why: 'Teachers on Duty of your school' },
   { actions: ['duty.report'], roles: ['second', 'head'], why: 'Duty reports to read' },
   { actions: ['duty.report_seen'], roles: ['teacher', 'acad'], why: 'Your duty report was read', own: true },
+  // Question bank (2026-12-08): the Academic Master checks what teachers send; the writer hears the answer.
+  { actions: ['bank.send'], roles: ['acad'], why: 'Questions to check' },
+  { actions: ['bank.approve', 'bank.return', 'bank.retire', 'bank.edit'], roles: ['teacher', 'disc'], why: 'Your questions in the bank', own: true },
 ];
 
 const actionsFor = (role) => [...new Set(RULES.filter((r) => r.roles.includes(role)).flatMap((r) => r.actions))];
@@ -188,6 +191,7 @@ const LINKS = [
   [/^contract\./, ['contracts', '/contracts']],
   [/^payroll\./, ['payroll', '/payroll']],
   [/^cashbook\./, ['cashbook', '/cashbook']],
+  [/^bank\./, ['bank', '/bank']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],

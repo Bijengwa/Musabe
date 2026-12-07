@@ -983,3 +983,7 @@ input[type="file"]:disabled { opacity: .55; cursor: not-allowed }
 input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 600; cursor: pointer; transition: filter .15s, transform .05s }
 input[type="file"]::file-selector-button:hover { filter: brightness(1.1) }
 input[type="file"]::file-selector-button:active { transform: translateY(1px) }
+/* A row of filters and buttons above a list (2026-12-08): wraps on small screens, selects and search boxes keep their size. */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 }
+.toolbar > select, .toolbar > input:not([type="checkbox"]):not([type="radio"]) { width: auto }
+.toolbar > input:not([type]), .toolbar > input[type="text"], .toolbar > input[type="search"] { min-width: 200px }
