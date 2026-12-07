@@ -28,6 +28,11 @@ const RULES = [
   { actions: ['calendar.approve', 'calendar.shared', 'calendar.reminder'], roles: ['sadmin', 'head', 'second', 'acad', 'disc', 'teacher', 'bursar', 'librarian', 'sstore', 'patron'], why: 'School calendar' },
   { actions: ['finding.open'], roles: ['director', 'manager'], why: 'Audit findings opened' },
   { actions: ['fee.payment'], roles: ['acc', 'aacc'], why: 'Fee payments to confirm' },
+  // Scholarships, discounts and refunds (2026-12-08): the Finance Manager decides in the Director's name; the Director is told.
+  { actions: ['fee.award.ask', 'fee.refund.ask'], roles: ['fm'], why: 'Scholarships and refunds to decide' },
+  { actions: ['fee.award.approve', 'fee.award.reject', 'fee.award.cancel'], roles: ['director', 'bursar', 'head'], why: 'Scholarships and discounts decided' },
+  { actions: ['fee.refund.approve'], roles: ['acc', 'aacc', 'director', 'bursar'], why: 'Refunds to pay out' },
+  { actions: ['fee.refund.reject', 'fee.refund.cancel', 'fee.refund.paid'], roles: ['bursar', 'fm'], why: 'Refunds decided / paid' },
   // Items and prices: what the bursar charges and what the library holds.
   { actions: ['item.create', 'item.update', 'item.price', 'item.archive', 'item.restore', 'item.import'],
     roles: ['bursar', 'librarian', 'head', ...FINANCE, ...LEADERS], why: 'Prices you work with changed' },
@@ -190,6 +195,9 @@ const LINKS = [
   [/^payment\./, ['payments', '/payments'], ['requisitions', '/requisitions']],
   [/^idcard\./, ['home', '/profile']],
   [/^bill\./, ['bills', '/control-numbers']],
+  [/^fee\.award\./, ['fees', '/fees?tab=awards']],
+  [/^fee\.refund\./, ['fees', '/fees?tab=refunds']],
+  [/^fee\./, ['fees', '/fees']],
   [/^money\./, ['money', '/money']],
   [/^(auth|user)\./, ['staff', '/staff']],
   [/^school\./, ['schools', '/schools']],

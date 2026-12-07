@@ -7,6 +7,7 @@ const db = require('../db');
 const TZ = 'Africa/Dar_es_Salaam';
 const SOURCES = {
   'fees:cash': 'Fee payments in cash', 'fees:bank': 'Fee payments by bank', 'fees:mobile': 'Fee payments by mobile money',
+  'refunds:cash': 'Fee refunds paid in cash', 'refunds:bank': 'Fee refunds paid by bank', 'refunds:mobile': 'Fee refunds paid by mobile money',
   'sales:cash': 'Sales receipts in cash', 'sales:bank': 'Sales receipts by bank / control number', 'sales:mobile': 'Sales receipts by mobile money',
   'payroll:bank': 'Salaries paid by bank', 'payroll:cash': 'Salaries paid in cash', 'payroll:mobile': 'Salaries paid by mobile money',
   suppliers: 'Payments to suppliers', contracts: 'Work agreement instalments', requisitions: 'Requisition money given by the Cashier',
@@ -23,6 +24,9 @@ function queries(account) {
     if (kind === 'fees') {
       out.push(school(db('fee_payments as f').where('f.method', method), 'f.school_id').select(db.raw("'fee:' || f.id as key"), db.raw('f.paid_on as day'), db.raw("'in' as direction"),
         db.raw('f.amount::bigint as amount'), db.raw("'Fee: ' || f.student_name || ' (' || f.number || ')' as description"), db.raw('f.reference as ref'), db.raw("'fees' as source")));
+    } else if (kind === 'refunds') {
+      out.push(school(db('fee_refunds as f').where({ 'f.method': method, 'f.status': 'paid' }), 'f.school_id').select(db.raw("'ref:' || f.id as key"), db.raw('f.paid_on as day'), db.raw("'out' as direction"),
+        db.raw('f.amount::bigint as amount'), db.raw("'Fee refund ' || f.number || ': ' || f.student_name as description"), db.raw('f.pay_ref as ref'), db.raw("'refunds' as source")));
     } else if (kind === 'sales') {
       const methods = method === 'bank' ? ['bank', 'control'] : [method];
       out.push(school(db('receipts as r').whereIn('r.method', methods), 'r.school_id').select(db.raw("'sale:' || r.id as key"), db.raw(`(r.sold_at AT TIME ZONE '${TZ}')::date as day`), db.raw("'in' as direction"),

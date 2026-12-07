@@ -1,11 +1,14 @@
 // Fees (2026-11-24): the Finance Office. Fee structure (Finance Manager writes, Manager / Director approves),
 // payments (Bursar records, Accountant confirms) and balances.
+// 2026-12-08: scholarships and discounts (the school asks, the Finance Manager decides in the Director's name) and refunds
+// (the Bursar asks, the Finance Manager approves, the Accountant pays out).
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
 import { useSchools } from '../layout/scope';
-import { Empty, ErrorNote, ExcelButton, Icon, Kpi, Loading, Modal, PageHead, Panel, Tabs, tsh, useToast } from '../components/ui';
+import { Btn, Empty, ErrorNote, ExcelButton, Icon, Kpi, Loading, Modal, PageHead, Panel, Tabs, tsh, useToast } from '../components/ui';
 import { todayStr } from '../components/common';
 
 const RES = { all: 'Everyone', day: 'Day', boarding: 'Boarding' };
@@ -14,7 +17,10 @@ const TONE = { draft: 'warn', approved: 'ok', closed: '', withdrawn: '' };
 export default function Fees() {
   const { user } = useAuth();
   const schools = useSchools();
-  const [tab, setTab] = useState(user.role === 'fm' || ['manager', 'director'].includes(user.role) ? 'structure' : 'payments');
+  const [sp, setSp] = useSearchParams();
+  const TABS = [['structure', 'Fee structure'], ['payments', 'Payments'], ['balances', 'Balances'], ['awards', 'Scholarships'], ['refunds', 'Refunds'], ['bsmart', 'B-SMART (CRDB)']];
+  const tab = TABS.some(([k]) => k === sp.get('tab')) ? sp.get('tab') : (user.role === 'fm' || ['manager', 'director'].includes(user.role) ? 'structure' : 'payments');
+  const setTab = (t) => setSp({ tab: t }, { replace: true });
   const [school, setSchool] = useState(user.school?.id ? String(user.school.id) : '');
   const [year, setYear] = useState(new Date().getFullYear() + 1);
   const admin = !user.school?.id;
@@ -25,10 +31,12 @@ export default function Fees() {
         {admin && <select value={school} onChange={(e) => setSchool(e.target.value)} aria-label="School">{schools.map((s) => <option key={s.id} value={s.id}>{s.shortName}</option>)}</select>}
         <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} style={{ width: 90 }} aria-label="Year" />
       </PageHead>
-      <Tabs tabs={[['structure', 'Fee structure'], ['payments', 'Payments'], ['balances', 'Balances'], ['bsmart', 'B-SMART (CRDB)']]} value={tab} onChange={setTab} />
+      <Tabs tabs={TABS} value={tab} onChange={setTab} />
       {school && tab === 'structure' && <Structure school={school} year={year} />}
       {school && tab === 'payments' && <Payments school={school} year={year} />}
       {school && tab === 'balances' && <Balances school={school} year={year} />}
+      {school && tab === 'awards' && <Awards school={school} year={year} />}
+      {school && tab === 'refunds' && <Refunds school={school} year={year} />}
       {school && tab === 'bsmart' && <Bsmart school={school} year={year} />}
     </>
   );
@@ -144,7 +152,7 @@ function Record({ year, onClose, onSaved }) {
       ) : (
         <form id="fpay" className="stack" onSubmit={save}>
           <p style={{ margin: 0 }}><b>{st.student.name}</b> · {st.student.class} · {st.student.admissionNo} <button type="button" className="btn sm" onClick={() => setSt(null)}>Change</button></p>
-          <p className="small" style={{ margin: 0 }}>Due TSh <b>{tsh(st.due)}</b> · paid TSh <b>{tsh(st.paid)}</b> · balance TSh <b>{tsh(st.balance)}</b></p>
+          <p className="small" style={{ margin: 0 }}>Fees TSh <b>{tsh(st.due)}</b>{st.off > 0 && <> · scholarship / discount TSh <b>{tsh(st.off)}</b></>} · paid TSh <b>{tsh(st.paid)}</b> · balance TSh <b>{tsh(Math.max(0, st.balance))}</b></p>
           {st.warning && <div className="small"><span className="err">{st.warning}</span> <button type="button" className="btn sm" onClick={() => setRes('day')}>Day</button> <button type="button" className="btn sm" onClick={() => setRes('boarding')}>Boarding</button></div>}
           <div className="fg"><label>Amount (TSh)<input type="number" min="1" value={f.amount} onChange={(e) => set('amount', e.target.value)} required autoFocus /></label>
             <label>Term<select value={f.term} onChange={(e) => set('term', e.target.value)}><option value="0">Whole year</option><option value="1">Term 1</option><option value="2">Term 2</option></select></label></div>
@@ -162,24 +170,27 @@ function Record({ year, onClose, onSaved }) {
 function Balances({ school, year }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  const [owing, setOwing] = useState(true);
+  const [show, setShow] = useState('owing');
   const [q, setQ] = useState('');
-  const load = useCallback(() => api.get(`/fees/balances?school=${school}&year=${year}${owing ? '&owing=1' : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [school, year, owing, q]);
+  const load = useCallback(() => api.get(`/fees/balances?school=${school}&year=${year}${show ? `&${show}=1` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [school, year, show, q]);
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
   useLive(['fees'], load);
   return (
     <>
       <div className="row" style={{ margin: '8px 0', gap: 8 }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a student" />
-        <label className="small"><input type="checkbox" checked={owing} onChange={(e) => setOwing(e.target.checked)} /> Only those who owe</label>
+        <div className="seg">{[['owing', 'Those who owe'], ['credit', 'Paid too much'], ['', 'All']].map(([k, t]) => <button key={k} type="button" className={show === k ? 'on' : ''} onClick={() => setShow(k)}>{t}</button>)}</div>
         <ExcelButton href={`/api/fees/balances/export.xlsx?school=${school}&year=${year}`} />
       </div>
-      {d && <div className="kpis"><Kpi label="Due" value={tsh(d.totals.due)} /><Kpi tone="ok" label="Paid" value={tsh(d.totals.paid)} /><Kpi tone={d.totals.balance ? 'warn' : 'ok'} label="Balance" value={tsh(d.totals.balance)} sub={`${d.totals.owing} students owe`} /></div>}
+      {d && <div className="kpis"><Kpi label="Fees" value={tsh(d.totals.due)} />{d.totals.off > 0 && <Kpi label="Scholarships and discounts" value={tsh(d.totals.off)} />}<Kpi tone="ok" label="Paid" value={tsh(d.totals.paid)} />
+        <Kpi tone={d.totals.balance > 0 ? 'warn' : 'ok'} label="Balance" value={tsh(d.totals.balance)} sub={`${d.totals.owing} students owe${d.totals.credit ? ` · ${d.totals.credit} paid too much` : ''}`} /></div>}
       <ErrorNote error={error} />
       <Panel flush>
-        {!d ? <Loading /> : !d.approved ? <Empty icon="tag" title={`No approved fees for ${year}`} steps={['The Finance Manager writes the fee structure; the Manager approves it.']} /> : !d.rows.length ? <Empty icon="check" title="Nobody owes" /> : (
-          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Student</th><th>Class</th><th>Day / boarding</th><th>Due</th><th>Paid</th><th>Balance</th></tr></thead>
-            <tbody>{d.rows.map((r) => <tr key={r.id}><td className="stick"><b>{r.name}</b><div className="small muted">{r.admissionNo}</div></td><td>{r.class}</td><td>{r.residence ? RES[r.residence] : <span className="muted">not set</span>}</td><td>{tsh(r.due)}</td><td>{tsh(r.paid)}</td><td><b>{tsh(r.balance)}</b></td></tr>)}</tbody></table></div>
+        {!d ? <Loading /> : !d.approved ? <Empty icon="tag" title={`No approved fees for ${year}`} steps={['The Finance Manager writes the fee structure; the Manager approves it.']} /> : !d.rows.length ? <Empty icon="check" title={show === 'credit' ? 'Nobody paid too much' : show === 'owing' ? 'Nobody owes' : 'No students'} /> : (
+          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Student</th><th>Class</th><th>Day / boarding</th><th className="n">Fees</th><th className="n">Scholarship / discount</th><th className="n">Paid</th><th className="n">Balance</th></tr></thead>
+            <tbody>{d.rows.map((r) => <tr key={r.id}><td className="stick"><b>{r.name}</b><div className="small muted">{r.admissionNo}</div></td><td>{r.class}</td><td>{r.residence ? RES[r.residence] : <span className="muted">not set</span>}</td>
+              <td className="n">{tsh(r.due)}</td><td className="n">{r.off ? tsh(r.off) : ''}</td><td className="n">{tsh(r.paid)}{r.refunded > 0 && <div className="small muted">after {tsh(r.refunded)} refunded</div>}</td>
+              <td className="n"><b>{r.balance < 0 ? <span title="The school holds this money of the parent">{tsh(-r.balance)} over</span> : tsh(r.balance)}</b></td></tr>)}</tbody></table></div>
         )}
       </Panel>
     </>
@@ -288,6 +299,243 @@ function CompareModal({ id, onClose }) {
           {d.notInBsmartCount > 0 && <><h4>Here, not in B-SMART ({d.notInBsmartCount})</h4><div className="tw"><table className="stafftable"><tbody>{d.notInBsmart.slice(0, 50).map((x) => (
             <tr key={x.adm}><td className="stick"><b>{x.name}</b></td><td className="small">{x.adm} · {x.cls}</td></tr>))}</tbody></table></div></>}
         </>)}
+    </Modal>
+  );
+}
+
+// ---------- Scholarships and discounts ----------
+const AWARD_TONE = { asked: 'warn', approved: 'ok', rejected: 'bad', cancelled: '' };
+const AWARD_LABEL = { asked: 'Waiting for the Finance Manager', approved: 'Approved', rejected: 'Refused', cancelled: 'Cancelled' };
+
+function Awards({ school, year }) {
+  const toast = useToast();
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [q, setQ] = useState('');
+  const [ask, setAsk] = useState(false);
+  const [note, setNote] = useState(null);   // { title, label, run }
+  const load = useCallback(() => api.get(`/fees/awards?school=${school}&year=${year}${status ? `&status=${status}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [school, year, status, q]);
+  useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
+  useLive(['fees'], load);
+  const act = async (fn, msg) => { setError(''); try { await fn(); toast(msg); load(); } catch (e) { setError(e.message); } };
+  return (
+    <>
+      <p className="small muted" style={{ margin: '8px 0' }}>The Bursar or the Head asks; the Finance Manager approves in the Director's name. An approved one comes off the child's fees at once.</p>
+      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+        <div className="seg">{[['', 'All'], ['asked', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Refused'], ['cancelled', 'Cancelled']].map(([k, t]) => <button key={k} type="button" className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t}</button>)}</div>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a student or sponsor" aria-label="Search" />
+        <ExcelButton href={`/api/fees/awards/export.xlsx?school=${school}&year=${year}`} />
+        {d?.canAsk && <button className="btn p" onClick={() => setAsk(true)}><Icon name="plus" /> Ask for a scholarship or discount</button>}
+      </div>
+      {d && <div className="kpis"><Kpi tone={d.waiting ? 'warn' : 'ok'} label="Waiting for a decision" value={d.waiting} /><Kpi label={`Taken off the fees ${year} (TSh)`} value={tsh(d.totalOff)} /></div>}
+      <ErrorNote error={error} />
+      <Panel flush>
+        {!d ? <Loading /> : !d.awards.length ? <Empty icon="tag" title={`No scholarships or discounts for ${year}${status ? ' here' : ''}`} steps={['The Bursar or the Head asks: the child, a part of the fees (e.g. 50% of TUITION) or an amount, and why.', "The Finance Manager approves it in the Director's name.", 'It comes off the balance of the child.']} /> : (
+          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Student</th><th>Kind</th><th>What</th><th className="n">Takes off (TSh)</th><th>Why</th><th>Status</th><th /></tr></thead>
+            <tbody>{d.awards.map((w) => (
+              <tr key={w.id}><td className="stick"><b>{w.student}</b><div className="small muted">{w.admissionNo} · {w.school}</div></td>
+                <td>{w.kindLabel}{w.sponsor && <div className="small muted">{w.sponsor}</div>}</td><td>{w.what}</td><td className="n">{w.off != null ? tsh(w.off) : ''}</td>
+                <td className="small" style={{ maxWidth: 260 }}>{w.reason}{w.decideNote && <div className="muted">Decision: {w.decideNote}</div>}{w.cancelNote && <div className="muted">Cancelled: {w.cancelNote}</div>}</td>
+                <td><span className={`pill ${AWARD_TONE[w.status]}`}>{AWARD_LABEL[w.status]}</span><div className="small muted">asked by {w.mine ? 'you' : w.askedBy}{w.decidedBy && <><br />{w.status === 'approved' ? 'approved' : 'decided'} by {w.decidedBy}</>}</div></td>
+                <td><div className="row" style={{ gap: 6 }}>
+                  {w.status === 'asked' && d.canDecide && <>
+                    <button className="btn sm p" onClick={() => act(() => api.post(`/fees/awards/${w.id}/decide`, { approve: true }), 'Approved')}>Approve</button>
+                    <button className="btn sm" onClick={() => setNote({ title: `Refuse: ${w.student}`, label: 'Why is it refused?', run: (n) => api.post(`/fees/awards/${w.id}/decide`, { approve: false, note: n }), done: 'Refused' })}>Refuse</button></>}
+                  {((d.canDecide && ['asked', 'approved'].includes(w.status)) || (w.mine && w.status === 'asked')) &&
+                    <button className="btn sm" onClick={() => setNote({ title: `Cancel: ${w.student}`, label: 'Why is it cancelled?', run: (n) => api.post(`/fees/awards/${w.id}/cancel`, { note: n }), done: 'Cancelled' })}>{w.status === 'asked' && w.mine && !d.canDecide ? 'Take back' : 'Cancel'}</button>}
+                </div></td></tr>
+            ))}</tbody></table></div>
+        )}
+      </Panel>
+      {ask && <AwardForm school={school} year={year} onClose={() => setAsk(false)} onSaved={() => { setAsk(false); toast('Sent to the Finance Manager'); load(); }} />}
+      {note && <NoteForm {...note} onClose={() => setNote(null)} onDone={() => { toast(note.done); setNote(null); load(); }} />}
+    </>
+  );
+}
+
+// Find a child of the school (name or admission number) and see the fees of the year.
+function StudentPick({ school, year, picked, onPick }) {
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return undefined; }
+    const t = setTimeout(() => api.get(`/fees/balances?school=${school}&year=${year}&q=${encodeURIComponent(q)}`).then((x) => { setFound(x.rows.slice(0, 8)); setError(''); }).catch((e) => setError(e.message)), 250);
+    return () => clearTimeout(t);
+  }, [q, school, year]);
+  const pick = (id) => api.get(`/fees/student/${id}?year=${year}`).then((x) => { onPick(x); setFound([]); setQ(''); }).catch((e) => setError(e.message));
+  if (picked) {
+    return (
+      <div className="kvlist">
+        <p style={{ margin: 0 }}><b>{picked.student.name}</b> · {picked.student.class} · {picked.student.admissionNo} <button type="button" className="btn sm" onClick={() => onPick(null)}>Change</button></p>
+        <p className="small" style={{ margin: '4px 0 0' }}>Fees {year}: TSh <b>{tsh(picked.due)}</b>{picked.off > 0 && <> · scholarship / discount TSh <b>{tsh(picked.off)}</b></>} · paid TSh <b>{tsh(picked.paid)}</b> ·{' '}
+          {picked.balance < 0 ? <>paid TSh <b>{tsh(-picked.balance)}</b> too much</> : <>balance TSh <b>{tsh(picked.balance)}</b></>}</p>
+        {picked.lines.length > 0 && <p className="small muted" style={{ margin: '2px 0 0' }}>{picked.lines.map((l) => `${l.name} ${tsh(l.amount)}`).join(' · ')}</p>}
+      </div>
+    );
+  }
+  return (
+    <>
+      <label>Find the student<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type the name or admission number" autoFocus /></label>
+      {found.map((r) => <button key={r.id} type="button" className="btn" style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 4 }} onClick={() => pick(r.id)}>{r.name} · {r.class} · {r.admissionNo}</button>)}
+      {q.trim().length >= 2 && !found.length && !error && <p className="small muted">No student found yet.</p>}
+      <ErrorNote error={error} />
+    </>
+  );
+}
+
+function AwardForm({ school, year, onClose, onSaved }) {
+  const [st, setSt] = useState(null);
+  const [f, setF] = useState({ kind: 'scholarship', feeName: '', by: 'percent', percent: '', amount: '', sponsor: '', reason: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const names = st ? [...new Set(st.lines.map((l) => l.name))] : [];
+  const base = st ? st.lines.filter((l) => !f.feeName || l.name === f.feeName).reduce((s, l) => s + l.amount, 0) : 0;
+  const pc = Number(String(f.percent).replace(',', '.'));
+  const off = f.by === 'percent' ? (pc > 0 && pc <= 100 ? Math.round((base * pc) / 100) : 0) : Math.min(Number(String(f.amount).replace(/\D/g, '')) || 0, base);
+  const save = async (e) => {
+    e.preventDefault(); setError(''); setBusy(true);
+    try {
+      await api.post('/fees/awards', { studentId: st.student.id, year, kind: f.kind, feeName: f.feeName || null, sponsor: f.sponsor, reason: f.reason, ...(f.by === 'percent' ? { percent: f.percent } : { amount: f.amount }) });
+      onSaved();
+    } catch (err) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <Modal wide title={`Scholarship or discount ${year}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button>{st && <Btn className="p" form="faward" busy={busy}>Send for approval</Btn>}</>}>
+      <StudentPick school={school} year={year} picked={st} onPick={setSt} />
+      {st && (
+        <form id="faward" className="stack" onSubmit={save} style={{ marginTop: 12 }}>
+          <div className="fg"><label>Kind<select value={f.kind} onChange={(e) => set('kind', e.target.value)}><option value="scholarship">Scholarship</option><option value="discount">Discount (e.g. third child, staff child)</option></select></label>
+            <label>On which fees<select value={f.feeName} onChange={(e) => set('feeName', e.target.value)}><option value="">All the fees of the year</option>{names.map((n) => <option key={n} value={n}>{n} only</option>)}</select></label></div>
+          <div className="seg" role="group" aria-label="Part or amount">{[['percent', 'A part (%)'], ['amount', 'An amount (TSh)']].map(([k, t]) => <button key={k} type="button" className={f.by === k ? 'on' : ''} onClick={() => set('by', k)}>{t}</button>)}</div>
+          <div className="fg">{f.by === 'percent'
+            ? <label>Part of the fees (%)<input inputMode="decimal" value={f.percent} onChange={(e) => set('percent', e.target.value)} placeholder="50" required /></label>
+            : <label>Amount (TSh)<input inputMode="numeric" value={f.amount} onChange={(e) => set('amount', e.target.value)} placeholder="150,000" required /></label>}
+            <label>Sponsor (optional)<input value={f.sponsor} onChange={(e) => set('sponsor', e.target.value)} placeholder="Who pays for it, if anyone" /></label></div>
+          <label>Why this child gets it<textarea rows={3} value={f.reason} onChange={(e) => set('reason', e.target.value)} required minLength={5} maxLength={300} /></label>
+          <p className="small" style={{ margin: 0 }}>{base ? <>This takes TSh <b>{tsh(off)}</b> off TSh {tsh(base)} ({f.feeName || 'all the fees'}).</> : <span className="muted">No approved fees for this child yet: the amount is worked out when they are approved.</span>}</p>
+          <ErrorNote error={error} />
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+// A short reason, asked before refusing or cancelling.
+function NoteForm({ title, label, run, onClose, onDone }) {
+  const [n, setN] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => { e.preventDefault(); setError(''); setBusy(true); try { await run(n); onDone(); } catch (err) { setError(err.message); setBusy(false); } };
+  return (
+    <Modal title={title} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Back</button><Btn className="p" form="fnote" busy={busy}>Save</Btn></>}>
+      <form id="fnote" className="stack" onSubmit={save}>
+        <label>{label}<textarea rows={3} value={n} onChange={(e) => setN(e.target.value)} required minLength={3} maxLength={300} autoFocus /></label>
+        <ErrorNote error={error} />
+      </form>
+    </Modal>
+  );
+}
+
+// ---------- Refunds ----------
+const REF_TONE = { asked: 'warn', approved: 'warn', rejected: 'bad', paid: 'ok', cancelled: '' };
+const REF_LABEL = { asked: 'Waiting for the Finance Manager', approved: 'Approved: to pay out', rejected: 'Refused', paid: 'Paid out', cancelled: 'Cancelled' };
+
+function Refunds({ school, year }) {
+  const toast = useToast();
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [ask, setAsk] = useState(false);
+  const [pay, setPay] = useState(null);
+  const [note, setNote] = useState(null);
+  const load = useCallback(() => api.get(`/fees/refunds?school=${school}${status ? `&status=${status}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [school, status]);
+  useEffect(() => { load(); }, [load]);
+  useLive(['fees'], load);
+  const act = async (fn, msg) => { setError(''); try { await fn(); toast(msg); load(); } catch (e) { setError(e.message); } };
+  return (
+    <>
+      <p className="small muted" style={{ margin: '8px 0' }}>Money given back to a parent. The Bursar asks, the Finance Manager approves in the Director's name, the Accountant pays it out. Never more than the parent paid.</p>
+      <div className="row" style={{ margin: '8px 0', gap: 8 }}>
+        <div className="seg">{[['', 'All'], ['asked', 'Waiting'], ['approved', 'To pay out'], ['paid', 'Paid out'], ['rejected', 'Refused'], ['cancelled', 'Cancelled']].map(([k, t]) => <button key={k} type="button" className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t}</button>)}</div>
+        {d?.canAsk && <button className="btn p" onClick={() => setAsk(true)}><Icon name="plus" /> Ask for a refund</button>}
+      </div>
+      {d && <div className="kpis"><Kpi tone={d.waiting ? 'warn' : 'ok'} label="Waiting for a decision" value={d.waiting} /><Kpi tone={d.toPay ? 'warn' : 'ok'} label="Approved, to pay out (TSh)" value={tsh(d.toPay)} /></div>}
+      <ErrorNote error={error} />
+      <Panel flush>
+        {!d ? <Loading /> : !d.refunds.length ? <Empty icon="receipt" title="No refunds here" steps={['A parent paid too much, a scholarship came after paying, or a child left: the Bursar asks for a refund.', 'The Finance Manager approves it.', 'The Accountant pays it out and prints the voucher for the parent to sign.']} /> : (
+          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Number</th><th>Student</th><th className="n">Amount (TSh)</th><th>To</th><th>Why</th><th>Status</th><th /></tr></thead>
+            <tbody>{d.refunds.map((r) => (
+              <tr key={r.id}><td className="stick nowrap"><b className="mono">{r.number}</b><div className="small muted">fees {r.year}</div></td><td><b>{r.student}</b><div className="small muted">{r.admissionNo} · {r.school}</div></td>
+                <td className="n"><b>{tsh(r.amount)}</b></td><td className="small">{r.payTo}<div className="muted">{r.methodLabel}{r.payAccount ? `: ${r.payAccount}` : ''}</div></td>
+                <td className="small" style={{ maxWidth: 240 }}>{r.reason}{r.decideNote && <div className="muted">Note: {r.decideNote}</div>}</td>
+                <td><span className={`pill ${REF_TONE[r.status]}`}>{REF_LABEL[r.status]}</span><div className="small muted">asked by {r.mine ? 'you' : r.askedBy}{r.decidedBy && <><br />decided by {r.decidedBy}</>}{r.paidOn && <><br />paid {r.paidOn}{r.payRef ? `, ${r.payRef}` : ''}</>}</div></td>
+                <td><div className="row" style={{ gap: 6 }}>
+                  {r.status === 'asked' && d.canDecide && <>
+                    <button className="btn sm p" onClick={() => act(() => api.post(`/fees/refunds/${r.id}/decide`, { approve: true }), 'Approved')}>Approve</button>
+                    <button className="btn sm" onClick={() => setNote({ title: `Refuse ${r.number}`, label: 'Why is it refused?', run: (n) => api.post(`/fees/refunds/${r.id}/decide`, { approve: false, note: n }), done: 'Refused' })}>Refuse</button></>}
+                  {r.status === 'approved' && d.canPay && <button className="btn sm p" onClick={() => setPay(r)}>Pay out</button>}
+                  {((d.canDecide && ['asked', 'approved'].includes(r.status)) || (r.mine && r.status === 'asked')) &&
+                    <button className="btn sm" onClick={() => setNote({ title: `Cancel ${r.number}`, label: 'Why is it cancelled?', run: (n) => api.post(`/fees/refunds/${r.id}/cancel`, { note: n }), done: 'Cancelled' })}>Cancel</button>}
+                  <a className="btn sm" href={`/api/fees/refunds/${r.id}/voucher.html`} target="_blank" rel="noreferrer"><Icon name="file" /> Voucher</a>
+                </div></td></tr>
+            ))}</tbody></table></div>
+        )}
+      </Panel>
+      {ask && <RefundForm school={school} year={year} onClose={() => setAsk(false)} onSaved={(x) => { setAsk(false); toast(`${x.number} sent to the Finance Manager`); load(); }} />}
+      {pay && <PayRefund r={pay} onClose={() => setPay(null)} onSaved={() => { setPay(null); toast('Paid out: it shows in the cash book'); load(); }} />}
+      {note && <NoteForm {...note} onClose={() => setNote(null)} onDone={() => { toast(note.done); setNote(null); load(); }} />}
+    </>
+  );
+}
+
+function RefundForm({ school, year, onClose, onSaved }) {
+  const [st, setSt] = useState(null);
+  const [f, setF] = useState({ amount: '', reason: '', payTo: '', method: 'mobile', payAccount: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const onPick = (x) => { setSt(x); if (x && x.balance < 0) set('amount', String(-x.balance)); };
+  const held = st ? st.refunds.filter((r) => ['asked', 'approved'].includes(r.status)).reduce((s, r) => s + r.amount, 0) : 0;
+  const most = st ? Math.max(0, st.paid - held) : 0;
+  const amount = Number(String(f.amount).replace(/\D/g, '')) || 0;
+  const save = async (e) => { e.preventDefault(); setError(''); setBusy(true); try { onSaved(await api.post('/fees/refunds', { ...f, studentId: st.student.id, year })); } catch (err) { setError(err.message); setBusy(false); } };
+  return (
+    <Modal wide title={`Refund of fees ${year}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button>{st && <Btn className="p" form="frefund" busy={busy} disabled={!most}>Send for approval</Btn>}</>}>
+      <StudentPick school={school} year={year} picked={st} onPick={onPick} />
+      {st && (
+        <form id="frefund" className="stack" onSubmit={save} style={{ marginTop: 12 }}>
+          {!most ? <p className="err" role="alert">Nothing can go back: the parent has paid nothing for {year}{held ? ', or refunds were already asked for all of it' : ''}.</p> : <>
+            <div className="fg"><label>Amount (TSh)<input inputMode="numeric" value={f.amount} onChange={(e) => set('amount', e.target.value)} required autoFocus /></label>
+              <label>Paid to (the parent)<input value={f.payTo} onChange={(e) => set('payTo', e.target.value)} required minLength={3} /></label></div>
+            <div className="fg"><label>How<select value={f.method} onChange={(e) => set('method', e.target.value)}><option value="mobile">Mobile money</option><option value="bank">Bank</option><option value="cash">Cash</option></select></label>
+              {f.method !== 'cash' && <label>{f.method === 'bank' ? 'Bank and account number' : 'Phone number'}<input value={f.payAccount} onChange={(e) => set('payAccount', e.target.value)} required minLength={6} /></label>}</div>
+            <label>Why the money goes back<textarea rows={3} value={f.reason} onChange={(e) => set('reason', e.target.value)} required minLength={5} maxLength={300} /></label>
+            <p className="small" style={{ margin: 0 }}>At most TSh <b>{tsh(most)}</b>.{amount > Math.max(0, -st.balance) && amount <= most && <span className="err"> This is more than was paid over the fees: after it the child will owe TSh {tsh(amount + st.balance)}.</span>}</p>
+          </>}
+          <ErrorNote error={error} />
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+function PayRefund({ r, onClose, onSaved }) {
+  const [f, setF] = useState({ paidOn: todayStr(), payRef: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => { e.preventDefault(); setError(''); setBusy(true); try { await api.post(`/fees/refunds/${r.id}/pay`, f); onSaved(); } catch (err) { setError(err.message); setBusy(false); } };
+  return (
+    <Modal title={`Pay out ${r.number}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Back</button><Btn className="p" form="fpayref" busy={busy}>Paid out</Btn></>}>
+      <form id="fpayref" className="stack" onSubmit={save}>
+        <p style={{ margin: 0 }}>TSh <b>{tsh(r.amount)}</b> to <b>{r.payTo}</b> by {r.methodLabel.toLowerCase()}{r.payAccount ? ` (${r.payAccount})` : ''}, for {r.student}.</p>
+        <div className="fg"><label>Date paid<input type="date" max={todayStr()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} required /></label>
+          <label>{r.method === 'cash' ? 'Reference (optional)' : 'Transaction number'}<input value={f.payRef} onChange={(e) => setF({ ...f, payRef: e.target.value })} required={r.method !== 'cash'} /></label></div>
+        <p className="small muted" style={{ margin: 0 }}>It is written in the cash book of the account that takes fee refunds. Print the voucher for the parent to sign.</p>
+        <ErrorNote error={error} />
+      </form>
     </Modal>
   );
 }
