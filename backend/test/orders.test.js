@@ -62,7 +62,7 @@ test('Academic Master order → store-keeper writes the requisition → Finance 
   r = await as('manager', 'POST', `/api/requisitions/${q.id}/manager`, { approve: true });
   assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.requisition.status, 'approved');
   const money = await db('payment_requests').where({ requisition_id: q.id, kind: 'float' }).first();
-  assert.equal(Number(money.amount), 38000); assert.match(money.approved_by_name, /Finance Manager/);
+  assert.equal(Number(money.amount), 38000); assert.match(money.approved_by_name, /^Manager /);
 });
 
 test('Librarian order → Head Master → Manager → store-keeper rejects with a reason', { skip }, async () => {

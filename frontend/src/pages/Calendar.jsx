@@ -1,101 +1,12 @@
-// School calendar (2026-11-24): the Head Master writes the terms, declares holidays, and makes the program for the classes that stay.
+// Holiday program and Excel import pieces (2026-12-04: the page itself is now School year and calendar). Originally: School calendar (2026-11-24): the Head Master writes the terms, declares holidays, and makes the program for the classes that stay.
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
-import { useLive } from '../live';
-import { useAuth } from '../auth/AuthContext';
-import { useSchools } from '../layout/scope';
-import { Empty, ErrorNote, Loading, Modal, PageHead, Panel, Tabs, useToast } from '../components/ui';
+import { Empty, ErrorNote, Icon, Loading, Modal, useToast } from '../components/ui';
 
-const NATIONAL_2027 = {
-  1: { opensOn: '2027-01-11', breakFrom: '2027-03-25', breakTo: '2027-04-05', closesOn: '2027-06-08', studyDays: '95' },
-  2: { opensOn: '2027-07-12', breakFrom: '2027-09-10', breakTo: '2027-09-20', closesOn: '2027-12-03', studyDays: '99' },
-};
-const dshow = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+export const dshow = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const LEVELS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'];
 
-export default function Calendar() {
-  const toast = useToast();
-  const { user } = useAuth();
-  const schools = useSchools();
-  const admin = !user.school?.id;
-  const [school, setSchool] = useState(user.school?.id ? String(user.school.id) : '');
-  const [year, setYear] = useState(2027);
-  const [tab, setTab] = useState('terms');
-  const [d, setD] = useState(null);
-  const [error, setError] = useState('');
-  const [open, setOpen] = useState(null);   // holiday id
-  const [declare, setDeclare] = useState(false);
-  useEffect(() => { if (admin && !school && schools.length) setSchool(String(schools[0].id)); }, [admin, school, schools]);
-  const load = useCallback(() => (school || !admin) ? api.get(`/calendar?year=${year}${school ? `&school=${school}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)) : null, [school, year, admin]);
-  useEffect(() => { load(); }, [load]);
-  useLive(['calendar'], load);
-  const term = (n) => d?.terms.find((t) => t.term === n);
-  return (
-    <>
-      <PageHead title="School calendar" sub="The Head Master writes the terms, declares a holiday, and makes the program for the classes that stay at school.">
-        {admin && <select value={school} onChange={(e) => setSchool(e.target.value)} aria-label="School">{schools.map((s) => <option key={s.id} value={s.id}>{s.shortName}</option>)}</select>}
-        <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year">{[2026, 2027, 2028].map((y) => <option key={y}>{y}</option>)}</select>
-      </PageHead>
-      <ErrorNote error={error} />
-      <Tabs tabs={[['terms', 'Terms'], ['holidays', 'Holidays and program']]} value={tab} onChange={setTab} />
-      {!d ? <Loading /> : tab === 'terms' ? (
-        <div className="stack">
-          {[1, 2].map((n) => <TermCard key={`${year}-${n}-${term(n)?.opensOn}`} n={n} year={year} school={school} t={term(n)} canWrite={d.canWrite} onSaved={() => { load(); toast(`Term ${n} saved`); }} />)}
-          <p className="small muted">Study days are counted by the Ministry of Education. In 2027 the national calendar has 2 terms and 194 study days.</p>
-        </div>
-      ) : (
-        <Panel flush title="Holidays" right={d.canWrite && <button className="btn p" onClick={() => setDeclare(true)}>Declare a holiday</button>}>
-          {!d.holidays.length ? <Empty icon="file" title="No holiday declared" steps={['Declare the holiday (first and last day).', 'Choose the classes that stay at school.', 'Make their program, then publish it.']} /> : (
-            <div className="tw"><table className="stafftable"><thead><tr><th>Holiday</th><th>From</th><th>To</th><th>Stay at school</th><th>Program</th><th /></tr></thead>
-              <tbody>{d.holidays.map((h) => (
-                <tr key={h.id} onClick={() => setOpen(h.id)} style={{ cursor: 'pointer' }}><td><b>{h.name}</b></td><td>{dshow(h.fromDate)}</td><td>{dshow(h.toDate)}</td>
-                  <td className="small">{h.classes.length ? h.classes.join(', ') : '—'}</td><td>{h.programStatus ? <span className={`pill ${h.programStatus === 'published' ? 'ok' : 'warn'}`}>{h.programStatus}</span> : <span className="pill">none</span>}</td><td><button className="btn sm">Open</button></td></tr>))}</tbody></table></div>)}
-        </Panel>
-      )}
-      {declare && <DeclareModal school={school} year={year} onClose={() => setDeclare(false)} onDone={(id) => { setDeclare(false); load(); setOpen(id); }} />}
-      {open && <HolidayModal id={open} onClose={() => { setOpen(null); load(); }} toast={toast} />}
-    </>
-  );
-}
-
-function TermCard({ n, year, school, t, canWrite, onSaved }) {
-  const [f, setF] = useState({ opensOn: t?.opensOn || '', closesOn: t?.closesOn || '', breakFrom: t?.breakFrom || '', breakTo: t?.breakTo || '', studyDays: t?.studyDays ?? '' });
-  const [error, setError] = useState('');
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const save = () => api.post('/calendar/terms', { schoolId: school, year, term: n, ...f }).then(onSaved).catch((e) => setError(e.message));
-  return (
-    <Panel title={`Term ${n} · ${year}`} right={canWrite && year === 2027 && !t && <button className="btn sm" onClick={() => setF(NATIONAL_2027[n])}>Fill from the national calendar</button>}>
-      <div className="fg">
-        <label>Opens<input type="date" value={f.opensOn} onChange={set('opensOn')} disabled={!canWrite} /></label>
-        <label>Closes<input type="date" value={f.closesOn} onChange={set('closesOn')} disabled={!canWrite} /></label>
-        <label>Short break from<input type="date" value={f.breakFrom} onChange={set('breakFrom')} disabled={!canWrite} /></label>
-        <label>Short break to<input type="date" value={f.breakTo} onChange={set('breakTo')} disabled={!canWrite} /></label>
-        <label>Study days<input type="number" min="1" max="300" value={f.studyDays} onChange={set('studyDays')} disabled={!canWrite} /></label>
-      </div>
-      <ErrorNote error={error} />
-      {canWrite && <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}><button className="btn p" onClick={save}>Save term {n}</button></div>}
-    </Panel>
-  );
-}
-
-function DeclareModal({ school, year, onClose, onDone }) {
-  const [f, setF] = useState({ name: 'June holiday', fromDate: '', toDate: '' });
-  const [error, setError] = useState('');
-  const go = () => api.post('/calendar/holidays', { schoolId: school, ...f }).then((r) => onDone(r.id)).catch((e) => setError(e.message));
-  return (
-    <Modal title="Declare a holiday" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" onClick={go}>Declare</button></>}>
-      <p className="small muted" style={{ marginTop: 0 }}>The year is {year}. After this you choose the classes that stay and make their program.</p>
-      <div className="fg">
-        <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-        <label>First day<input type="date" value={f.fromDate} onChange={(e) => setF({ ...f, fromDate: e.target.value })} /></label>
-        <label>Last day<input type="date" value={f.toDate} onChange={(e) => setF({ ...f, toDate: e.target.value })} /></label>
-      </div>
-      <ErrorNote error={error} />
-    </Modal>
-  );
-}
-
-function HolidayModal({ id, onClose, toast }) {
+export function HolidayModal({ id, onClose, toast }) {
   const [g, setG] = useState(null);
   const [error, setError] = useState('');
   const [levels, setLevels] = useState(['P4', 'P5', 'P6', 'P7']);
@@ -137,6 +48,51 @@ function HolidayModal({ id, onClose, toast }) {
           </div>
         </div>}
       </>}
+    </Modal>
+  );
+}
+
+// Import from Excel (2026-12-03): step 1 reads the file and shows what it understood and every mistake with its row;
+// step 2 (Save) uploads the same file again and saves it. Nothing is saved before the person presses Save.
+export function ImportModal({ school, onClose, onSaved }) {
+  const [file, setFile] = useState(null);
+  const [r, setR] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const send = async (f, check) => {
+    const res = await fetch(`/api/calendar/excel?${check ? 'check=1&' : ''}${school ? `school=${school}` : ''}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || 'The file could not be read.');
+    return out;
+  };
+  const pick = async (f) => {
+    setFile(f); setR(null); setError('');
+    if (!f) return;
+    setBusy(true);
+    try { setR(await send(f, true)); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const save = async () => {
+    setBusy(true);
+    try { const out = await send(file, false); if (out.saved) onSaved(); else setR(out); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const sheets = r ? [...new Set(r.errors.map((e) => e.sheet))] : [];
+  return (
+    <Modal wide title="Import the school calendar from Excel" onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" disabled={busy || !r || !r.ok} onClick={save}>{busy ? 'Please wait…' : 'Save to the calendar'}</button></>}>
+      <p className="small muted" style={{ marginTop: 0 }}>Use the file from <b>Download Excel</b>. It has three sheets: Terms, Holidays and Program. The system reads it first and shows what it understood. Nothing is saved until you press Save.</p>
+      <label className="btn filepick"><Icon name="upload" />{file ? file.name : 'Choose the Excel file'}
+        <input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0] || null); e.target.value = ''; }} /></label>
+      <ErrorNote error={error} />
+      {busy && !r && <p className="small muted">Reading the file…</p>}
+      {r && <div className="stack" style={{ marginTop: 12 }}>
+        {r.lines.length > 0 && <div><b>What the system understood</b><ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.lines.map((l, i) => <li key={i} className="small">{l}</li>)}</ul></div>}
+        {r.errors.length > 0 ? (
+          <div><b style={{ color: 'var(--danger, #b3261e)' }}>{r.errors.length} thing{r.errors.length === 1 ? '' : 's'} to fix in the file</b>
+            {sheets.map((sh) => <div key={sh} style={{ marginTop: 6 }}><span className="pill">{sh} sheet</span>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{r.errors.filter((e) => e.sheet === sh).map((e, i) => <li key={i} className="small">Row {e.row}: {e.message}</li>)}</ul></div>)}
+            <p className="small muted">Fix these in Excel, save the file, and choose it again.</p></div>
+        ) : <p className="small"><span className="pill ok">Ready</span> {r.summary.terms} term{r.summary.terms === 1 ? '' : 's'}, {r.summary.holidays} holiday{r.summary.holidays === 1 ? '' : 's'}, {r.summary.activities} activit{r.summary.activities === 1 ? 'y' : 'ies'}. Press Save to put them in the calendar.</p>}
+      </div>}
     </Modal>
   );
 }

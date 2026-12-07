@@ -70,7 +70,10 @@ test('a teacher sees only his/her own class and students', { skip }, async () =>
 });
 
 test('lesson log: write, topic done, correction, absence needs a reason, only own subjects', { skip }, async () => {
-  const body = { classId: c1.id, subjectId: subj.id, kind: 'taught', topicId: topics[0].id, topicDone: true, title: 'Intro' };
+  const up = await request({ port, method: 'POST', path: '/api/teaching/files', cookie: P.teacher.cookie, rawBody: Buffer.from(`%PDF-1.4\n% ${tag}\n%%EOF\n`), headers: { 'x-file-name': 'summary.pdf' } });
+  assert.equal(up.status, 201, JSON.stringify(up.json));
+  const body = { classId: c1.id, subjectId: subj.id, kind: 'taught', topicId: topics[0].id, topicDone: true, title: 'Intro', fileId: up.json.id };
+  assert.equal((await as('teacher', 'POST', '/api/teaching/lessons', { ...body, fileId: undefined })).status, 400, 'a taught lesson needs its summary file');
   assert.equal((await as('teacher2', 'POST', '/api/teaching/lessons', body)).status, 403, 'not his class');
   assert.equal((await as('teacher', 'POST', '/api/teaching/lessons', { ...body, topicId: 999999999 })).status, 400);
   assert.equal((await as('teacher', 'POST', '/api/teaching/lessons', { ...body, kind: 'absent' })).status, 400, 'absence needs a reason');
@@ -92,10 +95,10 @@ test('lesson log: write, topic done, correction, absence needs a reason, only ow
 
 test('the Academic Master decides a test for a whole level; teachers see it; others cannot', { skip }, async () => {
   const day = D.addDays(D.today(), 3);
-  assert.equal((await as('teacher', 'POST', '/api/teaching/tests', { level: 'P4', title: 'Maths test', day })).status, 403);
-  assert.equal((await as('head', 'POST', '/api/teaching/tests', { level: 'P4', title: 'Maths test', day })).status, 403, 'head only looks');
-  assert.equal((await as('acad', 'POST', '/api/teaching/tests', { level: 'P9', title: 'Maths test', day })).status, 400);
-  const t = await as('acad', 'POST', '/api/teaching/tests', { level: 'P4', title: 'Maths test', day });
+  assert.equal((await as('teacher', 'POST', '/api/teaching/tests', { levels: ['P4'], title: 'Maths test', startDay: day })).status, 403);
+  assert.equal((await as('head', 'POST', '/api/teaching/tests', { levels: ['P4'], title: 'Maths test', startDay: day })).status, 403, 'head only looks');
+  assert.equal((await as('acad', 'POST', '/api/teaching/tests', { levels: ['P9'], title: 'Maths test', startDay: day })).status, 400);
+  const t = await as('acad', 'POST', '/api/teaching/tests', { levels: ['P4'], title: 'Maths test', startDay: day });
   assert.equal(t.status, 201); tests = t.json.id;
   const me = (await as('teacher2', 'GET', '/api/teaching/me')).json;
   assert.equal(me.tests.length, 1);

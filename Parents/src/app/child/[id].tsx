@@ -6,12 +6,12 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, Vie
 import ChildPhoto from '@/components/child-photo';
 import { Icon } from '@/components/icons';
 import { PAD, C, Card, Empty, ErrorText, Loading, Pill, Row, Screen, Section, Tabs, nice, s, schoolColor } from '@/components/ui';
-import { api, type Bill, type Child, type Issued, type Notice, type Receipt } from '@/lib/api';
+import { api, type Bill, type Child, type Issued, type Notice, type Receipt, type SchoolCalendar } from '@/lib/api';
 import { fmtDate, tsh } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
-type Tab = 'overview' | 'receipts' | 'bills' | 'issued';
-type Data = { child: Child; receipts: Receipt[]; bills: Bill[]; issued: Issued[]; notices: Notice[] };
+type Tab = 'overview' | 'calendar' | 'receipts' | 'bills' | 'issued';
+type Data = { child: Child; receipts: Receipt[]; bills: Bill[]; issued: Issued[]; notices: Notice[]; calendars: SchoolCalendar[] };
 
 export default function ChildScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -24,14 +24,15 @@ export default function ChildScreen() {
   const load = useCallback(async () => {
     try {
       const n = t('netError');
-      const [c, r, b, i, no] = await Promise.all([
+      const [c, r, b, i, no, cal] = await Promise.all([
         api<{ child: Child }>('GET', `/children/${id}`, undefined, n),
         api<{ receipts: Receipt[] }>('GET', `/children/${id}/receipts`, undefined, n),
         api<{ bills: Bill[] }>('GET', `/children/${id}/bills`, undefined, n),
         api<{ issued: Issued[] }>('GET', `/children/${id}/issued`, undefined, n),
         api<{ notices: Notice[] }>('GET', `/notices?child=${id}`, undefined, n),
+        api<{ calendars: SchoolCalendar[] }>('GET', `/children/${id}/calendar`, undefined, n),
       ]);
-      setD({ child: c.child, receipts: r.receipts, bills: b.bills, issued: i.issued, notices: no.notices.slice(0, 5) }); setError('');
+      setD({ child: c.child, receipts: r.receipts, bills: b.bills, issued: i.issued, notices: no.notices.slice(0, 5), calendars: cal.calendars }); setError('');
     } catch (e) { setError((e as Error).message); }
   }, [id, t]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -58,12 +59,14 @@ export default function ChildScreen() {
         <View style={st.tabsBleed}>
           <Tabs<Tab> value={tab} onChange={setTab} options={[
             { value: 'overview', label: t('overview'), icon: 'overview' },
+            { value: 'calendar', label: t('calendar'), icon: 'calendar' },
             { value: 'receipts', label: t('receipts'), icon: 'receipt' },
             { value: 'bills', label: t('bills'), icon: 'card', count: pendingBills },
             { value: 'issued', label: t('issued'), icon: 'hand' },
           ]} />
         </View>
         {tab === 'overview' && <Overview d={d} />}
+        {tab === 'calendar' && <CalendarTab list={d.calendars} />}
         {tab === 'receipts' && (d.receipts.length ? d.receipts.map((r) => <ReceiptCard key={r.id} r={r} />) : <Card><Empty icon="receipt">{t('noReceipts')}</Empty></Card>)}
         {tab === 'bills' && (d.bills.length ? d.bills.map((b) => <BillCard key={b.id} b={b} childId={Number(id)} onSent={load} />) : <Card><Empty icon="card">{t('noBills')}</Empty></Card>)}
         {tab === 'issued' && (d.issued.length ? <Card>{d.issued.map((x) => <IssuedRow key={x.id} x={x} />)}</Card> : <Card><Empty icon="hand">{t('noIssued')}</Empty></Card>)}
@@ -101,6 +104,50 @@ function Overview({ d }: { d: Data }) {
         </View>
       ))}</Card> : <Card><Empty icon="bell">{t('noNotices')}</Empty></Card>}
       <View style={st.soonRow}><Icon name="sparkle" size={16} color={C.muted} /><Text style={st.soon}>{t('comingSoon')}</Text></View>
+    </>
+  );
+}
+
+function CalendarTab({ list }: { list: SchoolCalendar[] }) {
+  const { t, lang } = useSession();
+  const day = (d: string) => fmtDate(lang, `${d}T12:00:00`);
+  const span = (a: string, b: string) => (a === b ? day(a) : `${day(a)} – ${day(b)}`);
+  if (!list.length) return <Card><Empty icon="calendar">{t('noCalendar')}</Empty></Card>;
+  return (
+    <>
+      {list.map((c) => (
+        <View key={c.year} style={{ gap: 8 }}>
+          <Section>{`${t('calTerms')} ${c.year}`}</Section>
+          <Card>{c.terms.map((x) => (
+            <View key={x.term} style={st.notice}>
+              <Text style={st.noticeT}>{t('calTerm', { n: x.term })}</Text>
+              <Text style={st.noticeB}>{span(x.opensOn, x.closesOn)}</Text>
+              {x.breakFrom && x.breakTo ? <Text style={st.when}>{t('calBreak')}: {span(x.breakFrom, x.breakTo)}</Text> : null}
+            </View>
+          ))}</Card>
+          {c.holidays.length > 0 && <>
+            <Section>{t('calHolidays')}</Section>
+            <Card>{c.holidays.map((h) => (
+              <View key={h.name + h.fromDate} style={st.notice}>
+                <Text style={st.noticeT}>{h.name}</Text>
+                <Text style={st.noticeB}>{span(h.fromDate, h.toDate)}</Text>
+                {h.childStays ? <Text style={st.warnTxt}>{t('calStays')}</Text> : null}
+              </View>
+            ))}</Card>
+          </>}
+          {c.events.length > 0 && <>
+            <Section>{t('calEvents')}</Section>
+            <Card>{c.events.map((e) => (
+              <View key={e.id} style={st.notice}>
+                <Text style={[st.noticeT, e.cancelled && { textDecorationLine: 'line-through' }]}>{e.title}</Text>
+                {e.cancelled ? <Text style={st.warnTxt}>{t('b_cancelled')}</Text> : null}
+                <Text style={st.noticeB}>{span(e.startsOn, e.endsOn)}{e.startTime ? `  ·  ${e.startTime}${e.endTime ? ` – ${e.endTime}` : ''}` : ''}</Text>
+                {e.place || e.note ? <Text style={st.when}>{[e.place, e.note].filter(Boolean).join('  ·  ')}</Text> : null}
+              </View>
+            ))}</Card>
+          </>}
+        </View>
+      ))}
     </>
   );
 }

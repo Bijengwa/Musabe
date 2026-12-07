@@ -1,12 +1,12 @@
 import { IdCardPanel } from '../components/idcard';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { useLive } from '../live';
 import { useAuth } from '../auth/AuthContext';
 import { useSchools, useScope } from '../layout/scope';
 import { ADMIN_ROLES, ROLE_LABELS, roleLabelFor } from '../nav';
 import { Pager, SortTh, useTable } from '../components/table';
-import { CopyBox, Empty, ErrorNote, ExcelButton, Icon, Loading, Modal, PageHead, Panel, PhoneInput, SchoolPill, cleanPhone, fmtPhone, fmtWhen, phoneProblem, useToast } from '../components/ui';
+import { CopyBox, Empty, ErrorNote, ExcelButton, Icon, Loading, Modal, PageHead, Panel, PhoneInput, SchoolPill, cleanPhone, fmtPhone, fmtWhen, phoneProblem, useConfirm, useToast } from '../components/ui';
 
 export default function Staff() {
   const { user, me, can } = useAuth();
@@ -19,6 +19,7 @@ export default function Staff() {
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
   const [modal, setModal] = useState(null); // { kind, user?, data? }
+  const [panelId, setPanelId] = useState(null);
 
   const load = useCallback(async () => {
     const p = new URLSearchParams();
@@ -31,7 +32,7 @@ export default function Staff() {
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
   useLive(['user', 'auth'], load);
 
-  const t = useTable(rows, { pageSize: 25, getters: { name: (u) => u.fullName, role: (u) => u.roleLabel, seen: (u) => u.lastLoginAt || '', status: (u) => (!u.active ? 2 : u.resetRequested ? 1 : 0) } });
+  const t = useTable(rows, { pageSize: 25, getters: { name: (u) => u.fullName, gender: (u) => u.gender || '', role: (u) => u.roleLabel, seen: (u) => u.lastLoginAt || '', status: (u) => (!u.active ? 2 : u.resetRequested ? 1 : 0) } });
   const schoolOf = (id) => schools.find((s) => s.id === id);
   const canCreate = can('staff', 'f') && me.canCreate.length > 0;
   const roleOptions = useMemo(() => Object.entries(ROLE_LABELS).filter(([k]) => user.scope === 'all' || !ADMIN_ROLES.includes(k)), [user.scope]);
@@ -62,6 +63,7 @@ export default function Staff() {
       <PageHead title="Staff accounts" sub={sub}>
         <ExcelButton href={`/api/users/export.xlsx`} />
         {user.role === 'super' && <button className="btn" onClick={() => setModal({ kind: 'bulk' })}><Icon name="excel" /> Register from Excel</button>}
+        {can('staff', 'f') && rows?.some((u) => u.canManage) && <button className="btn" onClick={() => setModal({ kind: 'many' })}><Icon name="edit" /> Edit many</button>}
         {canCreate ? <button className="btn p" onClick={() => setModal({ kind: 'new' })}><Icon name="plus" /> New account</button>
           : <span className="pill"><Icon name="eye" /> View only</span>}
       </PageHead>
@@ -84,12 +86,13 @@ export default function Staff() {
       <Panel flush>
         {!rows ? <Loading /> : !rows.length ? <Empty icon="users" title="No accounts match">Try a different role, status or search word.</Empty> : (
           <div className="tw"><table className="stafftable">
-            <thead><tr><SortTh t={t} k="name">Name</SortTh><SortTh t={t} k="role">Role</SortTh><th>Place</th><th>Username</th><SortTh t={t} k="seen">Last sign-in</SortTh><SortTh t={t} k="status">Status</SortTh><th /></tr></thead>
+            <thead><tr><SortTh t={t} k="name">Name</SortTh><SortTh t={t} k="gender">Gender</SortTh><SortTh t={t} k="role">Role</SortTh><th>Place</th><th>Username</th><SortTh t={t} k="seen">Last sign-in</SortTh><SortTh t={t} k="status">Status</SortTh></tr></thead>
             <tbody>{t.rows.map((u) => {
               const s = schoolOf(u.schoolId);
               return (
-                <tr key={u.id}>
+                <tr key={u.id} tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => setPanelId(u.id)} onKeyDown={(e) => { if (e.key === 'Enter') setPanelId(u.id); }}>
                   <td data-l="Name"><b>{u.fullName}</b>{u.phone && <div className="small muted">{fmtPhone(u.phone)}</div>}</td>
+                  <td data-l="Gender">{genderText(u.gender)}</td>
                   <td data-l="Role">{u.roleLabel}{u.extraRoles?.length > 0 && <div className="small muted">also: {u.extraRoles.map((x) => x.label).join(', ')}</div>}</td>
                   <td data-l="Place"><SchoolPill code={s?.code} name={s?.shortName || u.schoolShort} /></td>
                   <td data-l="Username" className="muted">@{u.username}</td>
@@ -98,18 +101,6 @@ export default function Staff() {
                     : u.resetRequested ? <span className="pill warn">Asked for password</span>
                       : u.tempPassword ? <span className="pill info">Temporary password</span>
                         : <span className="pill ok">Active</span>}</td>
-                  <td className="acts-cell">{(u.canManage || can('idcards')) && (
-                    <div className="row nowrap">
-                      {can('idcards') && <button className="btn sm" onClick={() => setModal({ kind: 'card', user: u })}><Icon name="tag" /> ID card</button>}
-                      {u.canManage && <>
-                      <button className="btn sm" onClick={() => setModal({ kind: 'edit', user: u })}><Icon name="edit" /> Edit</button>
-                      <button className="btn sm" onClick={() => setModal({ kind: 'roles', user: u })}>Roles</button>
-                      <button className={`btn sm${u.resetRequested ? ' p' : ''}`} onClick={() => setModal({ kind: 'reset', user: u })}>Reset password</button>
-                      {u.resetRequested && <button className="btn sm danger" onClick={() => setModal({ kind: 'refuse', user: u })}>Refuse</button>}
-                      <button className={`btn sm${u.active ? ' danger' : ''}`} onClick={() => (u.active ? setModal({ kind: 'off', user: u }) : toggle(u))}>{u.active ? 'Switch off' : 'Switch on'}</button>
-                      </>}
-                    </div>
-                  )}</td>
                 </tr>
               );
             })}</tbody>
@@ -123,6 +114,9 @@ export default function Staff() {
       {modal?.kind === 'roles' && <RolesBox u={modal.user} onClose={() => { setModal(null); load(); }} />}
       {modal?.kind === 'refuse' && <RefuseReset u={modal.user} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); toast('Request refused'); }} />}
       {modal?.kind === 'bulk' && <BulkStaff onClose={() => { setModal(null); load(); }} />}
+      {modal?.kind === 'many' && <EditMany rows={rows || []} me={user} isSuper={user.role === 'super'} onChange={load} onClose={() => { setModal(null); load(); }} />}
+      {modal?.kind === 'delete' && <DeleteAccount u={modal.user} onClose={() => setModal(null)} onDone={() => { setModal(null); setPanelId(null); load(); toast('Account deleted'); }} />}
+      {panelId && rows?.find((x) => x.id === panelId) && <StaffPanel key={panelId} u={rows.find((x) => x.id === panelId)} canCard={can('idcards')} onClose={() => setPanelId(null)} onChange={load} openModal={(kind) => setModal({ kind, user: rows.find((x) => x.id === panelId) })} toggle={toggle} />}
       {modal?.kind === 'new' && <NewAccount onClose={() => setModal(null)} onDone={(d) => { setModal({ kind: 'creds', data: d }); load(); }} />}
       {modal?.kind === 'edit' && <EditAccount u={modal.user} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); toast('Saved'); }} />}
       {modal?.kind === 'off' && (
@@ -155,7 +149,7 @@ function NewAccount({ onClose, onDone }) {
   const schools = useSchools();
   const [scope] = useScope();
   const allowed = me.canCreate;
-  const [f, setF] = useState({ fullName: '', role: allowed[0], gender: '', schoolId: user.role === 'super' ? scope : '', phone: '', username: '' });
+  const [f, setF] = useState({ fullName: '', gender: '', role: allowed[0], schoolId: user.role === 'super' ? scope : '', phone: '', username: '' });
   const [touchedUser, setTouchedUser] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -169,11 +163,11 @@ function NewAccount({ onClose, onDone }) {
 
   const submit = async (e) => {
     e.preventDefault(); setError('');
-    if (!f.gender) return setError('Choose male or female: it gives Mr. or Ms. and the name of the post.');
     if (phoneProblem(f.phone)) return setError(`Phone: ${phoneProblem(f.phone)}`);
     setBusy(true);
     try {
-      const body = { fullName: f.fullName, role: f.role, gender: f.gender, phone: f.phone, username: f.username };
+      const body = { fullName: f.fullName, role: f.role, phone: f.phone, username: f.username };
+      if (f.gender) body.gender = f.gender;
       if (user.role === 'super' && !adminRole) body.schoolId = f.schoolId;
       const r = await api.post('/users', body);
       onDone({ fullName: r.user.fullName, username: r.user.username, password: r.tempPassword });
@@ -186,15 +180,12 @@ function NewAccount({ onClose, onDone }) {
     <Modal title="New account" onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" form="newacc" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button></>}>
       <form id="newacc" className="stack" onSubmit={submit}>
-        <label>Full name<input id="n-name" value={f.fullName} onChange={set('fullName')} onBlur={suggest} placeholder="e.g. Peter Mwakalinga (Mr. or Ms. is added)" required autoFocus /></label>
-        <div className="field"><span className="l">Gender</span>
-          <div className="seg" role="radiogroup" aria-label="Gender">
-            {[['m', 'Male (Mr.)'], ['f', 'Female (Ms.)']].map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={f.gender === k} className={f.gender === k ? 'on' : ''} onClick={() => setF((x) => ({ ...x, gender: k }))}>{t}</button>)}
-          </div></div>
+        <label>Full name<input id="n-name" value={f.fullName} onChange={set('fullName')} onBlur={suggest} placeholder="e.g. Datius Daniel Damin" required autoFocus /></label>
         <div className="fg">
+          <label>Gender<GenderSelect value={f.gender} onChange={(v) => setF((x) => ({ ...x, gender: v }))} /></label>
           <label>Role<select id="n-role" value={f.role} onChange={set('role')}>
-            {adminOpts.length > 0 && <optgroup label="Administration (all schools)">{adminOpts.map((r) => <option key={r} value={r}>{roleLabelFor(r, f.gender)}</option>)}</optgroup>}
-            {schoolOpts.length > 0 && <optgroup label="One school">{schoolOpts.map((r) => <option key={r} value={r}>{roleLabelFor(r, f.gender)}</option>)}</optgroup>}
+            {adminOpts.length > 0 && <optgroup label="Administration (all schools)">{adminOpts.map((r) => <option key={r} value={r}>{roleLabelFor(r, f.gender || undefined)}</option>)}</optgroup>}
+            {schoolOpts.length > 0 && <optgroup label="One school">{schoolOpts.map((r) => <option key={r} value={r}>{roleLabelFor(r, f.gender || undefined)}</option>)}</optgroup>}
           </select></label>
           {user.role === 'super' ? (
             <label>School<select id="n-school" value={adminRole ? '' : f.schoolId} onChange={set('schoolId')} disabled={adminRole} required={!adminRole}>
@@ -216,7 +207,9 @@ function NewAccount({ onClose, onDone }) {
 }
 
 function EditAccount({ u, onClose, onDone }) {
-  const [f, setF] = useState({ fullName: u.fullName, username: u.username, gender: u.gender || '', phone: cleanPhone(u.phone) });
+  const { me } = useAuth();
+  const opts = useMemo(() => roleOptions(u, me.canCreate), [u, me.canCreate]);
+  const [f, setF] = useState({ fullName: u.fullName, username: u.username, gender: u.gender || '', phone: cleanPhone(u.phone), roles: rolesOf(u) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -224,23 +217,27 @@ function EditAccount({ u, onClose, onDone }) {
     e.preventDefault(); setError('');
     if (phoneProblem(f.phone)) return setError(`Phone: ${phoneProblem(f.phone)}`);
     setBusy(true);
-    try { await api.patch(`/users/${u.id}`, { ...f, gender: f.gender || undefined }); onDone(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+    try {
+      const { roles, ...details } = f;
+      await api.patch(`/users/${u.id}`, details);
+      if (!sameRoles(roles, rolesOf(u))) await saveRoles(u, roles);
+      onDone();
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   return (
     <Modal title={`Edit ${u.fullName}`} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" form="editacc" disabled={busy}>Save</button></>}>
       <form id="editacc" className="stack" onSubmit={submit}>
         <label>Full name<input id="e-name" value={f.fullName} onChange={set('fullName')} required /></label>
-        <div className="field"><span className="l">Gender</span>
-          <div className="seg" role="radiogroup" aria-label="Gender">
-            {[['m', 'Male (Mr.)'], ['f', 'Female (Ms.)']].map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={f.gender === k} className={f.gender === k ? 'on' : ''} onClick={() => setF((x) => ({ ...x, gender: k }))}>{t}</button>)}
-          </div>
-          {!u.gender && <span className="small muted">Not set yet. The name gets Mr. or Ms. and the post name follows (Head Master or Head Mistress).</span>}</div>
+        <div className="fg">
+          <label>Gender<GenderSelect value={f.gender} onChange={(v) => setF((x) => ({ ...x, gender: v }))} /></label>
+          <label>Roles<RolesSelect value={f.roles} options={opts} gender={f.gender || undefined} onChange={(roles) => setF((x) => ({ ...x, roles }))} /></label>
+        </div>
         <div className="fg">
           <label>Username<input id="e-user" value={f.username} onChange={set('username')} autoCapitalize="none" /></label>
           <label>Phone<PhoneInput id="e-phone" value={f.phone} onChange={(v) => setF((x) => ({ ...x, phone: v }))} /></label>
         </div>
-        <p className="small muted">Role: {u.roleLabel}{u.schoolShort ? ` · ${u.schoolShort}` : ''}. To change someone's role, switch this account off and create a new one, so the history stays clear.</p>
+        <p className="small muted">{u.schoolShort ? `School: ${u.schoolShort}. ` : 'Administration. '}A person can have more than one role. Untick a role to take it away; the first ticked role stays the main one.</p>
         <ErrorNote error={error} />
       </form>
     </Modal>
@@ -356,3 +353,276 @@ function RefuseReset({ u, onClose, onDone }) {
     </Modal>
   );
 }
+
+
+// ---------- One person, side panel (2026-11-29): every way to change a single account, without leaving the list ----------
+function StaffPanel({ u, canCard, onClose, onChange, openModal, toggle }) {
+  const toast = useToast();
+  const { me } = useAuth();
+  const opts = useMemo(() => roleOptions(u, me.canCreate), [u, me.canCreate]);
+  const start = () => ({ fullName: u.fullName, username: u.username, gender: u.gender || '', phone: cleanPhone(u.phone), roles: rolesOf(u) });
+  const [f, setF] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const dirty = f.fullName !== u.fullName || f.username !== u.username || f.gender !== (u.gender || '') || f.phone !== cleanPhone(u.phone) || !sameRoles(f.roles, rolesOf(u));
+  const save = async (e) => {
+    e.preventDefault(); setError('');
+    if (phoneProblem(f.phone)) return setError(`Phone: ${phoneProblem(f.phone)}`);
+    setBusy(true);
+    try {
+      const { roles, ...details } = f;
+      await api.patch(`/users/${u.id}`, details);
+      if (!sameRoles(roles, rolesOf(u))) await saveRoles(u, roles);
+      toast('Saved'); onChange();
+    } catch (err) { setError(err.message); onChange(); } finally { setBusy(false); }
+  };
+  const sec = { borderTop: '1px solid var(--line, rgba(255,255,255,.12))', paddingTop: 14, marginTop: 14 };
+  return (
+    <>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.35)', zIndex: 20 }} />
+      <aside role="dialog" aria-label={`Staff · ${u.fullName}`} style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 'min(440px, 100vw)', zIndex: 21, overflowY: 'auto', padding: 20, background: 'var(--panel, var(--bg-2, #14221d))', borderLeft: '1px solid var(--line, rgba(255,255,255,.12))', boxShadow: '-8px 0 24px rgba(0,0,0,.35)' }}>
+        <div className="row" style={{ alignItems: 'start' }}>
+          <div className="grow"><h2 style={{ margin: 0 }}>{u.fullName}</h2>
+            <div className="muted small">{u.roleLabel}{u.extraRoles?.length > 0 && ` · also ${u.extraRoles.map((x) => x.label).join(', ')}`}</div>
+            <div className="row" style={{ marginTop: 6 }}><SchoolPill name={u.schoolShort || 'Administration'} />
+              {!u.active ? <span className="pill bad">Off</span> : u.resetRequested ? <span className="pill warn">Asked for password</span> : u.tempPassword ? <span className="pill info">Temporary password</span> : <span className="pill ok">Active</span>}</div></div>
+          <button className="iconbtn" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
+        </div>
+
+        {u.canManage ? (
+          <form className="stack" style={sec} onSubmit={save}>
+            <b>Details</b>
+            <label>Full name<input value={f.fullName} onChange={set('fullName')} required /></label>
+            <label>Gender<GenderSelect value={f.gender} onChange={(v) => setF((x) => ({ ...x, gender: v }))} /></label>
+            <label>Roles<RolesSelect value={f.roles} options={opts} gender={f.gender || undefined} onChange={(roles) => setF((x) => ({ ...x, roles }))} /></label>
+            <span className="small muted">A person can have more than one role. Untick a role to take it away.</span>
+            <label>Username<input value={f.username} onChange={set('username')} autoCapitalize="none" /></label>
+            <label>Phone<PhoneInput value={f.phone} onChange={(v) => setF((x) => ({ ...x, phone: v }))} /></label>
+            <ErrorNote error={error} />
+            <div className="row"><button className="btn p" disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save details'}</button>{dirty && <button type="button" className="btn" onClick={() => setF(start())}>Undo</button>}</div>
+          </form>
+        ) : <p className="muted small" style={sec}>You can see this account but not change it.</p>}
+
+        {u.canManage && (
+          <div className="stack" style={sec}>
+            <b>Sign-in</b>
+            <div className="small muted">Last sign-in: {fmtWhen(u.lastLoginAt) || 'never'}{u.createdBy ? ` · created by ${u.createdBy}` : ''}</div>
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+              <button className={`btn${u.resetRequested ? ' p' : ''}`} onClick={() => openModal('reset')}>Reset password</button>
+              {u.resetRequested && <button className="btn danger" onClick={() => openModal('refuse')}>Refuse request</button>}
+              <button className={`btn${u.active ? ' danger' : ''}`} onClick={() => (u.active ? openModal('off') : toggle(u))}>{u.active ? 'Switch off' : 'Switch on'}</button>
+            </div>
+          </div>
+        )}
+
+        {canCard && <div className="stack" style={sec}><b>ID card</b><div><button className="btn" onClick={() => openModal('card')}><Icon name="tag" /> Open ID card</button></div></div>}
+
+        {u.canManage && (
+          <div className="stack" style={sec}>
+            <b>Delete</b>
+            <div className="small muted">Only an account that was never used can be deleted (made by mistake). If this person ever signed in or has records, switch the account off instead.</div>
+            <div><button className="btn danger" onClick={() => openModal('delete')}>Delete this account</button></div>
+          </div>
+        )}
+      </aside>
+    </>
+  );
+}
+
+function DeleteAccount({ u, onClose, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const go = async () => { setBusy(true); setError(''); try { await api.post(`/users/${u.id}/delete`, {}); onDone(); } catch (e) { setError(e.message); } finally { setBusy(false); } };
+  return (
+    <Modal title="Delete this account?" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p danger-bg" disabled={busy} onClick={go}>{busy ? 'Deleting…' : 'Delete'}</button></>}>
+      <p><b>{u.fullName}</b> ({u.roleLabel}) will be removed for good. This cannot be undone. It works only if the account was never used.</p>
+      <ErrorNote error={error} />
+    </Modal>
+  );
+}
+
+// ---------- Edit many (2026-11-29): the whole list in one table; type in each box; Skip or Delete a row; one Save ----------
+function EditMany({ rows, me, isSuper, onChange, onClose }) {
+  const { me: acct } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const people = useMemo(() => rows.filter((u) => u.canManage && u.id !== me.id), [rows, me.id]);
+  const base = (u) => ({ fullName: u.fullName, gender: u.gender || '', username: u.username, phone: cleanPhone(u.phone) || '', roles: [...rolesOf(u)].sort(), active: u.active });
+  const [ed, setEd] = useState({});
+  const [mode, setMode] = useState({});
+  const [err, setErr] = useState({});
+  const [show, setShow] = useState('all');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [fileErrors, setFileErrors] = useState([]);
+  const val = (u) => ({ ...base(u), ...(ed[u.id] || {}) });
+  const diff = (u) => { const v = val(u), b = base(u); return Object.keys(b).filter((k) => String(v[k]) !== String(b[k])); };
+  const set = (u, k, v) => { setEd((x) => ({ ...x, [u.id]: { ...(x[u.id] || {}), [k]: v } })); setErr((x) => ({ ...x, [u.id]: '' })); };
+  const flip = (u, m) => {
+    setMode((x) => ({ ...x, [u.id]: x[u.id] === m ? undefined : m }));
+    if (m === 'skip') setEd((x) => { const y = { ...x }; delete y[u.id]; return y; });
+  };
+  const toSave = people.filter((u) => !mode[u.id] && diff(u).length);
+  const toDelete = people.filter((u) => mode[u.id] === 'delete');
+  const shown = people.filter((u) => show === 'all' || (show === 'changed' && (diff(u).length || mode[u.id])));
+
+  const fill = async (f) => {
+    if (!f) return;
+    setNote('Reading the file…'); setFileErrors([]);
+    try {
+      const r = await fetch('/api/users/edit-many?check=1', { method: 'POST', credentials: 'include', headers: { 'X-File-Name': encodeURIComponent(f.name).slice(0, 200) }, body: f });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'The file could not be read.');
+      const byName = new Map(people.map((u) => [u.username.toLowerCase(), u]));
+      const nameEdits = (j.people || []).filter((a) => a.changed);
+      setEd((x) => {
+        const y = { ...x };
+        for (const a of nameEdits) { const u = byName.get(a.username); if (u) y[u.id] = { ...(y[u.id] || {}), fullName: a.fullName }; }
+        return y;
+      });
+      setFileErrors(j.errors || []);
+      setNote(`Loaded ${nameEdits.length} name change${nameEdits.length === 1 ? '' : 's'} from Excel. Nothing is saved yet: check the table, then press Save.`);
+    } catch (e) { setNote(''); setFileErrors([{ row: 0, username: '', message: e.message }]); }
+  };
+
+  const save = async () => {
+    if (toDelete.length && !(await confirm({ title: `Delete ${toDelete.length} account${toDelete.length === 1 ? '' : 's'}?`, danger: true, ok: 'Delete', body: `${toDelete.map((u) => u.fullName).join(', ')} will be removed for good. This works only for accounts that were never used; the others are left and you see why.` }))) return;
+    setBusy(true);
+    const errs = {}; const okIds = []; let saved = 0, deleted = 0;
+    for (const u of toSave) {
+      const v = val(u), body = {}; let roles = null;
+      for (const k of diff(u)) { if (k === 'roles') roles = v.roles; else body[k] = v[k]; }
+      if (body.phone !== undefined && phoneProblem(body.phone)) { errs[u.id] = `Phone: ${phoneProblem(body.phone)}`; continue; }
+      if (!Object.keys(body).length && !roles) continue;
+      try {
+        if (Object.keys(body).length) await api.patch(`/users/${u.id}`, body);
+        if (roles) await saveRoles(u, roles);
+        okIds.push(u.id); saved++;
+      } catch (e) { errs[u.id] = e.message; }
+    }
+    for (const u of toDelete) {
+      try { await api.post(`/users/${u.id}/delete`, {}); okIds.push(u.id); deleted++; } catch (e) { errs[u.id] = e.message; }
+    }
+    setErr(errs);
+    setEd((x) => { const y = { ...x }; okIds.forEach((id) => delete y[id]); return y; });
+    setMode((x) => { const y = { ...x }; okIds.forEach((id) => delete y[id]); return y; });
+    setBusy(false);
+    await onChange();
+    const bad = Object.keys(errs).length;
+    if (bad) toast.error(`${saved + deleted} done. ${bad} row${bad === 1 ? '' : 's'} not saved: see the red message in each row.`);
+    else { toast.success(`${saved} saved${deleted ? `, ${deleted} deleted` : ''}.`); onClose(); }
+  };
+
+  const cell = { padding: '6px 8px', verticalAlign: 'top' };
+  const inp = { width: '100%', minWidth: 0 };
+  return (
+    <Modal wide title="Edit many" onClose={onClose}
+      footer={<><span className="muted small grow">{toSave.length} to save{toDelete.length ? ` · ${toDelete.length} to delete` : ''}</span><button className="btn" onClick={onClose}>Close</button>
+        <button className="btn p" disabled={busy || (!toSave.length && !toDelete.length)} onClick={save}>{busy ? 'Saving…' : `Save ${toSave.length + toDelete.length} change${toSave.length + toDelete.length === 1 ? '' : 's'}`}</button></>}>
+      <div className="stack" style={{ gap: 10 }}>
+        <p className="small muted" style={{ margin: 0 }}>
+          Every person is in the table. Type in any box to change it: the row turns yellow. <b>Skip</b> leaves that person as they are (your typing in the row is dropped).
+          <b> Delete</b> marks the row to be removed when you press Save; it works only for accounts never used, otherwise switch the person off with the Active box.
+          Choose Male or Female from the drop-down. In Roles, tick every role the person has; untick to take one away. Upload the staff Excel list to update full names by username. Names are saved without Mr. or Ms. Nothing is saved until you press Save. Your own account is not here: use your Profile.
+        </p>
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="seg">{[['all', `All (${people.length})`], ['changed', `Changed (${toSave.length + toDelete.length})`]].map(([k, t]) => <button key={k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}>{t}</button>)}</div>
+          {isSuper && <>
+            <span className="grow" />
+            <a className="linkbtn small" href="/api/users/export.xlsx" download>Download staff list</a>
+            <label className="btn sm" style={{ cursor: 'pointer' }}><Icon name="excel" /> Load names from Excel
+              <input type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => { fill(e.target.files[0]); e.target.value = ''; }} /></label>
+          </>}
+        </div>
+        {note && <div className="small">{note}</div>}
+        {fileErrors.length > 0 && <ul className="small" style={{ margin: 0 }}>{fileErrors.map((e, i) => <li key={i}>{e.row ? `Row ${e.row} ${e.username}: ` : ''}{e.message}</li>)}</ul>}
+        <div className="tw" style={{ maxHeight: '60vh', overflow: 'auto' }}>
+          <table className="stafftable" style={{ minWidth: 1180 }}>
+            <thead><tr><th>S/N</th><th>Full name</th><th>Gender</th><th>Username</th><th>Phone</th><th>Roles</th><th>Active</th><th /></tr></thead>
+            <tbody>{shown.map((u, i) => {
+              const v = val(u), m = mode[u.id], ch = diff(u);
+              const st = { background: m === 'delete' ? 'rgba(220,60,60,.12)' : ch.length && !m ? 'rgba(240,190,50,.10)' : undefined, opacity: m === 'skip' ? 0.5 : 1 };
+              const off = !!m;
+              return (
+                <tr key={u.id} style={st}>
+                  <td style={cell}>{i + 1}</td>
+                  <td style={{ ...cell, minWidth: 200 }}><input style={{ ...inp, textDecoration: m === 'delete' ? 'line-through' : undefined }} disabled={off} value={v.fullName} onChange={(e) => set(u, 'fullName', e.target.value)} aria-label={`Name of ${u.fullName}`} />
+                    {err[u.id] && <div className="small" style={{ color: 'var(--bad, #ff6b6b)', marginTop: 4 }}>{err[u.id]}</div>}</td>
+                  <td style={{ ...cell, minWidth: 110 }}><GenderSelect style={inp} disabled={off} value={v.gender} onChange={(g) => set(u, 'gender', g)} /></td>
+                  <td style={{ ...cell, minWidth: 130 }}><input style={inp} disabled={off} value={v.username} autoCapitalize="none" onChange={(e) => set(u, 'username', e.target.value)} aria-label="Username" /></td>
+                  <td style={{ ...cell, minWidth: 120 }}><input style={inp} disabled={off} value={v.phone} inputMode="tel" onChange={(e) => set(u, 'phone', e.target.value.replace(/[^\d+]/g, ''))} aria-label="Phone" /></td>
+                  <td style={{ ...cell, minWidth: 210 }} className="small"><RolesSelect disabled={off} value={v.roles} options={roleOptions(u, acct.me?.canCreate || acct.canCreate)} gender={v.gender || undefined} onChange={(roles) => set(u, 'roles', [...roles].sort())} />
+                    <div className="muted" style={{ marginTop: 2 }}>{u.schoolShort || 'Administration'}</div></td>
+                  <td style={cell}><input type="checkbox" disabled={off} checked={v.active} onChange={(e) => set(u, 'active', e.target.checked)} aria-label="Active" /></td>
+                  <td style={{ ...cell, whiteSpace: 'nowrap' }}>
+                    <button className={`btn sm${m === 'skip' ? ' p' : ''}`} onClick={() => flip(u, 'skip')}>{m === 'skip' ? 'Skipped' : 'Skip'}</button>{' '}
+                    <button className={`btn sm danger${m === 'delete' ? ' p' : ''}`} onClick={() => flip(u, 'delete')}>{m === 'delete' ? 'Undo delete' : 'Delete'}</button>
+                  </td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
+          {!shown.length && <Empty icon="users" title="Nobody here">Change the filter above.</Empty>}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+
+// ---------- Gender and roles in the edit boxes (2026-11-29) ----------
+const genderText = (g) => (g === 'f' ? 'Female' : g === 'm' ? 'Male' : '—');
+const rolesOf = (u) => [u.role, ...(u.extraRoles || []).map((x) => x.role)];
+const sameRoles = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
+function GenderSelect({ value, onChange, disabled, style, label = 'Gender' }) {
+  return (
+    <select style={style} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+      <option value="">Not set</option><option value="m">Male</option><option value="f">Female</option>
+    </select>
+  );
+}
+
+// A drop-down with tick boxes: one person can hold more than one role. Untick a role to take it away.
+function RolesSelect({ value, onChange, options, gender, disabled }) {
+  const [pos, setPos] = useState(null);
+  const btn = useRef(null);
+  useEffect(() => {
+    if (!pos) return undefined;
+    const away = (e) => { if (!e.target.closest?.('[data-rolespop]') && !btn.current?.contains(e.target)) setPos(null); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setPos(null); } };
+    const move = (e) => { if (!e.target.closest?.('[data-rolespop]')) setPos(null); };
+    document.addEventListener('mousedown', away); window.addEventListener('keydown', esc, true);
+    window.addEventListener('scroll', move, true); window.addEventListener('resize', move);
+    return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc, true); window.removeEventListener('scroll', move, true); window.removeEventListener('resize', move); };
+  }, [pos]);
+  const open = () => {
+    const r = btn.current.getBoundingClientRect();
+    const up = r.bottom + 280 > window.innerHeight && r.top > 280;
+    setPos({ left: r.left, width: Math.max(r.width, 260), ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+  };
+  const toggle = (r) => onChange(value.includes(r) ? value.filter((x) => x !== r) : [...value, r]);
+  const text = value.map((r) => roleLabelFor(r, gender) || r).join(', ');
+  return (
+    <>
+      <button type="button" ref={btn} className="btn" disabled={disabled} aria-haspopup="listbox" aria-expanded={!!pos} onClick={() => (pos ? setPos(null) : open())}
+        style={{ width: '100%', display: 'flex', justifyContent: 'space-between', gap: 8, textAlign: 'left', height: 'auto', minHeight: 36, whiteSpace: 'normal' }}>
+        <span>{text || 'Choose roles'}</span><span aria-hidden="true">▾</span>
+      </button>
+      {pos && (
+        <div data-rolespop role="listbox" aria-multiselectable="true" style={{ position: 'fixed', zIndex: 80, ...pos, maxHeight: 280, overflowY: 'auto', padding: 6, background: 'var(--panel, #14221d)', border: '1px solid var(--line, rgba(255,255,255,.2))', borderRadius: 8, boxShadow: '0 10px 28px rgba(0,0,0,.45)' }}>
+          {options.map((r) => (
+            <label key={r} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', cursor: 'pointer' }}>
+              <input type="checkbox" checked={value.includes(r)} onChange={() => toggle(r)} /><span>{roleLabelFor(r, gender)}</span>
+            </label>
+          ))}
+          <div className="small muted" style={{ padding: '4px 8px' }}>Tick to add a role. Untick to take it away.</div>
+        </div>
+      )}
+    </>
+  );
+}
+const roleOptions = (u, canCreate) => [...new Set([...rolesOf(u), ...(canCreate || [])])];
+const saveRoles = (u, roles) => api.put(`/users/${u.id}/roles`, { roles, schoolId: u.schoolId || undefined });

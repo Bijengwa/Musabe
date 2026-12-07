@@ -21,6 +21,10 @@ const RULES = [
   { actions: ['fee.approve'], roles: ['fm', 'bursar', 'head'], why: 'Fees approved' },
   { actions: ['bill.claim'], roles: ['acc', 'aacc'], why: 'Parents say they paid by mobile money' },
   { actions: ['holiday.declare', 'holiday.publish'], roles: ['second', 'acad', 'bursar'], why: 'Holiday declared / program published' },
+  // School calendar (2026-12-07): the approver hears what waits; the staff of a school hear what is published.
+  { actions: ['calendar.submit'], roles: ['adirector'], why: 'Calendars to approve' },
+  { actions: ['calendar.return'], roles: ['head', 'sadmin'], why: 'Your calendar was sent back' },
+  { actions: ['calendar.approve', 'calendar.shared', 'calendar.reminder'], roles: ['sadmin', 'head', 'second', 'acad', 'disc', 'teacher', 'bursar', 'librarian', 'sstore', 'patron'], why: 'School calendar' },
   { actions: ['finding.open'], roles: ['director', 'manager'], why: 'Audit findings opened' },
   { actions: ['fee.payment'], roles: ['acc', 'aacc'], why: 'Fee payments to confirm' },
   // Items and prices: what the bursar charges and what the library holds.
@@ -189,6 +193,7 @@ const LINKS = [
   [/^duty\.report/, ['duty', '/duty?tab=report']],
   [/^duty\./, ['duty', '/duty']],
   [/^rollcall\./, ['rollcall', '/rollcall']],
+  [/^(calendar|event)\./, ['schoolyear', '/school-year']],
 ];
 function linkFor(action, role) {
   const row = LINKS.find(([re]) => re.test(action));

@@ -204,13 +204,13 @@ test('Excel download = the screen, and uploads back with no change', { skip }, a
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(res);
   const ws = wb.worksheets[0];
   const head = ws.getRow(2).values.slice(1);
-  assert.deepEqual(head.slice(0, 9), ['S/N', 'Admission No.', 'First name', 'Middle name', 'Last name', 'Sex', 'Guardian 1 Name', 'Guardian 1 Phone', 'Guardian 1 Relationship']);
+  assert.deepEqual(head.slice(0, 10), ['S/N', 'Admission No.', 'First name', 'Middle name', 'Last name', 'Sex', 'Day or Boarding', 'Guardian 1 Name', 'Guardian 1 Phone', 'Guardian 1 Relationship']);
   assert.ok(head.includes('Guardian 2 Name') && !head.includes('Guardian 3 Name')); // as many groups as the student with most guardians (at least 2)
   assert.ok(!head.some((h) => /parent/i.test(h)));
   const screen = (await as('sadmin', 'GET', `/api/students?class=${cls.id}`)).json.students;
   const names = []; ws.eachRow((r, n) => { if (n > 2) names.push(r.getCell(2).text); });
   assert.deepEqual(names, screen.map((x) => x.admissionNo)); // same students, same order
-  const g1 = []; ws.eachRow((r, n) => { if (n > 2) g1.push(r.getCell(7).text); });
+  const g1 = []; ws.eachRow((r, n) => { if (n > 2) g1.push(r.getCell(head.indexOf('Guardian 1 Name') + 1).text); });
   assert.deepEqual(g1, screen.map((x) => x.guardians[0]?.fullName || ''));
   const up = await upload('sadmin', `/api/students/imports?class=${cls.id}`, res);
   assert.equal(up.status, 201, JSON.stringify(up.json));
@@ -268,7 +268,7 @@ test('One wrong row: fix it on the review page, skip it, or save the good rows a
   const r3 = wb.worksheets[0].getRow(2).values;
   assert.ok(r3.includes(ADM('F3')) && r3.includes('GRACE TIBAIJUKA'));
   // The left-out file, fixed, uploads again normally.
-  wb.worksheets[0].getRow(2).getCell(8).value = '0754777003';
+  wb.worksheets[0].getRow(2).getCell(wb.worksheets[0].getRow(1).values.indexOf('Guardian 1 Phone')).value = '0754777003';
   const again = await upload('sadmin', `/api/students/imports?class=${cls2.id}`, Buffer.from(await wb.xlsx.writeBuffer()));
   const rev2 = (await as('sadmin', 'GET', `/api/students/imports/${again.json.id}`)).json;
   assert.equal(rev2.summary.errors, 0, JSON.stringify(rev2.lines.map((l) => l.errors)));
@@ -294,7 +294,7 @@ test('Bulk edit with Excel: whole school file, Class and Status columns decide',
   rowOf(ADM(4)).getCell(col('Status')).value = 'Left';             // left school
   rowOf(ADM(2)).getCell(col('Middle name')).value = '-';           // erase middle name
   const n = ws.rowCount + 1;
-  ws.getRow(n).values = [, '', ADM('X1'), 'NEW', '', 'KID', 'F', 'ASHA JUMA HAMISI', '0754999888', 'Mother'];
+  ws.getRow(n).values = [, '', ADM('X1'), 'NEW', '', 'KID', 'F', '', 'ASHA JUMA HAMISI', '0754999888', 'Mother'];
   let buf = Buffer.from(await wb.xlsx.writeBuffer());
   let up = await upload('sadmin', '/api/students/imports?class=many', buf);
   assert.equal(up.status, 201, JSON.stringify(up.json));

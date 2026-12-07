@@ -9,7 +9,7 @@ import { api, type Me, type Notice } from '@/lib/api';
 import { fmtDate } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
-const KIND_ICON: Record<Notice['kind'], IconName> = { given: 'hand', issued: 'box', returned: 'check', receipt: 'receipt' };
+const KIND_ICON: Record<Notice['kind'], IconName> = { given: 'hand', issued: 'box', returned: 'check', receipt: 'receipt', calendar: 'calendar' };
 
 export default function Notices() {
   const { t, lang } = useSession();
@@ -35,7 +35,7 @@ export default function Notices() {
     api<Me>('GET', '/me').then((m) => setKids(m.children.map((c) => ({ id: c.id, name: nice(c.firstName) })))).catch(() => {});
   }, [load]));
   const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
-  const KIND: Record<Notice['kind'], string> = { given: t('k_given'), issued: t('k_issued'), returned: t('k_returned'), receipt: t('k_receipt') };
+  const KIND: Record<Notice['kind'], string> = { given: t('k_given'), issued: t('k_issued'), returned: t('k_returned'), receipt: t('k_receipt'), calendar: t('calendar') };
 
   return (
     <Screen title={t('notices')} back={false} tab="notices">

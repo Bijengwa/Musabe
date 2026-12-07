@@ -295,8 +295,33 @@ router.get('/children/:id/issued', async (req, res) => {
     comesBack: !!r.copy_id, returned: r.returned, returnedAt: r.returned_at })) });
 });
 
+// ---------- School calendar ----------
+// Only the copy the Assistant Director approved, for this year and later, with the events of the child's class.
+router.get('/children/:id/calendar', async (req, res) => {
+  const s = await myChild(req);
+  if (s.status === 'left') return res.json({ calendars: [] });
+  const parents = require('../lib/calendar-parents');
+  const year = Number(parents.today().slice(0, 4));
+  const pupil = await db('students as st').leftJoin('classes as c', 'c.id', 'st.class_id').where('st.id', s.id).first('c.level', 'st.residence');
+  const level = String(pupil?.level || '').toUpperCase();
+  const rows = await db('school_calendar_approvals').where({ school_id: s.school_id }).where('year', '>=', year).whereNotNull('snapshot').orderBy('year').select('year', 'snapshot', 'snapshot_at');
+  const shared = await parents.sharedFor(s.school_id, year);   // events of several institutions are published at once
+  const mine = (e) => (!e.levels.length || e.levels.includes(level)) && (!e.residence || e.residence === pupil?.residence);
+  const years = [...new Set([...rows.map((r) => r.year), ...shared.map((e) => e.year)])].sort();
+  res.json({ calendars: years.map((y) => {
+    const r = rows.find((x) => x.year === y);
+    const events = [...(r?.snapshot.events || []), ...shared.filter((e) => e.year === y)].filter(mine)
+      .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+    return {
+      year: y, approvedAt: r?.snapshot_at || null, terms: r?.snapshot.terms || [],
+      holidays: (r?.snapshot.holidays || []).map(({ levels, ...h }) => ({ ...h, childStays: levels.includes(level) })),
+      events: events.map((e) => ({ id: e.id, title: e.title, category: e.category, startsOn: e.startsOn, endsOn: e.endsOn, startTime: e.startTime, endTime: e.endTime, place: e.place, note: e.note, cancelled: !!e.cancelled })),
+    };
+  }) });
+});
+
 // ---------- Notices ----------
-// From the school about the children: items collected, issued, returned, receipts. Newest first, 40 at a time.
+// From the school about the children: items collected, issued, returned, receipts, calendar. Newest first, 40 at a time.
 router.get('/notices', async (req, res) => {
   const p = req.parent;
   let ids = await childIds(p);
@@ -313,7 +338,7 @@ router.get('/notices', async (req, res) => {
   if (fresh.length) await db('parent_notices').whereIn('id', fresh).whereNull('sent_at').update({ sent_at: db.fn.now() });
   const { n } = await db('parent_notices').whereIn('student_id', ids).andWhere('id', '>', p.notices_seen).count({ n: '*' }).first();
   res.json({ unread: Number(n), more, notices: list.map((x) => ({ id: x.id, childId: x.student_id, child: x.first_name, childFull: x.full_name, school: x.school,
-    kind: x.kind, title: x.title, body: x.body, ref: x.ref, at: x.created_at, unread: x.id > p.notices_seen })) });
+    kind: x.kind, title: x.title, body: x.body, ref: x.kind === 'calendar' ? null : x.ref, at: x.created_at, unread: x.id > p.notices_seen })) });
 });
 
 // The parent has seen the notices up to this one.

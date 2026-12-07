@@ -83,5 +83,11 @@ export type Bill = {
   status: 'pending' | 'paid' | 'cancelled' | 'expired'; lines: { item: string; qty: number; amount: number }[];
 };
 export type Issued = { id: number; number: string; at: string; item: string; unit: string; qty: number; comesBack: boolean; returned: 'good' | 'damaged' | 'lost' | null; returnedAt: string | null };
-export type Notice = { id: number; childId: number; child: string; childFull: string; school: string; kind: 'given' | 'issued' | 'returned' | 'receipt'; title: string; body: string; ref: string | null; at: string; unread: boolean };
+export type Notice = { id: number; childId: number; child: string; childFull: string; school: string; kind: 'given' | 'issued' | 'returned' | 'receipt' | 'calendar'; title: string; body: string; ref: string | null; at: string; unread: boolean };
+export type SchoolCalendar = {
+  year: number; approvedAt: string | null;
+  terms: { term: number; opensOn: string; closesOn: string; breakFrom: string | null; breakTo: string | null }[];
+  holidays: { name: string; fromDate: string; toDate: string; childStays: boolean }[];
+  events: { id: number; title: string; category: string; startsOn: string; endsOn: string; startTime: string | null; endTime: string | null; place: string | null; note: string | null; cancelled?: boolean }[];
+};
 export type Request = { id: number; childName: string; admissionNo: string | null; className: string | null; relation: string; status: 'pending' | 'done' | 'rejected'; answer: string | null; school: string; at: string };

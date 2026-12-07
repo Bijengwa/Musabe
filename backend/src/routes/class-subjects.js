@@ -21,7 +21,7 @@ const classLabel = (c) => [c.short_name || c.name, c.stream].filter(Boolean).joi
 const clean = (v, n) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, n);
 // Who can be given a subject to teach (2026-11-24): the Head Master / Mistress does not teach in class; the Academic,
 // Discipline and Second Master still do when they were teachers first.
-const TEACHING_ROLES = ['teacher', 'acad', 'disc', 'second'];
+const { TEACHING_ROLES } = require('../auth/roles');   // 2026-11-29: every school staff member except the Head Master, School Admin and Bursar
 const OWN = new Set(['ICT', 'KUANDIKA', 'FRENCH', 'CHINESE']); // the school's own subjects (no government syllabus)
 
 // Teachers of a school: main role, or an extra role, of Subject Teacher, Academic Master or Head Master.

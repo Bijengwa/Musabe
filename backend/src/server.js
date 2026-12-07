@@ -56,6 +56,8 @@ app.use('/api/bsmart', require('./routes/bsmart'));
 app.use('/api/intaudit', require('./routes/intaudit'));
 app.use('/api/calendar', require('./routes/calendar'));
 app.use('/api/teaching', require('./routes/teaching'));
+app.use('/api/years', require('./routes/years'));
+app.use('/api/plans', require('./routes/plans'));
 app.use('/api/timetable', require('./routes/timetable'));
 app.use('/api/exam-timetable', require('./routes/exam-timetable'));
 app.use('/api/lipa', require('./routes/lipa'));
@@ -126,6 +128,10 @@ async function start(defaultPort = 3001) {
   const remind = () => require('./lib/reminders').run().catch((e) => console.error('Reminders:', e.message));
   setTimeout(remind, 20000).unref();
   setInterval(remind, 15 * 60 * 1000).unref();
+  // Parents are reminded of school events 3 days before (see src/lib/calendar-parents.js).
+  const events = () => require('./lib/calendar-parents').remindEvents().catch((e) => console.error('Event reminders:', e.message));
+  setTimeout(events, 30000).unref();
+  setInterval(events, 60 * 60 * 1000).unref();
   setInterval(() => cleanSessions().catch((e) => console.error('Session cleanup:', e.message)), 60 * 60 * 1000).unref();
   const port = Number(process.env.PORT) || defaultPort;
   console.log(`Trusted proxy for client IP: ${trustProxy === false ? 'none' : trustProxy.join(', ')}`);

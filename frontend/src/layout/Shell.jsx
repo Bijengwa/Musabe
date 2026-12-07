@@ -1,4 +1,3 @@
-import HelpChat from '../components/HelpChat';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api';
@@ -23,6 +22,7 @@ export default function Shell() {
   const [mini, setMini] = useState(readMini);  // desktop icon rail
   const schools = useSchools();
   const [scope, setScope] = useScope();
+  const oneSchool = pathname === '/school-year';   // a calendar belongs to one school, so "All schools" is not offered there
 
   // Close the drawer when a page is picked (see NavLink onClick), the screen grows, or Esc is pressed.
   useEffect(() => {
@@ -90,11 +90,11 @@ export default function Shell() {
             {allScope ? (
               <>
                 <div className="seg" role="group" aria-label="School">
-                  <button className={scope === '' ? 'on' : ''} onClick={() => setScope('')}>All schools</button>
+                  {!oneSchool && <button className={scope === '' ? 'on' : ''} onClick={() => setScope('')}>All schools</button>}
                   {schools.map((s) => <button key={s.id} className={scope === String(s.id) ? 'on' : ''} onClick={() => setScope(String(s.id))}>{s.shortName}</button>)}
                 </div>
                 <select className="scope-sel" aria-label="School" value={scope} onChange={(e) => setScope(e.target.value)}>
-                  <option value="">All schools</option>
+                  <option value="" disabled={oneSchool}>{oneSchool ? 'Choose a school' : 'All schools'}</option>
                   {schools.map((s) => <option key={s.id} value={s.id}>{s.shortName}</option>)}
                 </select>
               </>
@@ -109,7 +109,6 @@ export default function Shell() {
           {/* A page that is still downloading shows its skeleton here; the menu and top bar stay. */}
           <Suspense key={pathname.split('/')[1] || 'home'} fallback={<PageSkeleton kpis />}><Outlet /></Suspense>
         </main>
-        <HelpChat />
         <Shortcuts />
       </div>
     </div>

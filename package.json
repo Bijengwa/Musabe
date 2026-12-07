@@ -3,5 +3,8 @@
   "private": true,
   "scripts": {
     "dev": "node dev.js"
+  },
+  "devDependencies": {
+    "@neon/config": "^1.14.13"
   }
 }

@@ -141,7 +141,11 @@ ACCESS.second = parse('home students:v duty rollcall reports audit:v');
 //   the Head Master and the administration offices look.
 // - Subject Teacher: no Students and no Classes pages (only own students, inside "My teaching").
 ACCESS.disc = parse('home students:v academics year watch marks bank support teaching reports audit:v');
-for (const r of ['teacher', 'acad', 'second']) ACCESS[r].teaching = 'f';
+// 2026-11-29: there is no "main role". Teaching is a subject given to a person, not a role: any staff member of a school can teach,
+// except the Head Master (and the School Admin and Bursar, who do other work). The administration block never teaches.
+const TEACHING_ROLES = ['teacher', 'acad', 'disc', 'second', 'librarian', 'sstore', 'patron'];
+const NON_TEACHING = ['head', 'sadmin', 'bursar', ...ADMIN_ROLES];   // becoming one of these ends a person's teaching
+for (const r of TEACHING_ROLES) ACCESS[r].teaching = 'f';
 ACCESS.disc.teaching = 'f';
 ACCESS.acad.acadprogress = 'f'; ACCESS.head.acadprogress = 'v';
 for (const r of ['director', 'adirector', 'manager', 'amanager', 'fm', 'super']) ACCESS[r].acadprogress = 'v';
@@ -258,4 +262,11 @@ function canManage(actor, target) {
   return true;
 }
 
-module.exports = { ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };
+// School year (2026-11-29): every account can look at the years of its school (whether each is open or closed);
+// the Head Master opens and closes the year, the Academic Master decides who passes to the next class.
+for (const r of Object.keys(ACCESS)) ACCESS[r].schoolyear = 'v';
+for (const r of ['head', 'acad', 'super']) ACCESS[r].schoolyear = 'f';
+// Promotion (2026-12-03): the Academic Master and the Head Master decide who passes to the next class. Not the Super Admin.
+for (const r of ['head', 'acad']) ACCESS[r].promotion = 'f';
+
+module.exports = { TEACHING_ROLES, NON_TEACHING, ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };

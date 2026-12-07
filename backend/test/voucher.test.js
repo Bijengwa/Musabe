@@ -82,6 +82,7 @@ test('Money approval order: Manager first; when he is away the Assistant Manager
   const login = await request({ port, method: 'POST', path: '/api/auth/login', body: { username: `v_asm_${tag}`.toLowerCase(), password } });
   P.asm = { id: asm[0].id, cookie: cookie(login) };
   const others = (await db('users').where({ active: true, away: false }).whereIn('role', ['manager', 'amanager']).whereNotIn('id', [P.manager.id, P.asm.id])).map((u) => u.id);
+  others.push(...await db('user_roles').where({ active: true }).whereIn('role', ['manager', 'amanager']).whereNotIn('user_id', [P.manager.id, P.asm.id, ...others]).pluck('user_id'));
   await db('users').whereIn('id', others).update({ away: true });
   try {
     const mk = async () => (await as('aacc', 'POST', '/api/payments', { payeeName: 'ASHA', purpose: 'Order', lines: [{ detail: 'Z item', amount: 9000 }], pin: PIN })).json.payment.id;

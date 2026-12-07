@@ -42,7 +42,6 @@ export const NAV = [
     { key: 'notes', label: 'Issue Notes', icon: 'hand', path: '/notes', ready: true },
     { key: 'grn', label: 'GRN', icon: 'receipt', path: '/grn', ready: true },
     { key: 'fees', label: 'Fees', icon: 'receipt', path: '/fees', ready: true },
-    { key: 'calendar', label: 'School calendar', icon: 'file', path: '/calendar', ready: true },
     { key: 'intaudit', label: 'Internal audit', icon: 'receipt', path: '/intaudit', ready: true },
     { key: 'requisitions', label: 'Payment requisitions', icon: 'file', path: '/requisitions', ready: true },
     { key: 'issue', label: 'Scan out / return', icon: 'scan', path: '/issue', ready: true },
@@ -66,6 +65,8 @@ export const NAV = [
   { group: 'Academic', items: [
     { key: 'teaching', label: 'My teaching', icon: 'pen', path: '/teaching', ready: true },
     { key: 'acadprogress', label: 'Academic progress', icon: 'trend', path: '/academic-progress', ready: true },
+    { key: 'schoolyear', label: 'School year & calendar', icon: 'file', path: '/school-year', ready: true },
+    { key: 'promotion', label: 'Promotion', icon: 'check', path: '/promotion', ready: true },
     { key: 'academics', label: 'Teaching & Academics', icon: 'grid', path: '/academics', ready: true },
     { key: 'year', label: 'Year progress', icon: 'trend', path: '/year', step: 'Step 3: Academic' },
     { key: 'watch', label: 'Students to watch', icon: 'flag', path: '/watch', step: 'Step 3: Academic' },

@@ -52,12 +52,14 @@ export default function TimetableGrid() {
   const [clashList, setClashList] = useState(null);
   const [preview, setPreview] = useState(null);
   const [gen, setGen] = useState(null);
+  const [yearText, setYearText] = useState(String(year));
+  const [leaveTo, setLeaveTo] = useState(null);
   const sp = school ? `&school=${school}` : '';
 
   const load = useCallback(() => api.get(`/timetable/level?year=${year}&term=${term}${group ? `&group=${group}` : ''}${sp}`).then((x) => {
     setData(x); setError('');
     if (x.layout) {
-      setLayout(x.layout); setLayoutDirty(false);
+      setLayout(x.layout); setLayoutDirty(!!x.layout.timesFrom);
       const m = {}; for (const c of x.cells) m[ck(c.classId, c.day, c.period)] = { subjectId: c.subjectId, activity: c.activity, teacherId: c.teacherId };
       setCells(m); setDirty(false);
       if (!group) setGroup(x.group.key);
@@ -120,23 +122,27 @@ export default function TimetableGrid() {
     } catch (e) { toast(e.message); } finally { setBusy(false); }
   };
 
-  if (error) return <ErrorNote error={error} />;
-  if (!data) return <Panel><p className="muted" style={{ margin: 0 }}>Loading…</p></Panel>;
+  if (!data) return error ? <ErrorNote error={error} /> : <Panel><p className="muted" style={{ margin: 0 }}>Loading…</p></Panel>;
   if (!data.groups.length) return <Panel><Empty>No classes yet. The Academic Master adds streams in Students → Classes.</Empty></Panel>;
   if (!layout) return <Panel><p className="muted" style={{ margin: 0 }}>Loading…</p></Panel>;
   const can = data.canWrite; const N = data.classes.length; const P = layout.periods.length;
   const download = `/api/timetable/template.xlsx?year=${year}&term=${term}${sp}`;
   const levelRuns = []; data.classes.forEach((c, i) => { const last = levelRuns[levelRuns.length - 1]; if (last && last.level === c.level) last.n++; else levelRuns.push({ level: c.level, name: c.levelName, first: i, n: 1 }); });
+  const noTimes = layout.periods.some((p) => p.kind === 'lesson' && (!p.starts || !p.ends));
   const count = (classId, subjectId) => Object.entries(cells).filter(([k, c]) => k.startsWith(`${classId}:`) && c.subjectId === subjectId).length;
 
   return (
     <>
+      {error && <ErrorNote error={error} />}
       <div className="filters">
-        <select value={data.group.key} onChange={(e) => { if ((dirty || layoutDirty) && !window.confirm('You have not saved. Leave this class level?')) return; setGroup(e.target.value); }}>
+        <select value={data.group.key} onChange={(e) => { if (dirty || layoutDirty) return setLeaveTo(e.target.value); setGroup(e.target.value); }}>
           {data.groups.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}
         </select>
         <select value={term} onChange={(e) => setTerm(Number(e.target.value))}><option value={1}>Term 1</option><option value={2}>Term 2</option></select>
-        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value) || year)} style={{ width: 90 }} />
+        <input inputMode="numeric" aria-label="School year" value={yearText} style={{ width: 90 }} onChange={(e) => {
+          const t = e.target.value.replace(/\D/g, '').slice(0, 4); setYearText(t);
+          const y = Number(t); if (t.length === 4 && y >= 2020 && y <= 2100) setYear(y);
+        }} onBlur={() => setYearText(String(year))} />
         <a className="btn" href={download}><Icon name="excel" />Excel</a>
         {can && <>
           <label className="btn filepick"><Icon name="upload" />Import Excel<input type="file" accept=".xlsx" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} style={{ display: 'none' }} /></label>
@@ -146,11 +152,13 @@ export default function TimetableGrid() {
         </>}
       </div>
       {layout.isDefault && !layoutDirty && <p className="muted" style={{ margin: '6px 0' }}>These times are the school's usual times. Change them in "Times and fixed parts" if they are different.</p>}
+      {layout.timesFrom && !noTimes && <div style={{ margin: '6px 0', padding: '8px 12px', borderRadius: 8, background: 'var(--ok-soft, #e8f5ee)', border: '1px solid var(--line)' }}>Times copied from {layout.timesFrom}. Check them, then press Save.</div>}
+      {noTimes && <div style={{ margin: '6px 0', padding: '8px 12px', borderRadius: 8, background: 'var(--warn-soft)', border: '1px solid var(--warn)' }}>Lesson times are not set for this class yet. Open "Times and fixed parts" to enter them, then press Save.</div>}
       <Panel title={`${data.group.label} — Term ${term}, ${year}`} sub={can ? 'Choose the subject in each empty box. The times and the coloured parts are fixed.' : 'Read only.'} flush>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 120 + P * 105 }}>
             <thead><tr>{['DAY', 'CLASS', 'STREAM'].map((h) => <th key={h} style={{ ...bd, background: '#16794a', color: '#fff' }}>{h}</th>)}
-              {layout.periods.map((p, i) => <th key={i} style={{ ...bd, background: '#16794a', color: '#fff', whiteSpace: 'nowrap' }}>{p.starts && p.ends ? `${p.starts}-${p.ends}` : '—'}</th>)}</tr></thead>
+              {layout.periods.map((p, i) => <th key={i} style={{ ...bd, background: '#16794a', color: '#fff', whiteSpace: 'nowrap' }}>{p.starts && p.ends ? `${p.starts}-${p.ends}` : 'not set'}</th>)}</tr></thead>
             <tbody>
               {Array.from({ length: layout.days }, (_, di) => di + 1).flatMap((d) => data.classes.map((c, i) => {
                 const run = levelRuns.find((r) => r.first === i);
@@ -215,13 +223,14 @@ export default function TimetableGrid() {
         </div>
       </Modal>}
 
-      {gen && <Modal title="Write it for me" onClose={() => setGen(null)}>
-        <p>The system fills the empty boxes of {data.group.label} from the subjects of each class. The fixed parts stay. A teacher is never put in two classes at once. Nothing is saved until you press Save.</p>
+      {leaveTo && <Modal title="Leave without saving?" onClose={() => setLeaveTo(null)} footer={<><button className="btn" onClick={() => setLeaveTo(null)}>Stay and save</button><button className="btn danger" onClick={() => { setDirty(false); setLayoutDirty(false); setGroup(leaveTo); setLeaveTo(null); }}>Leave without saving</button></>}>
+        <p>You have changes that are not saved. If you leave now, they are lost.</p>
+      </Modal>}
+
+      {gen && <Modal title="Write it for me" onClose={() => setGen(null)} footer={<><button className="btn" onClick={() => setGen(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={generate}>{busy ? 'Writing…' : 'Write'}</button></>}>
+        <p>The system fills the empty boxes of {data.group.label} from the subjects of each class. Fixed parts stay. A teacher is never put in two classes at once. Nothing is saved until you press Save.</p>
+        {noTimes && <p style={{ color: 'var(--warn)' }}>Lesson times are not set yet. The boxes will be filled, but the time columns stay empty until you set the times.</p>}
         <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={gen.keep} onChange={(e) => setGen({ ...gen, keep: e.target.checked })} /> Keep what is already written; fill only the empty boxes</label>
-        <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-          <button className="btn" onClick={() => setGen(null)}>Cancel</button>
-          <button className="btn primary" disabled={busy} onClick={generate}>{busy ? 'Writing…' : 'Write'}</button>
-        </div>
       </Modal>}
 
       {preview && !clashList && <Modal title="Excel read" onClose={() => setPreview(null)}>
@@ -249,6 +258,7 @@ function LayoutEditor({ value, onClose, onApply }) {
       <p className="muted" style={{ marginTop: 0 }}>This is for the whole class level. Fixed periods (break, lunch ...) are the same on every day. "Fixed parts on a day" are things like PE on Wednesday.</p>
       <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={v.days === 6} onChange={(e) => setV({ ...v, days: e.target.checked ? 6 : 5, items: v.items.filter((it) => it.day <= (e.target.checked ? 6 : 5)) })} /> Saturday is a school day</label>
       <h4>Periods</h4>
+      <div className="row" style={{ gap: 6, fontSize: 12, color: 'var(--muted)', marginBottom: 2 }}><span style={{ width: 22 }} /><span style={{ width: 96 }}>Start</span><span style={{ width: 96 }}>End</span><span style={{ width: 110 }}>Type</span></div>
       {v.periods.map((p, i) => (
         <div key={i} className="row" style={{ gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
           <span style={{ width: 22 }}>{i + 1}</span>

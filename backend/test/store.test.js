@@ -107,14 +107,16 @@ test('Order for a school: ordered → arrives and Mapokezi counts → accountant
   assert.equal(cx.json.purchase?.status, 'rejected', JSON.stringify(cx.json));
 });
 
-test('Issue in the library: food to the kitchen by quantity; pieces to a person by scanning; return', { skip }, async () => {
-  assert.equal((await as('keeper', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 1 }] })).status, 403, 'only the librarian gives out');
+test('Issue in the library: food to a staff person by quantity; pieces to a person by scanning; return', { skip }, async () => {
+  const to = { toKind: 'staff', staffId: people.teacher.id };
+  assert.equal((await as('keeper', 'POST', '/api/store/issues', { ...to, lines: [{ itemId: rice.id, qty: 1 }] })).status, 403, 'only the librarian gives out');
+  assert.equal((await as('librarian', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 1 }] })).status, 400, 'a person receives it');
   let r = await as('librarian', 'GET', `/api/store/scan?code=${rice.code}`);
   assert.equal(r.json.found.type, 'item'); assert.equal(r.json.found.qty, 500);
-  r = await as('librarian', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 60 }], key: `iss1${tag}` });
+  r = await as('librarian', 'POST', '/api/store/issues', { ...to, lines: [{ itemId: rice.id, qty: 60 }], key: `iss1${tag}` });
   assert.equal(r.status, 201); assert.equal(await lib(rice.id), 440);
-  assert.equal((await as('librarian', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 60 }], key: `iss1${tag}` })).json.repeated, true);
-  assert.equal((await as('librarian', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 9999 }] })).status, 409, 'not more than the stock');
+  assert.equal((await as('librarian', 'POST', '/api/store/issues', { ...to, lines: [{ itemId: rice.id, qty: 60 }], key: `iss1${tag}` })).json.repeated, true);
+  assert.equal((await as('librarian', 'POST', '/api/store/issues', { ...to, lines: [{ itemId: rice.id, qty: 9999 }] })).status, 409, 'not more than the stock');
   const [c1, c2] = await db('item_copies').where({ item_id: scope.id, status: 'in' }).orderBy('id').limit(2);
   r = await as('librarian', 'POST', '/api/store/issues', { toKind: 'student', studentId: student, lines: [{ copyId: c1.id }, { copyId: c2.id }] });
   assert.equal(r.status, 201); assert.equal(await lib(scope.id), 6);
