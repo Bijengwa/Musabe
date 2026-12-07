@@ -2,6 +2,7 @@
 // Lessons are recorded per class level (for example P6); the streams (Blue, Green) are ticked inside the form.
 import OwnTopics from '../components/owntopics';
 import { PlanBar } from '../components/plan';
+import { ReportBar, useReportPeriod } from '../components/teachingreport';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -448,6 +449,7 @@ export function TeacherHome({ compact }) {
               {!p.lessons && <span className="muted">No lesson recorded yet this term.</span>}
             </div>
             {p.months.length > 0 && <p className="small muted" style={{ marginBottom: 0 }}>{p.months.map((m) => `${m.month}: ${m.n}`).join(' · ')}</p>}
+            <MyReport term={d.term} />
           </Panel>
         </>
       )}
@@ -456,6 +458,12 @@ export function TeacherHome({ compact }) {
       {open && <GroupDetail g={open} onClose={() => setOpen(null)} onWrite={() => { setWrite({ level: open.level, subjectId: open.subjectId }); setOpen(null); }} />}
     </>
   );
+}
+
+// Download my lessons, absences and syllabus covered for a period (Excel or print).
+function MyReport({ term }) {
+  const [period, setPeriod] = useReportPeriod(term.opensOn, term.closesOn);
+  return <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 6 }}><ReportBar path="me" period={period} setPeriod={setPeriod} label="My teaching report" /></div>;
 }
 
 export default function MyTeaching() {

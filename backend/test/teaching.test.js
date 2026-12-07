@@ -132,3 +132,29 @@ test('Teacher on Duty page: a Subject Teacher sees it only in his/her duty week;
   assert.equal((await pages('teacher2')).duty, undefined);
   assert.equal((await pages('head')).teaching, undefined);
 });
+
+test('teaching report: own, one teacher, the school; Excel and print; a chosen period', { skip }, async () => {
+  const mon = D.mondayOf(D.today());
+  const term = Number(mon.slice(5, 7)) <= 6 ? 1 : 2;
+  await db('academic_timetable_entries').insert({ school_id: school.id, class_id: c1.id, subject_id: subj.id, teacher_id: P.teacher.id, year: Number(mon.slice(0, 4)), term, day: 1, period: 2, created_by: P.acad.id });
+  const q = `from=${mon}&to=${D.today()}`;
+  let r = await as('teacher', 'GET', `/api/teaching-report/me?${q}`);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.totals.written, 2); assert.equal(r.json.totals.absent, 1); assert.equal(r.json.totals.expected, 1); assert.equal(r.json.totals.finished, 1);
+  assert.equal(r.json.classes.length, 1); assert.equal(r.json.lessons.filter((l) => l.absent)[0].absentReason, 'Sick');
+  r = await as('teacher', 'GET', `/api/teaching-report/me?from=${D.addDays(D.today(), -400)}&to=${D.addDays(D.today(), -380)}`);
+  assert.equal(r.json.totals.written, 0, 'nothing in an earlier period');
+  assert.equal((await as('teacher', 'GET', `/api/teaching-report/me?from=${D.today()}&to=${mon === D.today() ? D.addDays(mon, -1) : mon}`)).status, 400, 'first day after the last');
+  assert.equal((await as('teacher', 'GET', '/api/teaching-report/me?from=2020-01-01&to=2026-01-01')).status, 400, 'too long');
+  assert.equal((await as('teacher', 'GET', `/api/teaching-report/teacher/${P.teacher2.id}`)).status, 403, 'a teacher sees only his/her own');
+  assert.equal((await as('teacher', 'GET', '/api/teaching-report/school')).status, 403);
+  r = await as('head', 'GET', `/api/teaching-report/teacher/${P.teacher.id}?${q}`);
+  assert.equal(r.json.teacher, `Test teacher ${tag}`);
+  r = await as('director', 'GET', `/api/teaching-report/school?school=${school.id}&${q}`);
+  assert.equal(r.status, 200); assert.equal(r.json.teachers.length, 2); assert.equal(r.json.absences.length, 1); assert.equal(r.json.totals.expected, 1);
+  for (const [who, path] of [['teacher', `/api/teaching-report/me?${q}&format=xlsx`], ['teacher', `/api/teaching-report/me?${q}&format=html`], ['acad', `/api/teaching-report/school?${q}&format=xlsx`], ['acad', `/api/teaching-report/school?format=html`], ['acad', `/api/teaching-report/teacher/${P.teacher.id}?format=html`]]) {
+    const x = await request({ port, path, cookie: P[who].cookie, binary: true });
+    assert.equal(x.status, 200, path);
+  }
+  assert.equal((await as('acad', 'GET', '/api/teaching-report/school?format=pdf')).status, 400);
+});

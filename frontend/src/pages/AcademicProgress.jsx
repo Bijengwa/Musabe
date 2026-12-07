@@ -9,6 +9,7 @@ import { Empty, ErrorNote, Icon, Kpi, Loading, Modal, PageHead, Panel, useToast,
 import { Bar } from './MyTeaching';
 import OwnTopics from '../components/owntopics';
 import { PlanBar, PendingPlans } from '../components/plan';
+import { ReportBar, reportUrl, useReportPeriod } from '../components/teachingreport';
 
 const dayText = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '—');
 
@@ -19,11 +20,15 @@ function useSchoolParam() {
   return user.scope === 'all' ? `?school=${scope || schools[0]?.id || ''}` : '';
 }
 
-function TeacherDetail({ t, qs, onClose }) {
+function TeacherDetail({ t, qs, period, onClose }) {
+  const school = qs.replace(/^\?/, '').split('&').filter((x) => x.startsWith('school=')).join('&');
   const [x, setX] = useState(null);
   useEffect(() => { api.get(`/teaching/oversight/teacher/${t.id}${qs}`).then(setX).catch(() => setX({ error: true })); }, [t.id, qs]);
   return (
-    <Modal title={`${t.name} — work in the term`} onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}>
+    <Modal title={`${t.name} — work in the term`} onClose={onClose} footer={<>
+      <a className="btn" href={reportUrl(`teacher/${t.id}`, school, period, 'xlsx')} download><Icon name="excel" /> Excel report</a>
+      <a className="btn" href={reportUrl(`teacher/${t.id}`, school, period, 'html')} target="_blank" rel="noreferrer"><Icon name="file" /> Print report</a>
+      <button className="btn" onClick={onClose}>Close</button></>}>
       {!x ? <p className="muted">Loading…</p> : x.error ? <Empty>Could not open.</Empty> : (
         <>
           <h4 style={{ margin: '0 0 6px' }}>Syllabus by class</h4>
@@ -235,8 +240,12 @@ function ClassesView({ d, qs }) {
 
 function TeachersView({ d, qs }) {
   const [open, setOpen] = useState(null);
+  const [period, setPeriod] = useReportPeriod(d.term.opensOn, d.term.closesOn);
+  const school = qs.replace(/^\?/, '').split('&').filter((x) => x.startsWith('school=')).join('&');
   return (
     <>
+      <Panel><ReportBar path="school" school={school} period={period} setPeriod={setPeriod} label="Teaching report (all teachers)" />
+        <p className="small muted" style={{ margin: '4px 0 0' }}>Each teacher's own report: open the teacher below. The report uses these dates.</p></Panel>
       <Panel title="Teachers: work and conduct" sub="Lessons written against the timetable, absences, syllabus covered and duty weeks">
         {!d.teachers.length ? <Empty>No teacher has a subject yet.</Empty> : (
           <div className="tw"><table><thead><tr><th>Teacher</th><th className="n">Classes</th><th>Lessons written</th><th className="n">Absent</th><th>Syllabus</th><th className="n">Duty weeks</th><th>Last written</th><th>Follow up</th></tr></thead>
@@ -250,7 +259,7 @@ function TeachersView({ d, qs }) {
             ))}</tbody></table></div>
         )}
       </Panel>
-      {open && <TeacherDetail t={open} qs={qs} onClose={() => setOpen(null)} />}
+      {open && <TeacherDetail t={open} qs={qs} period={period} onClose={() => setOpen(null)} />}
     </>
   );
 }
