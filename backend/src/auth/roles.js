@@ -174,6 +174,9 @@ for (const r of ['afm', 'head', 'super', 'sadmin']) ACCESS[r].fees = 'v';
 // Payroll (2026-12-08): the Accountant's work only (not the Assistant Accountant). The leaders and HR look.
 ACCESS.acc.payroll = 'f';
 for (const r of ['super', 'director', 'manager', 'fm', 'hr']) ACCESS[r].payroll = 'v';
+// Cash book, cashier day book, bank reconciliation (2026-12-08): the accountant office and the Cashier work; leaders look.
+for (const r of ['acc', 'aacc', 'cashier']) ACCESS[r].cashbook = 'f';
+for (const r of ['super', 'director', 'manager', 'fm', 'afm']) ACCESS[r].cashbook = 'v';
 // Internal audit (2026-11-24): the Accountant works the findings; others only look.
 ACCESS.acc.intaudit = 'f';
 for (const r of ['aacc', 'director', 'adirector', 'manager', 'super']) ACCESS[r].intaudit = 'v';
