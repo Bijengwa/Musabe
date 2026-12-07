@@ -17,6 +17,7 @@ router.use(requireAuth);
 
 router.use(require('./calendar-events'));   // events, their files, and the feed the four views read
 router.use(require('./calendar-import'));   // filling it from Excel
+router.use(require('./calendar-comments')); // the Assistant Director's comments
 
 router.get('/', requirePage('calendar'), async (req, res) => {
   const school = schoolOf(req.user, req.query.school);

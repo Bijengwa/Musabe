@@ -22,7 +22,7 @@ export default function Shell() {
   const [mini, setMini] = useState(readMini);  // desktop icon rail
   const schools = useSchools();
   const [scope, setScope] = useScope();
-  const oneSchool = pathname === '/school-year';   // a calendar belongs to one school, so "All schools" is not offered there
+  const oneSchool = pathname.startsWith('/school-year');   // a calendar belongs to one school, so "All schools" is not offered there
 
   // Close the drawer when a page is picked (see NavLink onClick), the screen grows, or Esc is pressed.
   useEffect(() => {

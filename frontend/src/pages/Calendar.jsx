@@ -1,9 +1,9 @@
 // Holiday program and Excel import pieces (2026-12-04: the page itself is now School year and calendar). Originally: School calendar (2026-11-24): the Head Master writes the terms, declares holidays, and makes the program for the classes that stay.
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
-import { Empty, ErrorNote, Icon, Loading, Modal, useToast } from '../components/ui';
+import { ErrorNote, Icon, Loading, Modal } from '../components/ui';
 
-export const dshow = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const dshow = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const LEVELS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'];
 
 export function HolidayModal({ id, onClose, toast }) {
@@ -54,7 +54,7 @@ export function HolidayModal({ id, onClose, toast }) {
 
 // Import from Excel (2026-12-03): step 1 reads the file and shows what it understood and every mistake with its row;
 // step 2 (Save) uploads the same file again and saves it. Nothing is saved before the person presses Save.
-export function ImportModal({ school, onClose, onSaved }) {
+export function ImportTerms({ school, onClose, onSaved }) {
   const [file, setFile] = useState(null);
   const [r, setR] = useState(null);
   const [error, setError] = useState('');
@@ -75,24 +75,29 @@ export function ImportModal({ school, onClose, onSaved }) {
     setBusy(true);
     try { const out = await send(file, false); if (out.saved) onSaved(); else setR(out); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
-  const sheets = r ? [...new Set(r.errors.map((e) => e.sheet))] : [];
   return (
-    <Modal wide title="Import the school calendar from Excel" onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" disabled={busy || !r || !r.ok} onClick={save}>{busy ? 'Please wait…' : 'Save to the calendar'}</button></>}>
+    <div className="cal cal-add">
+      <header className="cal-addhead">
+        <button type="button" className="btn sm" onClick={onClose}>‹ Back to the calendar</button>
+        <div><h1>Import terms and holidays from Excel</h1></div>
+      </header>
+      <div className="cal-card cal-formpage">
       <p className="small muted" style={{ marginTop: 0 }}>Use the file from <b>Download Excel</b>. It has three sheets: Terms, Holidays and Program. The system reads it first and shows what it understood. Nothing is saved until you press Save.</p>
       <label className="btn filepick"><Icon name="upload" />{file ? file.name : 'Choose the Excel file'}
         <input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0] || null); e.target.value = ''; }} /></label>
       <ErrorNote error={error} />
       {busy && !r && <p className="small muted">Reading the file…</p>}
       {r && <div className="stack" style={{ marginTop: 12 }}>
-        {r.lines.length > 0 && <div><b>What the system understood</b><ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.lines.map((l, i) => <li key={i} className="small">{l}</li>)}</ul></div>}
+        {r.lines.length > 0 && <div className="tw"><table><thead><tr><th>#</th><th>What the system understood</th></tr></thead><tbody>{r.lines.map((l, i) => <tr key={i}><td>{i + 1}</td><td style={{ whiteSpace: 'normal' }}>{l}</td></tr>)}</tbody></table></div>}
         {r.errors.length > 0 ? (
           <div><b style={{ color: 'var(--danger, #b3261e)' }}>{r.errors.length} thing{r.errors.length === 1 ? '' : 's'} to fix in the file</b>
-            {sheets.map((sh) => <div key={sh} style={{ marginTop: 6 }}><span className="pill">{sh} sheet</span>
-              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{r.errors.filter((e) => e.sheet === sh).map((e, i) => <li key={i} className="small">Row {e.row}: {e.message}</li>)}</ul></div>)}
+            <div className="tw" style={{ marginTop: 6 }}><table><thead><tr><th>Sheet</th><th>Row</th><th>What to fix</th></tr></thead>
+              <tbody>{r.errors.map((e, i) => <tr key={i}><td>{e.sheet}</td><td>{e.row}</td><td style={{ whiteSpace: 'normal' }}>{e.message}</td></tr>)}</tbody></table></div>
             <p className="small muted">Fix these in Excel, save the file, and choose it again.</p></div>
         ) : <p className="small"><span className="pill ok">Ready</span> {r.summary.terms} term{r.summary.terms === 1 ? '' : 's'}, {r.summary.holidays} holiday{r.summary.holidays === 1 ? '' : 's'}, {r.summary.activities} activit{r.summary.activities === 1 ? 'y' : 'ies'}. Press Save to put them in the calendar.</p>}
       </div>}
-    </Modal>
+      <div className="cal-addfoot"><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" disabled={busy || !r || !r.ok} onClick={save}>{busy ? 'Please wait…' : 'Save to the calendar'}</button></div>
+      </div>
+    </div>
   );
 }

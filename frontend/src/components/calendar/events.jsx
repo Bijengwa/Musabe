@@ -1,4 +1,4 @@
-// Details of one calendar item, and the form to add or change an event. Both open over the calendar.
+// One calendar item, and the form to add or change an event: each is a page of its own. Only the "are you sure" questions are dialogs.
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api';
@@ -69,16 +69,13 @@ export function EventDetails({ item, feed, onClose, onEdit, onChanged, onProgram
     try { await api.del(`/calendar/files/${f.id}`); onChanged(); } catch (e) { setError(e.message); }
   };
   const row = (label, value) => (value ? <div><dt>{label}</dt><dd>{value}</dd></div> : null);
-  if (ask) return <CancelOrDelete item={item} refId={refId} kind={ask} onClose={() => setAsk(null)} onDone={done} />;
-  return over(
-    <Modal title={item.title} onClose={onClose} footer={<>
-      {may && <button className="btn danger" onClick={() => setAsk('delete')}>Delete</button>}
-      {may && !item.cancelled && <button className="btn" onClick={() => setAsk('cancel')}>Cancel event</button>}
-      {may && <button className="btn" onClick={() => onEdit(item)}>Edit</button>}
-      {item.holidayId && <button className="btn" onClick={() => { onClose(); onProgram(item.holidayId); }}>Holiday program</button>}
-      <button className="btn" onClick={() => { onClose(); onDay(item.startsOn); }}>See the day</button>
-      <button className="btn p" onClick={onClose}>Close</button>
-    </>}>
+  return (
+    <div className="cal cal-add">
+      <header className="cal-addhead">
+        <button type="button" className="btn sm" onClick={onClose}>‹ Back to the calendar</button>
+        <div><h1>{item.title}</h1><p>{feed.schools[0].name}</p></div>
+      </header>
+      <div className="cal-card cal-formpage">
       <dl className="cal-details">
         {row('When', item.startsOn === item.endsOn ? `${longDay(item.startsOn)} · ${times(item)}` : `${longDay(item.startsOn)} to ${longDay(item.endsOn)} · ${times(item)}`)}
         {row('Category', categoryName(item))}
@@ -94,7 +91,7 @@ export function EventDetails({ item, feed, onClose, onEdit, onChanged, onProgram
         {item.kind === 'event' && row('Reminder', item.remindDays ? `${item.remindDays} day${item.remindDays === 1 ? '' : 's'} before` : 'None')}
         {item.kind === 'event' && row('Parents', item.audience.length && !item.audience.includes('parents') ? 'Not shown to parents' : item.notify ? 'Shown and told' : 'Shown, not told')}
       </dl>
-      {item.kind !== 'event' && <p className="small muted">{item.kind === 'exam' ? 'These days come from the exam timetable.' : 'These days come from the terms and holidays (Manage → Terms and holidays).'}</p>}
+      {item.kind !== 'event' && <p className="small muted">{item.kind === 'exam' ? 'These days come from the exam timetable.' : 'These days come from the terms and holidays (the ••• menu → Terms and holidays).'}</p>}
       {item.kind === 'event' && (item.files.length > 0 || may) && (
         <div className="stack">
           <b>Attachments</b>
@@ -109,7 +106,16 @@ export function EventDetails({ item, feed, onClose, onEdit, onChanged, onProgram
         </div>
       )}
       <ErrorNote error={error} />
-    </Modal>,
+        <div className="cal-addfoot">
+          {may && <button className="btn danger" onClick={() => setAsk('delete')}>Delete</button>}
+          {may && !item.cancelled && <button className="btn" onClick={() => setAsk('cancel')}>Cancel event</button>}
+          {item.holidayId && <button className="btn" onClick={() => { onClose(); onProgram(item.holidayId); }}>Holiday program</button>}
+          <button className="btn" onClick={() => { onClose(); onDay(item.startsOn); }}>See the day</button>
+          {may && <button className="btn p" onClick={() => onEdit(item)}>Edit</button>}
+        </div>
+      </div>
+      {ask && <CancelOrDelete item={item} refId={refId} kind={ask} onClose={() => setAsk(null)} onDone={done} />}
+    </div>
   );
 }
 
@@ -139,8 +145,9 @@ export function EventForm({ item, day, feed, school, onClose, onSaved }) {
     } catch (er) { setError(er.message); setBusy(false); }
   };
   const check = (checked, onChange, label, key) => <label key={key} className="checkline"><input type="checkbox" checked={checked} onChange={onChange} />{label}</label>;
-  return over(
-    <Modal wide title={item ? 'Edit event' : shared ? 'Add an event shared by several schools' : `Add event · ${feed.schools[0].name}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" form="cal-form" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
+  const title = item ? 'Edit event' : shared ? 'Add an event shared by several schools' : `Add event · ${feed.schools[0].name}`;
+  const buttons = <><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn p" form="cal-form" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>;
+  const body = (
       <form id="cal-form" className="stack" onSubmit={save}>
         {!item && <label>Start from a template<select value="" onChange={(e) => { const t = TEMPLATES[e.target.value]?.[1]; if (t) setF((x) => ({ ...x, ...t, allDay: !t.startTime })); }}>
           <option value="">Choose (optional)</option>{TEMPLATES.map(([l], i) => <option key={l} value={i}>{l}</option>)}</select></label>}
@@ -180,6 +187,14 @@ export function EventForm({ item, day, feed, school, onClose, onSaved }) {
         <p className="small muted">{shared ? 'An event for several institutions is published at once.' : 'The calendar of the year becomes a draft until the Assistant Director approves it.'} Attach files after saving, from the event details.</p>
         <ErrorNote error={error} />
       </form>
-    </Modal>,
+  );
+  return (
+    <div className="cal cal-add">
+      <header className="cal-addhead">
+        <button type="button" className="btn sm" onClick={onClose}>‹ Back</button>
+        <div><h1>{title}</h1></div>
+      </header>
+      <div className="cal-card cal-formpage">{body}<div className="cal-addfoot">{buttons}</div></div>
+    </div>
   );
 }

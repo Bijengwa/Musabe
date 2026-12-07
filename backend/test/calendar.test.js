@@ -360,3 +360,33 @@ test('events from Excel: template, preview, mistakes, duplicates, draft or sent 
   assert.equal((await as('adir', 'POST', '/api/calendar/approve', { year, schoolId: school.id })).status, 200);
   assert.ok(await told() > before, 'parents hear after approval');
 });
+
+test('the Assistant Director comments on a day, a month and the year; the school reads and marks them done', { skip }, async () => {
+  const base = { schoolId: school.id, year: YEAR };
+  assert.equal((await as('head', 'POST', '/api/calendar/comments', { ...base, scope: 'year', body: 'Not mine to write' })).status, 403);
+  assert.equal((await as('adir', 'POST', '/api/calendar/comments', { ...base, scope: 'day', day: '2020-01-01', body: 'Wrong year' })).status, 400);
+  assert.equal((await as('adir', 'POST', '/api/calendar/comments', { ...base, scope: 'month', month: 13, body: 'Wrong month' })).status, 400);
+  assert.equal((await as('adir', 'POST', '/api/calendar/comments', { ...base, scope: 'year', body: ' ' })).status, 400);
+  const add = async (extra) => { const r = await as('adir', 'POST', '/api/calendar/comments', { ...base, ...extra }); assert.equal(r.status, 201, JSON.stringify(r.json)); return r.json.id; };
+  const dayId = await add({ scope: 'day', day: `${YEAR}-03-14`, body: 'Move the meeting.' });
+  await add({ scope: 'month', month: 3, body: 'March is full.' });
+  const yearId = await add({ scope: 'year', body: 'Add the sports days.' });
+
+  const path = `/api/calendar/comments?year=${YEAR}&school=${school.id}`;
+  let r = await as('head', 'GET', path);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.comments.map((c) => c.scope), ['day', 'month', 'year']);
+  assert.equal(r.json.comments[0].day, `${YEAR}-03-14`);
+  assert.equal((await as('teacher', 'GET', path)).status, 403);
+  assert.deepEqual((await as('head2', 'GET', path)).json.comments, [], 'another school gets only its own');
+  assert.equal((await as('head2', 'POST', `/api/calendar/comments/${dayId}/done`, {})).status, 404);
+  assert.equal((await as('adir', 'POST', `/api/calendar/comments/${dayId}/done`, {})).status, 403);
+  assert.equal((await as('head', 'POST', `/api/calendar/comments/${dayId}/done`, {})).status, 200);
+  assert.equal((await as('head', 'DELETE', `/api/calendar/comments/${yearId}`)).status, 403);
+  assert.equal((await as('adir', 'DELETE', `/api/calendar/comments/${yearId}`)).status, 200);
+  r = await as('head', 'GET', path);
+  assert.equal(r.json.comments.length, 2);
+  assert.ok(r.json.comments[0].doneAt && r.json.comments[0].doneBy);
+  const bell = await as('head', 'GET', '/api/notifications');
+  assert.match(JSON.stringify(bell.json), /Comment on the school calendar/);
+});

@@ -58,6 +58,9 @@ export default function ExamGrid() {
   const addSession = () => { const last = sessions[sessions.length - 1]; setSessions([...sessions, { id: nid(), date: '', starts: last?.starts || '08:00', ends: last?.ends || '09:30' }]); setDirty(true); };
   const delSession = (id) => { setSessions(sessions.filter((s) => s.id !== id)); setDirty(true); };
 
+  // A date outside the year of the exam cannot be saved.
+  const wrongDate = (d) => !!d && !d.startsWith(`${year}-`);
+  const wrong = sessions.filter((s) => wrongDate(s.date) && classes.some((c) => cells[`${s.id}:${c.id}`]));
   const busy2 = (s, c) => { const t = cells[`${s.id}:${c.id}:i`]; if (!t) return false; return sessions.some((o) => o.date === s.date && o.starts < s.ends && s.starts < o.ends && classes.some((x) => (o.id !== s.id || x.id !== c.id) && cells[`${o.id}:${x.id}:i`] === t && cells[`${o.id}:${x.id}`])); };
   const body = () => {
     const out = [];
@@ -73,7 +76,7 @@ export default function ExamGrid() {
     if (!file) return;
     setBusy(true);
     try {
-      const r = await fetch(`/api/exam-timetable/excel${school ? `?school=${school}` : ''}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+      const r = await fetch(`/api/exam-timetable/excel?year=${year}${school ? `&school=${school}` : ''}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
       const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Upload failed');
       const map = new Map(); const cs = {};
       for (const c of d.cells) { const k = `${c.date}|${c.starts}|${c.ends}`; if (!map.has(k)) map.set(k, { id: nid(), date: c.date, starts: c.starts, ends: c.ends }); cs[`${map.get(k).id}:${c.classId}`] = c.subjectId; if (c.invigilatorId) cs[`${map.get(k).id}:${c.classId}:i`] = c.invigilatorId; }
@@ -113,9 +116,10 @@ export default function ExamGrid() {
             <label className="btn filepick"><Icon name="upload" />Import Excel<input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} /></label>
             <button className="btn" onClick={addSession}><Icon name="plus" />Add session</button>
             <span style={{ flex: 1 }} />
-            <button className="btn p" disabled={busy || !dirty || !exam.trim() || !classes.length} onClick={save}>{busy ? 'Saving…' : 'Save timetable'}</button>
+            <button className="btn p" disabled={busy || !dirty || !exam.trim() || !classes.length || wrong.length > 0} onClick={save}>{busy ? 'Saving…' : 'Save timetable'}</button>
           </>}
         </div>
+        {wrong.length > 0 && <p role="alert" style={{ margin: '10px 0 0', color: 'var(--bad)' }}>{wrong.length} session{wrong.length === 1 ? ' has a date' : 's have dates'} outside {year}. {can ? 'Correct the dates marked in red before you save.' : 'The Academic Master must correct them.'}</p>}
         {can && <p className="muted" style={{ margin: '10px 0 0', fontSize: 12.5 }}>Under each subject, choose the invigilator. An orange invigilator box means that teacher has another paper at the same time.</p>}
         {can && !exam.trim() && <p className="muted" style={{ margin: '10px 0 0' }}>Write the exam name first, then Save will work.</p>}
       </Panel>
@@ -131,7 +135,7 @@ export default function ExamGrid() {
               <tbody>
                 {sessions.map((s) => (
                   <tr key={s.id}>
-                    <td style={bd}>{can ? <input type="date" value={s.date} onChange={(e) => setSession(s.id, { date: e.target.value })} /> : s.date}</td>
+                    <td style={bd}>{can ? <input type="date" value={s.date} min={`${year}-01-01`} max={`${year}-12-31`} aria-invalid={wrongDate(s.date)} style={wrongDate(s.date) ? { outline: '2px solid var(--bad)' } : undefined} onChange={(e) => setSession(s.id, { date: e.target.value })} /> : <span style={wrongDate(s.date) ? { color: 'var(--bad)' } : undefined}>{s.date}</span>}</td>
                     <td style={bd}>{dayOf(s.date)}</td>
                     <td style={{ ...bd, whiteSpace: 'nowrap' }}>{can ? <><input type="time" value={s.starts} onChange={(e) => setSession(s.id, { starts: e.target.value })} style={{ width: 92 }} /> – <input type="time" value={s.ends} onChange={(e) => setSession(s.id, { ends: e.target.value })} style={{ width: 92 }} /></> : `${s.starts}–${s.ends}`}</td>
                     {classes.map((c) => {

@@ -73,3 +73,19 @@ export function useFeed(year, school, userId) {
   const current = state.key === key ? state : { feed: cache.get(key) || null, error: '' };
   return { feed: current.feed, error: current.error, reload: load };
 }
+
+// The Assistant Director's comments on a school's year. Only those who write or approve the calendar ask for them.
+export function useComments(year, school, wanted) {
+  const key = `${year}:${school}`;
+  const [state, setState] = useState({ key, list: null, error: '' });
+  const load = useCallback(() => {
+    if (!wanted) return Promise.resolve();
+    return api.get(`/calendar/comments?year=${year}&school=${school}`)
+      .then((r) => setState({ key, list: r.comments, error: '' }))
+      .catch((e) => setState({ key, list: [], error: e.message }));
+  }, [key, year, school, wanted]);
+  useEffect(() => { load(); }, [load]);
+  useLive(['calendar'], load);
+  const current = state.key === key ? state : { list: null, error: '' };
+  return { list: current.list, error: current.error, reload: load };
+}

@@ -17,6 +17,9 @@ test('Expanded academic setup: subject syllabus, teacher assignment, teaching lo
  r=await as('teacher','POST','/api/academic/teaching-logs',{schoolId:school.id,classId:cls.id,subjectId:subject.id,topicName:'Sauti na silabi',understanding:82,term:1,studentObservation:'Most students understood; 3 need practice.',quizName:'Short Quiz 1',quizNotes:'Review writing'});assert.equal(r.status,201,JSON.stringify(r.json));
  r=await as('teacher','POST','/api/academic/quizzes',{schoolId:school.id,classId:cls.id,subjectId:subject.id,title:'Kusoma Quiz',kind:'typed',questions:[{sn:1,question:'Andika silabi mbili.',marks:10},{sn:2,question:'Soma sentensi.',marks:10}]});assert.equal(r.status,201,JSON.stringify(r.json));
  r=await as('acad','POST','/api/academic/exam-timetable',{schoolId:school.id,classId:cls.id,subjectId:subject.id,year:2026,term:1,title:'Midterm Exam',examDate:'2026-12-10',startsAt:'08:00',endsAt:'10:00',venue:'Classroom A',invigilatorIds:[P.teacher.id]});assert.equal(r.status,201,JSON.stringify(r.json));
+ // A date outside the year of the exam is refused, by the single slot and by the grid.
+ r=await as('acad','POST','/api/academic/exam-timetable',{schoolId:school.id,classId:cls.id,subjectId:subject.id,year:2027,term:1,title:'Midterm Exam',examDate:'2026-03-09',startsAt:'08:00',endsAt:'10:00'});assert.equal(r.status,400,JSON.stringify(r.json));assert.match(r.json.error,/not in 2027/);
+ r=await as('acad','PUT','/api/exam-timetable/grid',{schoolId:school.id,year:2027,term:1,exam:'Set one',classIds:[cls.id],cells:[{classId:cls.id,subjectId:subject.id,date:'2026-03-09',starts:'08:00',ends:'10:00'}]});assert.equal(r.status,400,JSON.stringify(r.json));assert.match(r.json.error,/not in 2027/);
  r=await as('acad','GET','/api/academic/exam-timetable?school='+school.id+'&year=2026&term=1');assert.equal(r.status,200,JSON.stringify(r.json));assert.equal(r.json.entries.length,1);
 });
 

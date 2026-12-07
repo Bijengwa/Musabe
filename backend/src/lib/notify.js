@@ -24,6 +24,7 @@ const RULES = [
   // School calendar (2026-12-07): the approver hears what waits; the staff of a school hear what is published.
   { actions: ['calendar.submit'], roles: ['adirector'], why: 'Calendars to approve' },
   { actions: ['calendar.return'], roles: ['head', 'sadmin'], why: 'Your calendar was sent back' },
+  { actions: ['calendar.comment'], roles: ['head', 'sadmin'], why: 'Comments on your calendar' },
   { actions: ['calendar.approve', 'calendar.shared', 'calendar.reminder'], roles: ['sadmin', 'head', 'second', 'acad', 'disc', 'teacher', 'bursar', 'librarian', 'sstore', 'patron'], why: 'School calendar' },
   { actions: ['finding.open'], roles: ['director', 'manager'], why: 'Audit findings opened' },
   { actions: ['fee.payment'], roles: ['acc', 'aacc'], why: 'Fee payments to confirm' },

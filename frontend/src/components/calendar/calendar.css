@@ -35,11 +35,23 @@
 
 /* Toolbar: stays at the top */
 .cal-toolbar { position: sticky; top: calc(-1 * var(--cpt, 22px)); z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; background: var(--bg) }
-.cal-tabs { display: flex; gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 3px }
-.cal-tabs button { display: flex; align-items: center; gap: 6px; border: 0; background: none; border-radius: 8px; padding: 6px 14px; font-weight: 600; font-size: 13px; color: var(--muted); white-space: nowrap }
-.cal-tabs button:hover { color: var(--ink) }
-.cal-tabs button[aria-selected="true"] { background: var(--primary); color: var(--primary-ink) }
-.cal-tabs .ic { width: 15px; height: 15px }
+.cal-view { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 0 6px 0 12px; color: var(--primary) }
+.cal-view .ic { width: 16px; height: 16px; flex: none }
+.cal-view select { width: auto; min-width: 170px; border: 0; background-color: transparent; font-weight: 600; font-size: 13px; color: var(--ink) }
+.cal-view select option { background: var(--surface); color: var(--ink) }
+/* Comments under the calendar */
+.cal-comments { padding: 14px 16px; scroll-margin-top: 70px }
+.cal-comments h2 { margin: 0 0 8px; font-size: 15px }
+.cal-comments h2 small { margin-left: 8px; color: var(--muted); font-weight: 500; font-size: 12.5px }
+.cal-comments ul { list-style: none; margin: 0; padding: 0 }
+.cal-comments li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line) }
+.cal-comments li > div { flex: 1; min-width: 0 }
+.cal-comments li p { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere }
+.cal-comments li.done p { color: var(--muted) }
+.cal-comments form { display: grid; gap: 8px; justify-items: start; margin-top: 10px }
+.cal-comments form label { width: 100% }
+.cal-comments textarea { width: 100% }
+.cal-link { border: 0; background: none; padding: 0; font-weight: 700; color: var(--primary); text-align: left }
 .cal-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
 .cal-outline { border-color: var(--primary); color: var(--primary) }
 .cal-menu { position: relative }
@@ -51,7 +63,6 @@
 .cal-filters input, .cal-filters select { width: auto; padding: 6px 8px; font-size: 13px }
 
 .cal > .row { margin-bottom: 0 !important }
-.cal-warning { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 7px 12px; border-radius: var(--r); background: var(--warn-soft); color: var(--warn); font-size: 12.5px }
 .cal-block { display: flex; flex-direction: column; gap: 10px; min-width: 0; container-type: inline-size }
 .cal-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; min-width: 0 }
 .cal-count { font-size: 12px; color: var(--muted) }
@@ -139,25 +150,38 @@
 .cal-set { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 }
 .cal-set legend { font-size: 12.5px; color: var(--muted); font-weight: 500 }
 
-/* Import preview */
-.cal-import { display: flex; flex-direction: column; gap: 10px } .cal-import p { margin: 0 }
-.cal-import ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
-.cal-import li { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px }
-.cal-import li.bad { border-color: var(--bad) } .cal-import li.skip { background: var(--warn-soft) }
-.cal-import li header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 12.5px }
-.cal-import-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px }
-.cal-import-grid label { font-size: 11px; gap: 2px; min-width: 0 }
-.cal-import-grid input, .cal-import-grid select { padding: 5px 7px; font-size: 12.5px }
-.cal-import-grid .f-title, .cal-import-grid .f-category, .cal-import-grid .f-note { grid-column: span 2 }
-.cal-import-grid .bad { border-color: var(--bad) } .cal-import-grid small { color: var(--bad); font-size: 11px }
-.cal-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px } .cal-sum .warn { color: var(--warn); font-weight: 600 }
+/* Filling the calendar: its own page, one table */
+.content > .cal-add { animation: none }
+.cal-add .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.cal-addhead { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
+.cal-addhead h1 { font-size: 20px } .cal-addhead p { margin: 0; font-size: 13px; color: var(--muted) }
+.cal-addbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.cal-add > p { margin: 0 }
+.cal-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 0 0 auto; font-size: 13px } .cal-sum .warn { color: var(--warn); font-weight: 600 }
+.cal-tablecard { padding: 0 0 10px; overflow-x: auto } .cal-tablecard > .btn { margin: 10px 0 0 12px }
+.cal-table { width: 100%; table-layout: fixed; border-collapse: collapse; min-width: 700px }
+/* the date, time and button columns keep the width their inputs need; event, category and audience share the rest */
+.cal-table col.c-n { width: 32px } .cal-table col.c-date { width: 152px } .cal-table col.c-time { width: 76px } .cal-table col.c-x { width: 46px }
+.cal-table th { text-align: left; font-size: 11.5px; padding: 9px 4px; background: var(--soft); border-bottom: 1px solid var(--line); white-space: normal }
+.cal-table td { vertical-align: top; padding: 8px 4px; border-bottom: 1px solid var(--line); white-space: normal }
+.cal-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--soft) 40%, transparent) }
+.cal-table td > input, .cal-table td > select { width: 100%; min-width: 0; padding: 7px 6px; font-size: 13px }
+.cal-table td > * + input, .cal-table td > * + select { margin-top: 5px }
+.cal-table .c-n { text-align: center; color: var(--muted); font-size: 12.5px; padding-top: 15px }
+.cal-table td.c-x { text-align: center } .cal-table td.c-x .btn { padding: 6px 8px }
+.cal-table .bad { border-color: var(--bad) } .cal-table td small { display: block; margin-top: 2px; color: var(--bad); font-size: 11.5px }
+.cal-table tr.bad > td.c-n { box-shadow: inset 3px 0 0 var(--bad); color: var(--bad); font-weight: 700 }
+.cal-table tbody tr.skip { background: var(--warn-soft) } .cal-table .checkline { margin-top: 6px; font-size: 12.5px }
+.cal-addfoot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center }
+.cal-addfoot > span { margin-right: auto }
+.cal-formpage { max-width: 860px; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px }
 
 @media (max-width: 760px) {
   .cal-header { padding: 10px 12px; gap: 8px 12px }
   .cal-brand { border-right: 0; padding-right: 0 }
   .cal-title-block { width: 100% } .cal-title-block p { display: none }
   .cal-pick { margin-left: 0; width: 100% } .cal-pick label { flex: 1; min-width: 0 } .cal-pick select { width: 100% }
-  .cal-tabs { width: 100% } .cal-tabs button { flex: 1; justify-content: center; padding: 8px 6px } .cal-tabs .ic { display: none }
+  .cal-view { width: 100% } .cal-view select { flex: 1; min-width: 0 }
   .cal-actions { margin-left: 0; width: 100% }
   .cal-menu { margin-left: auto }
   .cal-filters input, .cal-filters select { width: 100% }
@@ -171,7 +195,13 @@
   .cal-tmonth ol::before { left: 46px } .cal-tmonth li { grid-template-columns: 36px minmax(0, 1fr); gap: 20px } .cal-tmonth li::before { left: 42px }
   .cal-tmonth time { white-space: normal }
   .cal-details > div { grid-template-columns: 1fr; gap: 0 }
-  .cal-import-grid { grid-template-columns: 1fr 1fr }
+  /* on a phone each row of the table becomes a card */
+  .cal-table { min-width: 0; display: block } .cal-table colgroup, .cal-table thead { display: none } .cal-table tbody { display: block }
+  .cal-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 3px solid var(--line); padding: 4px 0 }
+  .cal-table td { grid-column: 1 / -1; border: 0; padding: 4px 10px; display: block }
+  .cal-table td[data-label]::before { content: attr(data-label); display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 2px }
+  .cal-table td.c-n { grid-column: 1; grid-row: 1; text-align: left; font-weight: 700 } .cal-table td.c-x { grid-column: 2; grid-row: 1 }
+  .cal-sum { margin-left: 0 }
 }
 
 /* Paper */

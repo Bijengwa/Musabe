@@ -4,19 +4,21 @@
 // also writes events shared by several schools (each school keeps its own copy). The Super Admin creates and reopens years.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useLive } from '../live';
 import { useAuth } from '../auth/AuthContext';
 import { useSchools, useScope } from '../layout/scope';
 import { ErrorNote, Icon, Loading, Modal, useConfirm, useToast } from '../components/ui';
-import { HolidayModal, ImportModal } from './Calendar';
+import { HolidayModal, ImportTerms } from './Calendar';
 import { TermsView } from '../components/CalendarViews';
 import ApprovalBar from '../components/CalendarApproval';
 import { approvalText } from '../components/approvalText';
-import { AUDIENCE, GROUPS, MONTHS, NO_FILTER, STATUS, PRINT_KINDS, applyFilters, useFeed } from '../components/calendar/model';
+import { AUDIENCE, GROUPS, MONTHS, NO_FILTER, STATUS, PRINT_KINDS, applyFilters, useComments, useFeed } from '../components/calendar/model';
 import { DayView, MonthView, TimelineView, YearView } from '../components/calendar/views';
 import { EventDetails, EventForm } from '../components/calendar/events';
-import { ImportEvents } from '../components/calendar/import';
+import { AddEvents } from '../components/calendar/AddEvents';
+import { Comments } from '../components/calendar/Comments';
 import { PrintSheet } from '../components/calendar/print';
 import '../components/calendar/calendar.css';
 
@@ -33,7 +35,7 @@ export default function SchoolYear() {
   const schools = useSchools();
   // Administration chooses ONE school (the same choice as the bar at the top of the app); nothing is chosen for them.
   const school = user.scope === 'all' ? Number(scope) || null : user.school?.id;
-  const [year, setYear] = useState(null);
+  const [year, setYear] = useState(() => Number(new URLSearchParams(window.location.search).get('year')) || null);
   const [years, setYears] = useState(null);   // GET /years of the school: status, and the Super Admin's actions
   const asked = school || schools[0]?.id;     // the year actions are the same for every school
   const loadYears = useCallback(() => {
@@ -95,11 +97,18 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
   const [date, setDate] = useState(() => today());
   const [filters, setFilters] = useState(NO_FILTER);
   const [showFilters, setShowFilters] = useState(false);
-  const [detail, setDetail] = useState(null);       // the key of the opened item
-  const [form, setForm] = useState(null);           // { item } or { day }
+  // Everything that writes or opens something has a page of its own under /school-year:
+  // add (the table), event (one new event), view/<key>, edit/<key>, terms-excel.
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [, , sub = '', rawKey = ''] = pathname.split('/');
+  const goTo = useCallback((to) => navigate(to ? `/school-year/${to}?year=${year}` : '/school-year'), [navigate, year]);
+  const pageOf = (kind, key) => `${kind}/${encodeURIComponent(key)}`;
+  useEffect(() => { if (sub) document.querySelector('.content')?.scrollTo(0, 0); }, [sub]);
   const [program, setProgram] = useState(null);
-  const [panel, setPanel] = useState(null);         // 'terms' | 'events' | 'termsfile' | 'export' | 'reopen'
+  const [panel, setPanel] = useState(null);         // 'terms' | 'export' | 'reopen'
   const [job, setJob] = useState(null);             // what is being printed
+  const comments = useComments(year, school, !!(feed?.canWrite || feed?.canApprove));
   const top = useRef(null);
   const menu = useRef(null);
 
@@ -107,7 +116,7 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
   const day = date.startsWith(`${year}-`) ? date : today().startsWith(`${year}-`) ? today() : `${year}-01-01`;
   const month = Number(day.slice(5, 7)) - 1;
   const items = useMemo(() => (feed ? applyFilters(feed.items, filters, feed.today) : []), [feed, filters]);
-  const opened = detail && feed?.items.find((e) => e.key === detail);
+  const opened = rawKey && feed?.items.find((e) => e.key === decodeURIComponent(rawKey));
 
   useEffect(() => {
     if (!job) return undefined;
@@ -126,7 +135,7 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
   const pick = (fn) => () => { if (menu.current) menu.current.open = false; fn(); };
 
   const show = useCallback((v) => { setView(v); setPanel(null); top.current?.scrollIntoView({ block: 'start' }); }, []);
-  const onEvent = useCallback((e) => setDetail(e.key), []);
+  const onEvent = useCallback((e) => goTo(pageOf('view', e.key)), [goTo]);
   const onDay = useCallback((d) => { setDate(d); show('day'); }, [show]);
   const onMonth = useCallback((m) => { setDate(`${year}-${String(m + 1).padStart(2, '0')}-01`); show('month'); }, [year, show]);
   const toToday = () => { const t = today(); if (!t.startsWith(`${year}-`)) setYear(Number(t.slice(0, 4))); setDate(t); };
@@ -137,6 +146,7 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
   const name = own?.name || schools.find((s) => s.id === school)?.name || '';
   const writes = !!feed?.canWrite;
   const canAdd = writes || !!feed?.canShare;
+  const openComments = (comments.list || []).filter((c) => !c.doneAt).length;
   const yearList = [...new Set([...(feed?.years || []), year, guessYear(), guessYear() + 1])].sort();
   const status = years.years?.find((y) => y.year === year)?.status;
 
@@ -149,6 +159,19 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
     } catch (e) { toast.error(e.message); }
   };
 
+  const saved = (message) => { toast.success(message); goTo(''); reload(); };
+  if (sub) {
+    if (!feed) return error ? <div className="cal"><ErrorNote error={error} /></div> : <Loading rows={8} columns={4} />;
+    if (sub === 'add' && writes) return <AddEvents school={school} schoolName={name} year={year} onBack={() => goTo('')} onDone={saved} onMore={() => goTo('event')} />;
+    if (sub === 'event' && canAdd) return <EventForm day={day} feed={feed} school={school} onClose={() => goTo(writes ? 'add' : '')} onSaved={saved} />;
+    if (sub === 'terms-excel' && writes) return <ImportTerms school={school} onClose={() => goTo('')} onSaved={() => saved('Calendar saved from Excel')} />;
+    if ((sub === 'view' || sub === 'edit') && !opened) return <div className="cal"><div className="cal-empty"><b>This is not on the calendar of {year}</b><button type="button" className="btn sm" onClick={() => goTo('')}>Back to the calendar</button></div></div>;
+    if (sub === 'edit' && opened.kind === 'event' && (opened.shared ? feed.canShare : writes)) return <EventForm key={opened.key} item={opened} feed={feed} school={school} onClose={() => goTo(pageOf('view', opened.key))}
+      onSaved={(m) => { toast.success(m); reload(); goTo(pageOf('view', opened.key)); }} />;
+    if (sub === 'view' || sub === 'edit') return <EventDetails key={opened.key} item={opened} feed={feed} onClose={() => goTo('')} onChanged={reload} onProgram={setProgram} onDay={(d) => { setDate(d); setView('day'); setPanel(null); }}
+      onEdit={(item) => goTo(pageOf('edit', item.key))} />;
+  }
+
   return (
     <div className="cal" ref={top}>
       <Header name={name}>
@@ -159,13 +182,14 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
       </Header>
 
       <div className="cal-toolbar">
-        <div className="cal-tabs" role="tablist" aria-label="Calendar view">
-          {VIEWS.map(([k, label, icon]) => <button key={k} type="button" role="tab" aria-selected={view === k && !panel} onClick={() => show(k)}><Icon name={icon} />{label}</button>)}
-        </div>
+        <label className="cal-view"><Icon name={VIEWS.find((v) => v[0] === view)[2]} />
+          <select aria-label="Calendar view" value={view} onChange={(e) => show(e.target.value)}>{VIEWS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
+        </label>
         <div className="cal-actions">
+          {(feed?.canWrite || feed?.canApprove) && <button type="button" className="btn" onClick={() => { setPanel(null); requestAnimationFrame(() => document.getElementById('cal-comments')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }}><Icon name="chat" />Comments{openComments ? ` (${openComments})` : ''}</button>}
           <button type="button" className="btn" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><Icon name="search" />Filter{filtering ? ' (on)' : ''}</button>
-          {writes && <button type="button" className="btn cal-outline" onClick={() => setPanel('events')}><Icon name="upload" />Import Excel</button>}
-          {canAdd && <button type="button" className="btn" onClick={() => setForm({ day: view === 'month' ? `${day.slice(0, 7)}-01` : day })}><Icon name="plus" />{writes ? 'Add event' : 'Add shared event'}</button>}
+          {writes && <button type="button" className="btn cal-outline" onClick={() => goTo('add')}><Icon name="upload" />Import Excel</button>}
+          {canAdd && <button type="button" className="btn" onClick={() => goTo(writes ? 'add' : 'event')}><Icon name="plus" />{writes ? 'Add events' : 'Add shared event'}</button>}
           <button type="button" className="btn p" onClick={() => setPanel('export')} disabled={!feed}><Icon name="down" />Download PDF</button>
           <details className="cal-menu" ref={menu}>
             <summary className="btn" aria-label="More actions">•••</summary>
@@ -176,7 +200,7 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
                 <button type="button" onClick={pick(() => setPanel('terms'))}>Terms and holidays</button>
                 <button type="button" onClick={pick(national)}>Add public holidays</button>
                 <a href={`/api/calendar/template.xlsx?year=${year}&school=${school}`} onClick={pick(() => {})}>Download terms &amp; holidays Excel</a>
-                <button type="button" onClick={pick(() => setPanel('termsfile'))}>Import terms &amp; holidays Excel</button>
+                <button type="button" onClick={pick(() => goTo('terms-excel'))}>Import terms &amp; holidays Excel</button>
               </>}
               {years.canCreate && <CreateYear years={years} onDone={(y) => { setYear(y); reloadYears(); }} />}
               {years.canReopen && status === 'closed' && <button type="button" onClick={pick(() => setPanel('reopen'))}>Reopen {year}</button>}
@@ -197,7 +221,6 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
       {error && <div className="cal-block"><ErrorNote error={error} /><button type="button" className="btn sm" onClick={reload}>Try again</button></div>}
       {!feed ? (!error && <Loading rows={8} columns={4} />) : <>
         <ApprovalBar cal={{ approval: own.approval, canWrite: writes, canApprove: feed.canApprove }} year={year} school={school} onChanged={reload} />
-        {(writes || user.role === 'acad') && feed.warnings.map((w) => <p key={w} className="cal-warning" role="alert"><Icon name="alert" />{w}</p>)}
         <div className="cal-block">
           {panel === 'terms' && writes ? <TermsPanel year={year} school={school} onChanged={reload} onProgram={setProgram} onClose={() => setPanel(null)} />
             : view === 'year' ? <YearView year={year} items={items} periods={feed.periods} today={feed.today} school={name} onMonth={onMonth} onDay={onDay} />
@@ -205,14 +228,12 @@ function Calendar({ user, school, schools, setScope, year, setYear, years, reloa
             : view === 'day' ? <DayView day={day} year={year} items={items} today={feed.today} onDay={setDate} onEvent={onEvent} onToday={toToday} />
             : <TimelineView year={year} items={items} today={feed.today} onEvent={onEvent} />}
         </div>
+        {(writes || feed.canApprove) && panel !== 'terms' && <Comments key={`${view}:${view === 'day' ? day : view === 'month' ? month : year}`} view={view} year={year} month={month} day={day} school={school}
+          list={comments.list} error={comments.error} reload={comments.reload} canWrite={writes} canApprove={feed.canApprove}
+          onGo={(c) => (c.scope === 'day' ? onDay(c.day) : onMonth(c.month - 1))} />}
       </>}
 
-      {opened && <EventDetails item={opened} feed={feed} onClose={() => setDetail(null)} onChanged={reload} onProgram={setProgram} onDay={onDay}
-        onEdit={(item) => { setDetail(null); setForm({ item }); }} />}
-      {form && feed && <EventForm item={form.item} day={form.day} feed={feed} school={school} onClose={() => setForm(null)} onSaved={(m) => { setForm(null); toast.success(m); reload(); }} />}
-      {panel === 'events' && <ImportEvents school={school} schoolName={name} year={year} onClose={() => setPanel(null)} onDone={(m) => { setPanel(null); toast.success(m); reload(); }} />}
       {program && over(<HolidayModal id={program} onClose={() => { setProgram(null); reload(); }} toast={toast} />)}
-      {panel === 'termsfile' && over(<ImportModal school={school} onClose={() => setPanel(null)} onSaved={() => { setPanel(null); reload(); toast.success('Calendar saved from Excel'); }} />)}
       {panel === 'export' && <ExportModal view={view} month={month} day={day} category={filters.group} school={name} filtering={filtering} onClose={() => setPanel(null)} onExport={(j) => { setPanel(null); setJob(j); }} />}
       {panel === 'reopen' && <ReopenModal year={year} school={school} onClose={() => setPanel(null)} onDone={() => { setPanel(null); reloadYears(); }} />}
       {job && feed && <PrintSheet kind={job.kind} year={year} month={job.month ?? month} day={job.day ?? day} category={job.category}

@@ -275,11 +275,10 @@ router.get('/feed', requirePage('calendar'), async (req, res) => {
     derived(h.school_id, 'holiday', 'break', h.name, h.from, h.to, { holidayId: h.id, note: levels.length ? `Classes that stay at school: ${levels.join(', ')}` : 'All students go home' });
     periods.push({ schoolId: h.school_id, kind: 'holiday', label: h.name, from: h.from, to: h.to });
   }
-  // Exam windows come from the exam timetable. A paper dated outside its year is not shown; the writers are told.
+  // Exam windows come from the exam timetable, which refuses dates outside its year. An older paper like that is not shown.
   const windows = new Map();
-  const outside = new Map();
   for (const r of exams) {
-    if (!r.d.startsWith(`${year}-`)) { const k = `The exam "${r.title}" (Term ${r.term})`; outside.set(k, (outside.get(k) || new Set()).add(r.d)); continue; }
+    if (!r.d.startsWith(`${year}-`)) continue;
     const key = `${r.school_id}|${r.term}|${r.title}`;
     const w = windows.get(key) || { school: r.school_id, title: `${r.title}, Term ${r.term}`, from: r.d, to: r.d, levels: new Set() };
     if (r.d < w.from) w.from = r.d;
@@ -292,7 +291,7 @@ router.get('/feed', requirePage('calendar'), async (req, res) => {
   const list = [...items.values()].sort((a, b) => a.startsOn.localeCompare(b.startsOn) || String(a.startTime || '').localeCompare(String(b.startTime || '')) || a.title.localeCompare(b.title));
   res.json({
     year, today: parents.today(), years: [...new Set([...years.map((y) => y.year), year])].sort(),
-    schools: approvals, allSchools: every, items: list, periods, warnings: [...outside].map(([exam, set]) => { const d = [...set].sort(); return `${exam} is filed under ${year} but has papers dated ${d.length > 1 ? `${d[0]} to ${d[d.length - 1]}` : d[0]}. Correct the dates in the exam timetable.`; }),
+    schools: approvals, allSchools: every, items: list, periods,
     canWrite: WRITERS.includes(req.user.role), canShare: req.user.role === APPROVER, canApprove: req.user.role === APPROVER,
   });
 });
