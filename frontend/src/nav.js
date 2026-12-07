@@ -57,6 +57,10 @@ export const NAV = [
     { key: 'contracts', label: 'Work agreements', icon: 'pen', path: '/contracts', ready: true },
     { key: 'vehicles', label: 'Vehicles', icon: 'key', path: '/vehicles', ready: true },
   ] },
+  // Money office (2026-12-08): payroll; the cash book, day book, bank reconciliation, refunds and scholarships join here.
+  { group: 'Money office', items: [
+    { key: 'payroll', label: 'Payroll', icon: 'users', path: '/payroll', ready: true },
+  ] },
   // Teacher on Duty and roll call (2026-11-23). The discipline office will join this group.
   { group: 'Duty', items: [
     { key: 'rollcall', label: 'Roll call', icon: 'check', path: '/rollcall', ready: true },

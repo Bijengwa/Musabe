@@ -74,6 +74,7 @@ app.use('/api/purchases', require('./routes/purchases'));
 app.use('/api/suppliers', require('./routes/suppliers'));
 app.use('/api/lpos', require('./routes/lpos'));
 app.use('/api/contracts', require('./routes/contracts'));
+app.use('/api/payroll', require('./routes/payroll'));
 app.use('/api/vehicles', require('./routes/vehicles'));
 app.use('/api/counts', require('./routes/counts'));
 app.use('/api/idcards', require('./routes/idcards'));

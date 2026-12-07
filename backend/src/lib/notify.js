@@ -60,6 +60,7 @@ const RULES = [
   { actions: ['lpo.certify'], roles: ['manager', 'fm'], why: 'LPOs to authorise' },
   { actions: ['lpo.certify', 'lpo.authorise', 'lpo.reject'], roles: ['amanager', 'storekeeper'], why: 'Your LPOs', own: true },
   { actions: ['supplier.paid'], roles: ['fm', 'manager'], why: 'Payments to suppliers' },
+  { actions: ['payroll.approve', 'payroll.paid'], roles: ['director', 'fm', 'manager'], why: 'Payroll approved / paid' },
   { actions: ['contract.create', 'contract.paid'], roles: ['acc'], why: 'Work agreements to check' },
   { actions: ['contract.create', 'contract.paid', 'contract.status'], roles: ['director'], why: 'Work agreements' },
   // Goods without a receipt (2026-11-21): the Finance Manager, the Manager and the Director, not their assistants.
@@ -179,6 +180,7 @@ const LINKS = [
   [/^(supplier|pricelist)\./, ['suppliers', '/suppliers']],
   [/^lpo\./, ['lpo', '/lpo']],
   [/^contract\./, ['contracts', '/contracts']],
+  [/^payroll\./, ['payroll', '/payroll']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],

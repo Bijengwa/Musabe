@@ -39,6 +39,7 @@ const Interviews = lazy(() => import('./pages/Interviews'));
 const Suppliers = lazy(() => import('./pages/Suppliers'));
 const Lpo = lazy(() => import('./pages/Lpo'));
 const Contracts = lazy(() => import('./pages/Contracts'));
+const Payroll = lazy(() => import('./pages/Payroll'));
 const Vehicles = lazy(() => import('./pages/Vehicles'));
 const Academic = lazy(() => import('./pages/Academic'));
 const RollCall = lazy(() => import('./pages/RollCall'));
@@ -59,7 +60,7 @@ import Splash from './splash/Splash';
 
 const SCREENS = { home: Home, staff: Staff, schools: Schools, audit: Audit, items: Items, sell: Sell, receipts: Receipts, give: Give, students: Students,
   stock: Stock, stockin: SendStock, incoming: Incoming, requests: Requests, damage: Damage, payments: Payments, bills: Bills, money: Money, salesdash: SalesDashboard, reports: Reports,
-  issue: Issue, labels: Labels, purchases: Purchases, useitems: Store, counts: Counts, requisitions: Requisitions, orders: Orders, books: StoreBooks, interviews: Interviews, suppliers: Suppliers, lpo: Lpo, contracts: Contracts, vehicles: Vehicles, academics: Academic, rollcall: RollCall, duty: Duty, notes: IssueNotes, grn: Grn, fees: Fees, intaudit: IntAudit, calendar: Calendar, teaching: MyTeaching, acadprogress: AcademicProgress, schoolyear: SchoolYear, promotion: Promotion };
+  issue: Issue, labels: Labels, purchases: Purchases, useitems: Store, counts: Counts, requisitions: Requisitions, orders: Orders, books: StoreBooks, interviews: Interviews, suppliers: Suppliers, lpo: Lpo, contracts: Contracts, payroll: Payroll, vehicles: Vehicles, academics: Academic, rollcall: RollCall, duty: Duty, notes: IssueNotes, grn: Grn, fees: Fees, intaudit: IntAudit, calendar: Calendar, teaching: MyTeaching, acadprogress: AcademicProgress, schoolyear: SchoolYear, promotion: Promotion };
 
 export default function App() {
   return <><Splash /><Routed /></>;
