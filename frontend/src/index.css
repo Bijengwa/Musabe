@@ -987,3 +987,12 @@ input[type="file"]::file-selector-button:active { transform: translateY(1px) }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 }
 .toolbar > select, .toolbar > input:not([type="checkbox"]):not([type="radio"]) { width: auto }
 .toolbar > input:not([type]), .toolbar > input[type="text"], .toolbar > input[type="search"] { min-width: 200px }
+
+/* Support plans (2026-12-08) */
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 13.5px }
+.facts dt { color: var(--muted) }
+.facts dd { margin: 0; overflow-wrap: anywhere }
+.pre { white-space: pre-wrap }
+.list-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.warnbox { padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-weight: 500; margin: 0 0 12px }
+@media (max-width: 700px) { .facts { grid-template-columns: 1fr; gap: 2px } .facts dt { margin-top: 8px } }

@@ -149,6 +149,8 @@ DECLARE
     "payroll_lines":         "SELECT, INSERT, UPDATE, DELETE",
     "bank_questions":        "SELECT, INSERT, UPDATE",
     "bank_papers":           "SELECT, INSERT, UPDATE",
+    "support_plans":         "SELECT, INSERT, UPDATE",
+    "support_notes":         "SELECT, INSERT",
     "fee_awards":            "SELECT, INSERT, UPDATE",
     "fee_refunds":           "SELECT, INSERT, UPDATE",
     "money_accounts":        "SELECT, INSERT, UPDATE",

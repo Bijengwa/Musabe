@@ -146,10 +146,13 @@ const RULES = [
   // Question bank (2026-12-08): the Academic Master checks what teachers send; the writer hears the answer.
   { actions: ['bank.send'], roles: ['acad'], why: 'Questions to check' },
   { actions: ['bank.approve', 'bank.return', 'bank.retire', 'bank.edit'], roles: ['teacher', 'disc'], why: 'Your questions in the bank', own: true },
+  // Support plans (2026-12-08): the academic leaders hear of new plans; the people on a plan hear what happens to it.
+  { actions: ['support.open'], roles: ['acad', 'head', 'disc'], why: 'Support plans opened' },
+  { actions: ['support.open', 'support.note', 'support.change', 'support.parent', 'support.close'], roles: ['teacher', 'acad', 'head', 'disc'], why: 'Support plans you are on', own: true },
 ];
 
 const actionsFor = (role) => [...new Set(RULES.filter((r) => r.roles.includes(role)).flatMap((r) => r.actions))];
-// "own: true" rules: only when the change is about this person (detail.userId), e.g. the bursar's own daily money.
+// "own: true" rules: only when the change is about this person (detail.userId, or one of detail.userIds), e.g. the bursar's own daily money.
 const ownOnly = (role) => {
   const own = new Set(RULES.filter((r) => r.own && r.roles.includes(role)).flatMap((r) => r.actions));
   for (const r of RULES) if (!r.own && r.roles.includes(role)) r.actions.forEach((a) => own.delete(a));
@@ -163,7 +166,7 @@ function forRole(w, user, role, schoolId) {
   if (!actions.length) return w.whereRaw('false');
   const own = ownOnly(role);
   w.whereIn('a.action', actions);
-  if (own.length) w.andWhere((x) => x.whereNotIn('a.action', own).orWhereRaw(`a.detail ->> 'userId' = ?`, [String(user.id)]));
+  if (own.length) w.andWhere((x) => x.whereNotIn('a.action', own).orWhereRaw(`a.detail ->> 'userId' = ?`, [String(user.id)]).orWhereRaw(`a.detail -> 'userIds' @> ?::jsonb`, [JSON.stringify([user.id])]));
   if (ROLES[role]?.scope !== 'all') {
     w.andWhere((x) => x.where('a.school_id', schoolId).orWhereRaw(`a.detail -> 'schoolIds' @> ?::jsonb`, [JSON.stringify([schoolId])]));
   }
@@ -192,6 +195,7 @@ const LINKS = [
   [/^payroll\./, ['payroll', '/payroll']],
   [/^cashbook\./, ['cashbook', '/cashbook']],
   [/^bank\./, ['bank', '/bank']],
+  [/^support\./, ['support', '/support']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],

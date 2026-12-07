@@ -218,6 +218,10 @@ export function StudentsToWatch() {
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
   useLive(['academic', 'rollcall'], load);
   const rows = (d?.students || []).filter((s) => !why || s.why.some((w) => w.kind === why));
+  const { can } = useAuth();
+  const plans = can('support');
+  // "Start a plan" fills the reasons from what this page found.
+  const startLink = (s) => `/support/new?student=${s.id}&why=${[...new Set(s.why.map((w) => (w.kind === 'attendance' || w.kind === 'absent' ? 'attendance' : 'marks')))].join(',')}`;
   return (
     <>
       <PageHead title="Students to watch" sub={d ? `Pupils who need help now${d.mineOnly ? ', in the classes you teach' : ''}. From the marks sent by the teachers and the roll call of term ${d.period.term} ${d.period.year}.` : 'Pupils who need help now.'}>
@@ -237,12 +241,13 @@ export function StudentsToWatch() {
         {!d ? (error ? null : <Loading />) : !rows.length ? (
           <Empty icon="check" title={d.papers.counted || d.pupils ? 'No pupil to watch here' : 'No marks and no roll call yet'} steps={d.papers.counted ? undefined : ['Teachers send the marks of their exam papers.', 'Class teachers take the roll call each day.', 'Pupils who need help then show here.']} />
         ) : (
-          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Pupil</th><th>Class</th><th className="n">Average</th><th className="n">Term before</th><th className="n">Attendance</th><th>Why</th></tr></thead>
+          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Pupil</th><th>Class</th><th className="n">Average</th><th className="n">Term before</th><th className="n">Attendance</th><th>Why</th>{plans && <th>Support plan</th>}</tr></thead>
             <tbody>{rows.map((s) => (
               <tr key={s.id}><td className="stick"><b>{s.name}</b><div className="small muted">{s.admissionNo}</div></td><td className="nowrap">{s.class}</td>
                 <td className="n"><b style={{ color: s.avg != null && s.avg < d.rules.low ? 'var(--bad)' : undefined }}>{pct(s.avg)}</b></td><td className="n">{pct(s.before)}</td>
                 <td className="n">{pct(s.attendance)}{s.absent ? <div className="small muted">{s.absent} absent</div> : null}</td>
-                <td><div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>{s.why.map((w) => <span key={w.kind} className={`pill ${REASON_TONE[w.kind]}`}>{w.text}</span>)}</div></td></tr>
+                <td><div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>{s.why.map((w) => <span key={w.kind} className={`pill ${REASON_TONE[w.kind]}`}>{w.text}</span>)}</div></td>
+                {plans && <td className="nowrap">{s.planId ? <Link to={`/support/${s.planId}`}>Open the plan</Link> : can('support', 'f') ? <Link to={startLink(s)}>Start a plan</Link> : <span className="muted">None</span>}</td>}</tr>
             ))}</tbody></table>{d.students.length >= 1000 && <p className="small muted" style={{ padding: 8 }}>Showing the first 1000. Choose a class or use Excel.</p>}</div>
         )}
       </Panel>

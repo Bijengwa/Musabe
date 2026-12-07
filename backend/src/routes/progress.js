@@ -131,6 +131,11 @@ async function watchList(req) {
       avg: m?.avg ?? null, before: was?.avg ?? null, attendance: a?.pct ?? null, absent: a?.absent ?? 0, why, weight: why.length + (m && m.avg < LOW ? 1 : 0) });
   }
   out.sort((x, y) => y.weight - x.weight || (x.avg ?? 101) - (y.avg ?? 101) || x.name.localeCompare(y.name));
+  // Pupils who already have an open support plan.
+  if (out.length) {
+    const open = new Map((await db('support_plans').where({ status: 'open' }).whereIn('student_id', out.map((s) => s.id)).select('id', 'student_id')).map((r) => [r.student_id, r.id]));
+    for (const s of out) s.planId = open.get(s.id) || null;
+  }
   return { p, classes, out, papers: papersSummary(now.papers), pupils: pupils.length };
 }
 

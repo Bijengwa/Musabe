@@ -48,6 +48,7 @@ const Duty = lazy(() => import('./pages/Duty'));
 const MyTeaching = lazy(() => import('./pages/MyTeaching'));
 const AcademicProgress = lazy(() => import('./pages/AcademicProgress'));
 const Bank = lazy(() => import('./pages/Bank'));
+const Support = lazy(() => import('./pages/Support'));
 const YearProgress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.YearProgress })));
 const ClassProgress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.ClassProgress })));
 const StudentsToWatch = lazy(() => import('./pages/Progress').then((m) => ({ default: m.StudentsToWatch })));
@@ -65,7 +66,7 @@ import Splash from './splash/Splash';
 
 const SCREENS = { home: Home, staff: Staff, schools: Schools, audit: Audit, items: Items, sell: Sell, receipts: Receipts, give: Give, students: Students,
   stock: Stock, stockin: SendStock, incoming: Incoming, requests: Requests, damage: Damage, payments: Payments, bills: Bills, money: Money, salesdash: SalesDashboard, reports: Reports,
-  issue: Issue, labels: Labels, purchases: Purchases, useitems: Store, counts: Counts, requisitions: Requisitions, orders: Orders, books: StoreBooks, interviews: Interviews, suppliers: Suppliers, lpo: Lpo, contracts: Contracts, payroll: Payroll, cashbook: CashBook, vehicles: Vehicles, academics: Academic, rollcall: RollCall, duty: Duty, notes: IssueNotes, grn: Grn, fees: Fees, intaudit: IntAudit, calendar: Calendar, teaching: MyTeaching, acadprogress: AcademicProgress, year: YearProgress, bank: Bank, classes: ClassProgress, watch: StudentsToWatch, schoolyear: SchoolYear, promotion: Promotion };
+  issue: Issue, labels: Labels, purchases: Purchases, useitems: Store, counts: Counts, requisitions: Requisitions, orders: Orders, books: StoreBooks, interviews: Interviews, suppliers: Suppliers, lpo: Lpo, contracts: Contracts, payroll: Payroll, cashbook: CashBook, vehicles: Vehicles, academics: Academic, rollcall: RollCall, duty: Duty, notes: IssueNotes, grn: Grn, fees: Fees, intaudit: IntAudit, calendar: Calendar, teaching: MyTeaching, acadprogress: AcademicProgress, year: YearProgress, bank: Bank, support: Support, classes: ClassProgress, watch: StudentsToWatch, schoolyear: SchoolYear, promotion: Promotion };
 
 export default function App() {
   return <><Splash /><Routed /></>;

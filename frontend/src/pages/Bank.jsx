@@ -73,7 +73,7 @@ function Questions({ meta, part }) {
         <select aria-label="How hard" value={f.difficulty} onChange={(e) => set('difficulty', e.target.value)}><option value="">Easy to hard</option>{Object.entries(meta.difficulty).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
         <select aria-label="Status" value={f.status} onChange={(e) => set('status', e.target.value)}><option value="">All but retired</option>{Object.entries(STATUS).map(([k, [, t]]) => <option key={k} value={k}>{t}</option>)}</select>
         <input aria-label="Search" placeholder="Search the questions" value={f.q} onChange={(e) => set('q', e.target.value)} />
-        <label className="small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" style={{ width: 'auto' }} checked={f.mine} onChange={(e) => set('mine', e.target.checked)} /> Mine only</label>
+        <label className="checkline"><input type="checkbox" style={{ width: 'auto' }} checked={f.mine} onChange={(e) => set('mine', e.target.checked)} /> Mine only</label>
         {meta.canWrite && meta.subjects.some((s) => s.canWrite) && <button className="btn p" onClick={() => setEdit({})}><Icon name="plus" /> Add a question</button>}
       </div>
       {meta.canCheck && meta.waiting > 0 && <div className="kpis"><Kpi tone="warn" label="Waiting for you to check" value={meta.waiting} /></div>}
