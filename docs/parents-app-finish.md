@@ -1,4 +1,4 @@
-# Parents app: finish (December 2026)
+| ✓ || ✓ || ✓ || ✓ || ✓ || ✓ |# Parents app: finish (December 2026)
 
 The owner asked for the mobile part after the staff web app: the parents app first, then a staff app for some roles
 (which roles: to ask when the parents app is done). The app is `Parents/` (Expo SDK 58, Expo Router), talking to
@@ -30,3 +30,4 @@ the fees endpoint GET /api/parent/children/:id/fees (with `parentStatement` in r
 | 6 | Phone alerts | Push notifications for new notices (absence, report card, messages). Needs an Expo account for the app (ask the owner). | ○ |
 
 ## Log
+- 2026-12-09: the owner said to go on to the end. Items 1-6 done. Server: /me feesDue, GET /children/:id/results (released report cards and exam marks), GET /children/:id/attendance (morning roll call of a term), one-time links for holiday-work files, POST /push-token, logout turns the phone off, `lib/push.js` sends new notices every 30 s through Expo (migration 085), dev-only CORS for Expo web (8310, 8311). App: tabs Ada, Matokeo, Mahudhurio, Kazi za likizo (`components/child-school.tsx`); home shows fees to pay; every notice kind has a label and icon and opens the right tab; `lib/push.ts` (expo-notifications). Phone alerts need an EAS project id and a development or store build (not Expo Go on Android). Port 8310 pinned. Tests: `test/parent-school.test.js`.

@@ -36,8 +36,9 @@ export default function Home() {
   const name = me?.parent.fullName ? nice(me.parent.fullName.split(' ')[0]) : '';
   const kids = me?.children || [];
   const toPay = kids.reduce((n, c) => n + c.billsTotal, 0);
+  const fees = kids.reduce((n, c) => n + (c.feesDue || 0), 0);
   const waiting = kids.reduce((n, c) => n + c.itemsWaiting, 0);
-  const needs = toPay > 0 || waiting > 0 || unread > 0;
+  const needs = toPay > 0 || fees > 0 || waiting > 0 || unread > 0;
 
   const hero = (
     <View style={st.hero}>
@@ -56,6 +57,7 @@ export default function Home() {
 
           {me && kids.length > 0 && (needs ? (
             <View style={st.stats}>
+              {fees > 0 && <Stat icon="card" tone="bad" value={`TSh ${tsh(fees)}`} label={t('statFees')} />}
               {toPay > 0 && <Stat icon="card" tone="bad" value={`TSh ${tsh(toPay)}`} label={t('statToPay')} />}
               {waiting > 0 && <Stat icon="box" tone="warn" value={String(waiting)} label={t('statItems')} />}
               {unread > 0 && <Stat icon="bell" tone="gold" value={String(unread)} label={t('statNew')} />}
@@ -83,7 +85,6 @@ export default function Home() {
           )}
           {me && <Button kind="plain" icon="plus" label={t('missingChild')} onPress={() => router.push('/request')} />}
 
-          <View style={st.soon}><Icon name="sparkle" size={16} color={C.muted} /><Text style={st.soonTxt}>{t('comingSoon')}</Text></View>
         </ScrollView>
       )}
     </Screen>
@@ -105,6 +106,7 @@ function ChildCard({ c }: { c: Child }) {
       </View>
       <View style={st.tags}>
         {left && <Pill label={t('left')} />}
+        {(c.feesDue || 0) > 0 && <Pill tone="bad" icon="card" label={t('feesToPay', { amount: tsh(c.feesDue || 0) })} />}
         {c.bills > 0 && <Pill tone="bad" icon="card" label={`TSh ${tsh(c.billsTotal)}`} />}
         {c.itemsWaiting > 0 && <Pill tone="warn" icon="box" label={t('itemsWaiting', { n: c.itemsWaiting })} />}
         {c.borrowed > 0 && <Pill icon="hand" label={t('borrowed', { n: c.borrowed })} />}

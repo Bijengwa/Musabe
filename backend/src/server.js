@@ -30,6 +30,19 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+// While developing only: the mobile apps opened in a web browser by Expo (Parents 8310, staff 8311) call the API from
+// another address. They sign in with a Bearer token, never cookies, so no credentials are allowed across addresses.
+if (process.env.NODE_ENV !== 'production') {
+  const DEV_APPS = new Set(['http://localhost:8310', 'http://localhost:8311', 'http://127.0.0.1:8310', 'http://127.0.0.1:8311']);
+  app.use(['/api/parent', '/api/mobile'], (req, res, next) => {
+    const o = req.headers.origin;
+    if (o && DEV_APPS.has(o)) {
+      res.set({ 'Access-Control-Allow-Origin': o, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Lang, Accept', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE' });
+      if (req.method === 'OPTIONS') return res.sendStatus(204);
+    }
+    next();
+  });
+}
 app.use('/api', loadUser);
 // Parents' mobile app: its own sign-in (SMS code + token) and its own limits (many parents share one mobile address).
 app.use('/api/parent', require('./routes/parent').router);
@@ -148,6 +161,10 @@ async function start(defaultPort = 3001) {
   const absent = () => require('./lib/absence').run().catch((e) => console.error('Absence alerts:', e.message));
   setTimeout(absent, 40000).unref();
   setInterval(absent, 5 * 60 * 1000).unref();
+  // Phone alerts to the parents app for new notices (see src/lib/push.js).
+  const push = () => require('./lib/push').run().catch((e) => console.error('Phone alerts:', e.message));
+  setTimeout(push, 15000).unref();
+  setInterval(push, 30 * 1000).unref();
   setInterval(() => cleanSessions().catch((e) => console.error('Session cleanup:', e.message)), 60 * 60 * 1000).unref();
   const port = Number(process.env.PORT) || defaultPort;
   console.log(`Trusted proxy for client IP: ${trustProxy === false ? 'none' : trustProxy.join(', ')}`);

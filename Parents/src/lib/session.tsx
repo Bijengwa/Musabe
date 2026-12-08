@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { api, loadToken, saveToken, setApiLang, setSignedOutHandler, type Parent } from './api';
 import { translate, type Key, type Lang } from './i18n';
+import { pushToken, registerPush } from './push';
 
 type Session = {
   ready: boolean;
@@ -43,6 +44,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => setSignedOutHandler(null);
   }, []);
 
+  // Phone alerts: once signed in (also when the app opens already signed in).
+  useEffect(() => { if (signedIn) registerPush(); }, [signedIn]);
+
   const setLang = useCallback(async (l: Lang) => {
     setLangState(l); setApiLang(l);
     try { await SecureStore.setItemAsync(LANG, l); } catch { /* this session only */ }
@@ -55,7 +59,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await api('POST', '/auth/logout').catch(() => {});
+    await api('POST', '/auth/logout', pushToken() ? { pushToken: pushToken() } : undefined).catch(() => {});
     await saveToken(null);
     setParent(null); setSignedIn(false);
     router.replace('/login');

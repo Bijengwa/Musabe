@@ -1,22 +1,23 @@
-// One child: details, receipts (paid items and whether they were collected), control numbers to pay, things given out.
+// One child: details, fees, results, attendance, holiday work, receipts (paid items and whether they were collected), control numbers to pay, things given out.
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import ChildPhoto from '@/components/child-photo';
-import { Icon } from '@/components/icons';
-import { PAD, C, Card, Empty, ErrorText, Loading, Pill, Row, Screen, Section, Tabs, nice, s, schoolColor } from '@/components/ui';
+import { AttendanceTab, FeesTab, HolidayTab, ResultsTab } from '@/components/child-school';
+import { PAD, C, Card, Empty, ErrorText, Loading, Pill, Row, Screen, Section, Tabs, nice, s } from '@/components/ui';
 import { api, type Bill, type Child, type Issued, type Notice, type Receipt, type SchoolCalendar } from '@/lib/api';
 import { fmtDate, tsh } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
-type Tab = 'overview' | 'calendar' | 'receipts' | 'bills' | 'issued';
+type Tab = 'overview' | 'fees' | 'results' | 'attendance' | 'holiday' | 'calendar' | 'receipts' | 'bills' | 'issued';
+const TABS: Tab[] = ['overview', 'fees', 'results', 'attendance', 'holiday', 'calendar', 'receipts', 'bills', 'issued'];
 type Data = { child: Child; receipts: Receipt[]; bills: Bill[]; issued: Issued[]; notices: Notice[]; calendars: SchoolCalendar[] };
 
 export default function ChildScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab: asked } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { t } = useSession();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(TABS.includes(asked as Tab) ? (asked as Tab) : 'overview');
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -59,6 +60,10 @@ export default function ChildScreen() {
         <View style={st.tabsBleed}>
           <Tabs<Tab> value={tab} onChange={setTab} options={[
             { value: 'overview', label: t('overview'), icon: 'overview' },
+            { value: 'fees', label: t('fees'), icon: 'card' },
+            { value: 'results', label: t('results'), icon: 'sparkle' },
+            { value: 'attendance', label: t('attendance'), icon: 'check' },
+            { value: 'holiday', label: t('holiday'), icon: 'clock' },
             { value: 'calendar', label: t('calendar'), icon: 'calendar' },
             { value: 'receipts', label: t('receipts'), icon: 'receipt' },
             { value: 'bills', label: t('bills'), icon: 'card', count: pendingBills },
@@ -66,6 +71,10 @@ export default function ChildScreen() {
           ]} />
         </View>
         {tab === 'overview' && <Overview d={d} />}
+        {tab === 'fees' && <FeesTab childId={Number(id)} />}
+        {tab === 'results' && <ResultsTab childId={Number(id)} />}
+        {tab === 'attendance' && <AttendanceTab childId={Number(id)} />}
+        {tab === 'holiday' && <HolidayTab childId={Number(id)} />}
         {tab === 'calendar' && <CalendarTab list={d.calendars} />}
         {tab === 'receipts' && (d.receipts.length ? d.receipts.map((r) => <ReceiptCard key={r.id} r={r} />) : <Card><Empty icon="receipt">{t('noReceipts')}</Empty></Card>)}
         {tab === 'bills' && (d.bills.length ? d.bills.map((b) => <BillCard key={b.id} b={b} childId={Number(id)} onSent={load} />) : <Card><Empty icon="card">{t('noBills')}</Empty></Card>)}
@@ -89,8 +98,9 @@ function Overview({ d }: { d: Data }) {
         <Row label={t('status')} value={<Pill tone={c.status === 'left' ? 'muted' : 'ok'} label={c.status === 'left' ? t('left') : t('active')} />} />
         <Row label={t('idCard')} value={<Pill tone={card ? 'ok' : 'warn'} label={card ? t('issuedOn', { date: fmtDate(lang, card.issuedAt) }) : t('notYet')} />} />
       </Card>
-      {(c.bills > 0 || c.itemsWaiting > 0) && (
+      {(c.bills > 0 || c.itemsWaiting > 0 || (c.feesDue || 0) > 0) && (
         <View style={{ gap: 8 }}>
+          {(c.feesDue || 0) > 0 && <Pill tone="bad" icon="card" label={t('feesToPay', { amount: tsh(c.feesDue || 0) })} />}
           {c.bills > 0 && <Pill tone="bad" label={t('toPay', { amount: tsh(c.billsTotal) })} />}
           {c.itemsWaiting > 0 && <Pill tone="warn" label={t('itemsWaiting', { n: c.itemsWaiting })} />}
         </View>
@@ -103,7 +113,6 @@ function Overview({ d }: { d: Data }) {
           <Text style={st.when}>{fmtDate(lang, n.at, true)}{n.ref ? `  ·  ${n.ref}` : ''}</Text>
         </View>
       ))}</Card> : <Card><Empty icon="bell">{t('noNotices')}</Empty></Card>}
-      <View style={st.soonRow}><Icon name="sparkle" size={16} color={C.muted} /><Text style={st.soon}>{t('comingSoon')}</Text></View>
     </>
   );
 }

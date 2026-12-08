@@ -1,5 +1,5 @@
 // Notices about all the children (or one), newest first. Opening this screen marks them as seen.
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
@@ -7,9 +7,11 @@ import { Icon, type IconName } from '@/components/icons';
 import { BAR_SPACE, PAD, Button, C, Card, Empty, ErrorText, Loading, Screen, Tabs, nice } from '@/components/ui';
 import { api, type Me, type Notice } from '@/lib/api';
 import { fmtDate } from '@/lib/i18n';
+import { routeOf } from '@/lib/push';
 import { useSession } from '@/lib/session';
 
-const KIND_ICON: Record<Notice['kind'], IconName> = { given: 'hand', issued: 'box', returned: 'check', receipt: 'receipt', calendar: 'calendar' };
+const KIND_ICON: Record<Notice['kind'], IconName> = { given: 'hand', issued: 'box', returned: 'check', receipt: 'receipt', calendar: 'calendar',
+  report: 'sparkle', support: 'user', discipline: 'alert', holiday: 'clock', absence: 'calendar', message: 'bell' };
 
 export default function Notices() {
   const { t, lang } = useSession();
@@ -35,7 +37,8 @@ export default function Notices() {
     api<Me>('GET', '/me').then((m) => setKids(m.children.map((c) => ({ id: c.id, name: nice(c.firstName) })))).catch(() => {});
   }, [load]));
   const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
-  const KIND: Record<Notice['kind'], string> = { given: t('k_given'), issued: t('k_issued'), returned: t('k_returned'), receipt: t('k_receipt'), calendar: t('calendar') };
+  const KIND: Record<Notice['kind'], string> = { given: t('k_given'), issued: t('k_issued'), returned: t('k_returned'), receipt: t('k_receipt'), calendar: t('calendar'),
+    report: t('k_report'), support: t('k_support'), discipline: t('k_discipline'), holiday: t('k_holiday'), absence: t('k_absence'), message: t('k_message') };
 
   return (
     <Screen title={t('notices')} back={false} tab="notices">
@@ -52,7 +55,7 @@ export default function Notices() {
           ListEmptyComponent={<Card><Empty icon="bell">{t('noNotices')}</Empty></Card>}
           ListFooterComponent={more ? <Button kind="plain" label={t('more')} onPress={() => load(list[list.length - 1]?.id)} /> : undefined}
           renderItem={({ item: n }) => (
-            <Card>
+            <Card onPress={() => { const to = routeOf({ childId: n.childId, kind: n.kind }); if (to) router.push(to); }}>
               <View style={st.top}>
                 <View style={[st.icon, n.unread && { backgroundColor: C.goldSoft }]}>
                   <Icon name={KIND_ICON[n.kind] || 'bell'} size={20} color={n.unread ? C.amber : C.green2} />
