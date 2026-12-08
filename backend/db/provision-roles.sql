@@ -161,6 +161,8 @@ DECLARE
     "holiday_files":         "SELECT, INSERT",
     "holiday_works":         "SELECT, INSERT, UPDATE",
     "holiday_marks":         "SELECT, INSERT, UPDATE",
+    "absence_settings":      "SELECT, INSERT, UPDATE",
+    "absence_alerts":        "SELECT, INSERT, UPDATE",
     "fee_awards":            "SELECT, INSERT, UPDATE",
     "fee_refunds":           "SELECT, INSERT, UPDATE",
     "money_accounts":        "SELECT, INSERT, UPDATE",

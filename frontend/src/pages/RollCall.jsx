@@ -7,7 +7,7 @@ import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
 import { useScope, useSchools } from '../layout/scope';
-import { DetailSkeleton, Empty, ErrorNote, ExcelButton, Icon, Kpi, PageHead, Panel, SkeletonTable, useToast } from '../components/ui';
+import { Btn, DetailSkeleton, Empty, ErrorNote, ExcelButton, Icon, Kpi, Modal, PageHead, Panel, SkeletonTable, useToast } from '../components/ui';
 import { todayStr } from '../components/common';
 
 const MARKS = [['P', 'Present'], ['A', 'Absent'], ['L', 'Late'], ['S', 'Sick'], ['R', 'Permission']];
@@ -101,7 +101,79 @@ function Overview() {
           </Panel>
         </div>
       )}
+      {session === 'morning' && <AbsenceAlerts school={school} day={day} />}
     </>
+  );
+}
+
+// Absence alerts to parents (2026-12-08): from the morning roll call, a child marked Absent makes a message to the
+// parents in the parents app (and an SMS when switched on), once a day, some minutes after the roll call.
+function AbsenceAlerts({ school, day }) {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const load = useCallback(() => { if (!school) return; api.get(`/duty/absence?school=${school}&day=${day}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)); }, [school, day]);
+  useEffect(() => { load(); }, [load]);
+  useLive(['rollcall', 'absence'], load);
+  if (error) return <ErrorNote error={error} />;
+  if (!d) return null;
+  const s = d.settings;
+  const sendNow = async () => {
+    setBusy(true);
+    try { const r = await api.post('/duty/absence/send', { day, schoolId: Number(school) }); toast(r.sent ? `Sent to the parents of ${r.sent} pupil${r.sent > 1 ? 's' : ''}` : 'Nothing to send'); load(); } catch (e) { toast.error(e.message); }
+    setBusy(false);
+  };
+  return (
+    <Panel flush title="Messages to parents about absence"
+      sub={s.alertsOn ? `A pupil marked Absent at the morning roll call: the parents get a message in the parents app ${s.waitMinutes ? `${s.waitMinutes} minutes after the roll call` : 'at once'}${s.smsOn ? ' and an SMS' : ''}. Once a day. After ${s.streakDays} days in a row the message asks them to call the school.` : 'Switched off: parents are not told.'}
+      right={<div className="row" style={{ gap: 6 }}>
+        {d.canManage && d.waiting.length > 0 && day === d.today && <button className="btn sm p" disabled={busy} onClick={sendNow}>Send now ({d.waiting.length})</button>}
+        {d.canManage && <button className="btn sm" onClick={() => setEditing(true)}><Icon name="edit" /> Settings</button>}
+      </div>}>
+      {!d.alerts.length && !d.waiting.length ? <Empty>No message to parents on this day.</Empty> : (
+        <div className="tw"><table className="stafftable"><thead><tr><th>Pupil</th><th>Class</th><th>Message</th><th>Parents</th><th>SMS</th></tr></thead>
+          <tbody>
+            {d.waiting.map((x) => <tr key={`w${x.id}`}><td><b>{x.name}</b></td><td className="mono">{x.className}</td>
+              <td colSpan={3}><span className="pill sm info">Waiting</span> <span className="small muted">{s.alertsOn ? `goes at ${fmtTime(x.sendsAt)} unless the roll call is corrected` : 'alerts are switched off'}</span></td></tr>)}
+            {d.alerts.map((a) => <tr key={a.id} style={a.status === 'withdrawn' ? { opacity: 0.65 } : undefined}>
+              <td><Link to={`/students/${a.studentId}`}><b>{a.name}</b></Link>{a.streak > 1 && <div><span className="pill sm bad">{a.streak} days in a row</span></div>}</td>
+              <td className="mono">{a.className}</td>
+              <td style={{ maxWidth: 380 }}><div className="small">{a.body}</div><div className="small muted">{fmtTime(a.at)} · {a.by}{a.status === 'withdrawn' ? ` · withdrawn: ${a.withdrawNote}` : ''}</div></td>
+              <td>{!a.parents.length ? <span className="small muted">No phone on the record</span> : a.parents.map((p) => (
+                <div key={p.phone} className="small"><a href={`tel:${p.phone}`}>{p.phone}</a> <span className="muted">({p.relationship})</span>{a.status === 'sent' && <> · <a href={p.whatsapp} target="_blank" rel="noreferrer">WhatsApp</a></>}</div>))}</td>
+              <td><span className={`pill sm ${a.sms === 'sent' ? 'ok' : a.sms === 'failed' ? 'bad' : ''}`}>{a.smsLabel}</span></td>
+            </tr>)}
+          </tbody></table></div>
+      )}
+      {editing && <AlertSettings d={d} school={school} onClose={() => setEditing(false)} onDone={() => { setEditing(false); toast('Saved'); load(); }} />}
+    </Panel>
+  );
+}
+
+function AlertSettings({ d, school, onClose, onDone }) {
+  const [f, setF] = useState({ ...d.settings });
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const save = async (e) => {
+    e.preventDefault(); setError(''); setBusy(true);
+    try { await api.put('/duty/absence/settings', { ...f, waitMinutes: Number(f.waitMinutes), streakDays: Number(f.streakDays), schoolId: Number(school) }); onDone(); } catch (err) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <Modal title="Messages to parents about absence" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Back</button><Btn className="p" form="fabs" busy={busy}>Save</Btn></>}>
+      <form id="fabs" className="stack" onSubmit={save}>
+        <label className="checkline"><input type="checkbox" checked={f.alertsOn} onChange={(e) => set('alertsOn', e.target.checked)} /> Tell the parents when their child is absent at the morning roll call</label>
+        <div className="fg">
+          <label>Minutes to wait after the roll call<input type="number" min={0} max={240} value={f.waitMinutes} onChange={(e) => set('waitMinutes', e.target.value)} /></label>
+          <label>Days in a row for "call the school"<input type="number" min={2} max={10} value={f.streakDays} onChange={(e) => set('streakDays', e.target.value)} /></label>
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>The wait gives the Teacher on Duty time to correct a mistake. If the roll call is corrected after the message went, the parents get a short correction.</p>
+        <label className="checkline"><input type="checkbox" checked={f.smsOn} onChange={(e) => set('smsOn', e.target.checked)} /> Also send an SMS to the parents' phones</label>
+        {f.smsOn && !d.smsReady && <div className="warnbox">The SMS service is not set up on the server yet, so no SMS will go until it is.</div>}
+        <ErrorNote error={error} />
+      </form>
+    </Modal>
   );
 }
 

@@ -141,6 +141,10 @@ async function start(defaultPort = 3001) {
   const events = () => require('./lib/calendar-parents').remindEvents().catch((e) => console.error('Event reminders:', e.message));
   setTimeout(events, 30000).unref();
   setInterval(events, 60 * 60 * 1000).unref();
+  // Absence alerts to parents from the morning roll call, a little after it is taken (see src/lib/absence.js).
+  const absent = () => require('./lib/absence').run().catch((e) => console.error('Absence alerts:', e.message));
+  setTimeout(absent, 40000).unref();
+  setInterval(absent, 5 * 60 * 1000).unref();
   setInterval(() => cleanSessions().catch((e) => console.error('Session cleanup:', e.message)), 60 * 60 * 1000).unref();
   const port = Number(process.env.PORT) || defaultPort;
   console.log(`Trusted proxy for client IP: ${trustProxy === false ? 'none' : trustProxy.join(', ')}`);

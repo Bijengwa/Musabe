@@ -161,6 +161,7 @@ const RULES = [
   // Holiday packages (2026-12-08): the Academic Master hears of work sent; the teacher of his/her work approved / returned.
   { actions: ['hpack.work_send'], roles: ['acad'], why: 'Holiday work to approve' },
   { actions: ['hpack.work_approve', 'hpack.work_return', 'hpack.work', 'hpack.give'], roles: ['teacher', 'acad', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Your holiday work', own: true },
+  { actions: ['absence.alerts', 'absence.withdraw'], roles: ['second'], why: 'Absence alerts sent to parents' },
   { actions: ['hpack.new'], roles: ['teacher', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Holiday packages to prepare' },
 ];
 
@@ -212,6 +213,7 @@ const LINKS = [
   [/^discipline\./, ['discipline', '/discipline']],
   [/^prefect\./, ['prefects', '/prefects']],
   [/^hpack\./, ['holiday', '/holiday']],
+  [/^absence\./, ['rollcall', '/rollcall']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],

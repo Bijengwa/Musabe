@@ -13,6 +13,8 @@ const { ROLES, pageAccess } = require('../auth/roles');
 const { publish } = require('../realtime');
 const { sendExcel } = require('../lib/excel');
 const D = require('../lib/duty');
+const absence = require('../lib/absence');
+const sms = require('../lib/sms');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -225,6 +227,11 @@ router.put('/rollcall/class/:id', requirePage('rollcall', 'f'), async (req, res)
   if (!call0) await audit(req, 'rollcall.take', summary, { schoolId: c.school_id, detail: { rollCallId: call.id, classId: c.id } });
   else if (changed) await audit(req, 'rollcall.correct', `${summary} (${changed} changed)`, { schoolId: c.school_id, detail: { rollCallId: call.id, classId: c.id } });
   publish({ topics: ['rollcall'], schoolId: c.school_id });
+  // Absence alerts to parents (lib/absence.js): a correction withdraws a wrong alert; new absences are sent after the wait.
+  if (session === 'morning') {
+    if (call0 && changed) await absence.corrected(c.id, day, req).catch((e) => console.error('Absence corrections:', e.message));
+    absence.run({ schoolId: c.school_id, day }).catch((e) => console.error('Absence alerts:', e.message));
+  }
   res.json({ ok: true, id: call.id, changed: call0 ? changed : marks.size });
 });
 
@@ -306,6 +313,58 @@ router.post('/reports/:id/seen', requirePage('duty'), async (req, res) => {
   const day = r.day_text;
   await audit(req, 'duty.report_seen', `Duty report ${day} read`, { schoolId: r.school_id, detail: { userId: r.written_by } });
   res.json({ ok: true });
+});
+
+// ---------- Absence alerts to parents (2026-12-08, lib/absence.js) ----------
+// The Second Master or the Head Master keeps the settings and can send the day's alerts at once.
+const ALERT_MANAGERS = ['second', 'head'];
+const mayManageAlerts = (req, schoolId) => ALERT_MANAGERS.includes(req.user.role) && req.user.school_id === schoolId;
+const waLink = (phone, text) => `https://wa.me/${String(phone).replace(/\D/g, '').replace(/^0/, '255')}?text=${encodeURIComponent(text)}`;
+const SMS_LABEL = { off: 'Not sent (SMS off)', sent: 'Sent', failed: 'Failed', no_phone: 'No phone' };
+
+// GET /api/duty/absence?school=&day= — the day's alerts, the absences still waiting to be sent, and the settings.
+router.get('/absence', requirePage('rollcall'), async (req, res) => {
+  const schoolId = await schoolOf(req);
+  const day = dayOf(req.query.day);
+  const set = await absence.settingsOf(schoolId);
+  const alerts = await db('absence_alerts as a').join('students as s', 's.id', 'a.student_id').leftJoin('classes as c', 'c.id', 's.class_id').leftJoin('users as u', 'u.id', 'a.sent_by')
+    .where({ 'a.school_id': schoolId, 'a.day': day }).orderBy('c.level').orderBy('s.full_name')
+    .select('a.*', 's.full_name', 's.admission_no', 'c.name', 'c.short_name', 'c.stream', 'u.full_name as by_name');
+  const guardians = alerts.length ? await db('student_guardians').whereIn('student_id', alerts.map((a) => a.student_id)).whereNotNull('phone').orderBy('position').select('student_id', 'full_name', 'phone', 'relationship') : [];
+  const waiting = await db('roll_call_marks as m').join('roll_calls as r', 'r.id', 'm.roll_call_id').join('students as s', 's.id', 'm.student_id').join('classes as c', 'c.id', 'r.class_id')
+    .where({ 'r.school_id': schoolId, 'r.day': day, 'r.session': 'morning', 'm.status': 'A', 's.status': 'active' })
+    .whereNotExists(db('absence_alerts as a').whereRaw('a.student_id = m.student_id').where('a.day', day).select(db.raw('1')))
+    .select('s.id', 's.full_name', 's.admission_no', 'c.name', 'c.short_name', 'c.stream', db.raw('coalesce(r.updated_at, r.taken_at) as at')).orderBy('s.full_name');
+  res.json({ day, today: D.today(), settings: { alertsOn: set.alerts_on, waitMinutes: set.wait_minutes, streakDays: set.streak_days, smsOn: set.sms_on }, smsReady: !!sms.mode(),
+    canManage: mayManageAlerts(req, schoolId),
+    alerts: alerts.map((a) => ({ id: a.id, studentId: a.student_id, name: a.full_name, admissionNo: a.admission_no, className: label(a), streak: a.streak, body: a.body, status: a.status,
+      withdrawNote: a.withdraw_note, sms: a.sms, smsLabel: SMS_LABEL[a.sms], at: a.created_at, by: a.by_name || 'The system',
+      parents: guardians.filter((g) => g.student_id === a.student_id).map((g) => ({ name: g.full_name, relationship: g.relationship, phone: g.phone, whatsapp: waLink(g.phone, a.body) })) })),
+    waiting: waiting.map((x) => ({ id: x.id, name: x.full_name, admissionNo: x.admission_no, className: label(x),
+      sendsAt: new Date(new Date(x.at).getTime() + set.wait_minutes * 60000).toISOString() })) });
+});
+
+router.put('/absence/settings', requirePage('rollcall'), async (req, res) => {
+  const schoolId = await schoolOf(req, req.body.schoolId);
+  if (!mayManageAlerts(req, schoolId)) throw new HttpError(403, 'The Second Master or the Head Master sets the absence alerts.');
+  const b = req.body || {};
+  const wait = Number(b.waitMinutes); const streak = Number(b.streakDays);
+  if (!Number.isInteger(wait) || wait < 0 || wait > 240) throw new HttpError(400, 'Wait: from 0 to 240 minutes after the roll call.');
+  if (!Number.isInteger(streak) || streak < 2 || streak > 10) throw new HttpError(400, 'Days in a row: from 2 to 10.');
+  const row = { alerts_on: b.alertsOn === true, wait_minutes: wait, streak_days: streak, sms_on: b.smsOn === true, updated_by: req.user.id, updated_at: db.fn.now() };
+  await db('absence_settings').insert({ school_id: schoolId, ...row }).onConflict('school_id').merge();
+  await audit(req, 'absence.settings', `Absence alerts ${row.alerts_on ? 'on' : 'off'}: ${wait} minutes after the roll call, ${streak} days in a row${row.sms_on ? ', SMS on' : ''}`, { schoolId });
+  res.json({ ok: true });
+});
+
+// POST /api/duty/absence/send { day } — send the alerts of the day now, without waiting.
+router.post('/absence/send', requirePage('rollcall'), async (req, res) => {
+  const schoolId = await schoolOf(req, req.body.schoolId);
+  if (!mayManageAlerts(req, schoolId)) throw new HttpError(403, 'The Second Master or the Head Master sends the alerts.');
+  const day = dayOf(req.body.day);
+  if (day !== D.today()) throw new HttpError(400, 'Alerts are sent only for today.');
+  const r = await absence.run({ schoolId, day, force: true, req });
+  res.json(r);
 });
 
 module.exports = router;
