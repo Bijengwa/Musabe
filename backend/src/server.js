@@ -34,9 +34,10 @@ app.get('/api/health', async (_req, res) => {
 // another address. They sign in with a Bearer token, never cookies, so no credentials are allowed across addresses.
 if (process.env.NODE_ENV !== 'production') {
   const DEV_APPS = new Set(['http://localhost:8310', 'http://localhost:8311', 'http://127.0.0.1:8310', 'http://127.0.0.1:8311']);
-  app.use(['/api/parent', '/api/mobile'], (req, res, next) => {
+  app.use('/api', (req, res, next) => {
     const o = req.headers.origin;
-    if (o && DEV_APPS.has(o)) {
+    // The parents app only uses /api/parent; the staff app uses every staff route with its token.
+    if (o && DEV_APPS.has(o) && (o.endsWith(':8311') || req.originalUrl.startsWith('/api/parent'))) {
       res.set({ 'Access-Control-Allow-Origin': o, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Lang, Accept', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE' });
       if (req.method === 'OPTIONS') return res.sendStatus(204);
     }
@@ -46,6 +47,8 @@ if (process.env.NODE_ENV !== 'production') {
 app.use('/api', loadUser);
 // Parents' mobile app: its own sign-in (SMS code + token) and its own limits (many parents share one mobile address).
 app.use('/api/parent', require('./routes/parent').router);
+// Staff mobile app: sign in for a token (then the same routes as the web).
+app.use('/api/mobile', require('./routes/mobile'));
 app.use('/api', guard.apiLimit);
 app.get('/api/events', requireAuth, realtime.stream); // live updates (see src/realtime.js)
 app.use('/api/auth', require('./routes/auth').router);
