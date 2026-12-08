@@ -12,6 +12,9 @@ import { Btn, Empty, ErrorNote, ExcelButton, Icon, Kpi, Loading, Modal, PageHead
 import { todayStr } from '../components/common';
 
 const RES = { all: 'Everyone', day: 'Day', boarding: 'Boarding' };
+// When a fee is paid: the parts of the year on the opening-payment letter (3 parts, or 4 with September).
+const PARTS = ['Whole year', 'January', 'April', 'July', 'September'];
+const PART_OPTIONS = PARTS.map((p, i) => <option key={i} value={i}>{p}</option>);
 const TONE = { draft: 'warn', approved: 'ok', closed: '', withdrawn: '' };
 
 export default function Fees() {
@@ -87,7 +90,7 @@ function AddFee({ school, year, levels, onClose, onSaved }) {
           <label>Amount (TSh)<input type="number" min="1" value={f.amount} onChange={(e) => set('amount', e.target.value)} required /></label></div>
         <div className="fg"><label>Class<select value={f.level} onChange={(e) => set('level', e.target.value)}><option value="">All classes</option>{levels.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></label>
           <label>Who pays<select value={f.residence} onChange={(e) => set('residence', e.target.value)}>{Object.entries(RES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label></div>
-        <label>Term<select value={f.term} onChange={(e) => set('term', e.target.value)}><option value="0">Whole year</option><option value="1">Term 1</option><option value="2">Term 2</option></select></label>
+        <label>When paid<select value={f.term} onChange={(e) => set('term', e.target.value)}>{PART_OPTIONS}</select></label>
         <p className="small muted" style={{ margin: 0 }}>A new amount for a fee that is already approved takes over only when the Manager approves it.</p>
         <ErrorNote error={error} />
       </form>
@@ -155,7 +158,7 @@ function Record({ year, onClose, onSaved }) {
           <p className="small" style={{ margin: 0 }}>Fees TSh <b>{tsh(st.due)}</b>{st.off > 0 && <> · scholarship / discount TSh <b>{tsh(st.off)}</b></>} · paid TSh <b>{tsh(st.paid)}</b> · balance TSh <b>{tsh(Math.max(0, st.balance))}</b></p>
           {st.warning && <div className="small"><span className="err">{st.warning}</span> <button type="button" className="btn sm" onClick={() => setRes('day')}>Day</button> <button type="button" className="btn sm" onClick={() => setRes('boarding')}>Boarding</button></div>}
           <div className="fg"><label>Amount (TSh)<input type="number" min="1" value={f.amount} onChange={(e) => set('amount', e.target.value)} required autoFocus /></label>
-            <label>Term<select value={f.term} onChange={(e) => set('term', e.target.value)}><option value="0">Whole year</option><option value="1">Term 1</option><option value="2">Term 2</option></select></label></div>
+            <label>When paid<select value={f.term} onChange={(e) => set('term', e.target.value)}>{PART_OPTIONS}</select></label></div>
           <div className="fg"><label>How<select value={f.method} onChange={(e) => set('method', e.target.value)}><option value="bank">Bank</option><option value="mobile">Mobile money</option><option value="cash">Cash</option></select></label>
             <label>{f.method === 'cash' ? 'Reference (optional)' : 'Slip / transaction number'}<input value={f.reference} onChange={(e) => set('reference', e.target.value)} required={f.method !== 'cash'} /></label></div>
           <div className="fg"><label>Date paid<input type="date" max={todayStr()} value={f.paidOn} onChange={(e) => set('paidOn', e.target.value)} /></label><label>Paid by<input value={f.payer} onChange={(e) => set('payer', e.target.value)} placeholder="Parent name" /></label></div>
@@ -172,6 +175,7 @@ function Balances({ school, year }) {
   const [error, setError] = useState('');
   const [show, setShow] = useState('owing');
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState(null);
   const load = useCallback(() => api.get(`/fees/balances?school=${school}&year=${year}${show ? `&${show}=1` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [school, year, show, q]);
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
   useLive(['fees'], load);
@@ -188,12 +192,65 @@ function Balances({ school, year }) {
       <Panel flush>
         {!d ? <Loading /> : !d.approved ? <Empty icon="tag" title={`No approved fees for ${year}`} steps={['The Finance Manager writes the fee structure; the Manager approves it.']} /> : !d.rows.length ? <Empty icon="check" title={show === 'credit' ? 'Nobody paid too much' : show === 'owing' ? 'Nobody owes' : 'No students'} /> : (
           <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Student</th><th>Class</th><th>Day / boarding</th><th className="n">Fees</th><th className="n">Scholarship / discount</th><th className="n">Paid</th><th className="n">Balance</th></tr></thead>
-            <tbody>{d.rows.map((r) => <tr key={r.id}><td className="stick"><b>{r.name}</b><div className="small muted">{r.admissionNo}</div></td><td>{r.class}</td><td>{r.residence ? RES[r.residence] : <span className="muted">not set</span>}</td>
+            <tbody>{d.rows.map((r) => <tr key={r.id}><td className="stick"><button type="button" className="linkbtn" onClick={() => setOpen(r.id)} title="Fees of this child, amounts for this child only, and the payment letter"><b>{r.name}</b></button><div className="small muted">{r.admissionNo}</div></td><td>{r.class}</td><td>{r.residence ? RES[r.residence] : <span className="muted">not set</span>}</td>
               <td className="n">{tsh(r.due)}</td><td className="n">{r.off ? tsh(r.off) : ''}</td><td className="n">{tsh(r.paid)}{r.refunded > 0 && <div className="small muted">after {tsh(r.refunded)} refunded</div>}</td>
               <td className="n"><b>{r.balance < 0 ? <span title="The school holds this money of the parent">{tsh(-r.balance)} over</span> : tsh(r.balance)}</b></td></tr>)}</tbody></table></div>
         )}
       </Panel>
+      {open && <StudentFees id={open} year={year} onClose={() => setOpen(null)} onChanged={load} />}
     </>
+  );
+}
+
+// One child (2026-12-10): fees by part of the year, amounts for this child only (a debt from last year, NHIF ...),
+// and the opening-payment letter to print for the parent.
+function StudentFees({ id, year, onClose, onChanged }) {
+  const toast = useToast();
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const [add, setAdd] = useState(false);
+  const [f, setF] = useState({ name: `DENI ${year - 1}`, amount: '', term: 1, note: '' });
+  const [off, setOff] = useState(null);
+  const load = useCallback(() => api.get(`/fees/student/${id}?year=${year}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [id, year]);
+  useEffect(() => { load(); }, [load]);
+  const save = async (e) => {
+    e.preventDefault(); setError('');
+    try { await api.post('/fees/charges', { studentId: id, year, name: f.name, amount: Number(f.amount), term: Number(f.term), note: f.note }); toast('Added'); setAdd(false); setF((x) => ({ ...x, amount: '', note: '' })); load(); onChanged(); }
+    catch (err) { setError(err.message); }
+  };
+  return (
+    <Modal title={d ? `${d.student.name} · ${year}` : 'Fees of the child'} onClose={onClose} wide>
+      <ErrorNote error={error} />
+      {!d ? <Loading /> : (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>{d.student.admissionNo} · {d.student.class}{d.student.residence ? ` · ${RES[d.student.residence]}` : ''}</p>
+          <div className="kpis"><Kpi label="Fees and amounts" value={tsh(d.due)} />{d.off > 0 && <Kpi label="Scholarship / discount" value={tsh(d.off)} />}<Kpi tone="ok" label="Paid" value={tsh(d.paid)} /><Kpi tone={d.balance > 0 ? 'warn' : 'ok'} label="Balance" value={tsh(d.balance)} /></div>
+          {d.parts.length > 0 && <p className="small"><b>By part of the year:</b> {d.parts.map((p) => `${p.label} ${tsh(p.amount)}`).join(' · ')}</p>}
+          <div className="tw"><table className="stafftable"><thead><tr><th>Fee</th><th>When paid</th><th className="n">Amount</th></tr></thead>
+            <tbody>{d.lines.map((l) => <tr key={l.id}><td>{l.name}</td><td>{l.termLabel}</td><td className="n">{tsh(l.amount)}</td></tr>)}
+              {!d.lines.length && <tr><td colSpan={3} className="muted">No approved fees for this class yet.</td></tr>}</tbody></table></div>
+          <h4 style={{ margin: '14px 0 6px' }}>For this child only</h4>
+          {!d.chargeList.length ? <p className="small muted">Nothing (no debt from last year, no NHIF through the school).</p> : (
+            <div className="tw"><table className="stafftable"><thead><tr><th>What</th><th>When paid</th><th className="n">Amount</th><th>Added by</th><th /></tr></thead>
+              <tbody>{d.chargeList.map((x) => <tr key={x.id} style={x.status === 'removed' ? { opacity: 0.6 } : undefined}><td><b>{x.name}</b>{x.note && <div className="small muted">{x.note}</div>}{x.status === 'removed' && <div className="small">Taken off by {x.removedBy}: {x.removedReason}</div>}</td>
+                <td>{x.termLabel}</td><td className="n">{x.status === 'removed' ? <s>{tsh(x.amount)}</s> : tsh(x.amount)}</td><td className="small">{x.by}</td>
+                <td>{d.canCharge && x.status === 'active' && <button type="button" className="btn sm" onClick={() => setOff(x)}>Take off</button>}</td></tr>)}</tbody></table></div>
+          )}
+          {d.canCharge && !add && <p><Btn icon="plus" onClick={() => setAdd(true)}>Add an amount for this child</Btn></p>}
+          {add && (
+            <form onSubmit={save} className="grid2" style={{ marginTop: 8 }}>
+              <label>What<input value={f.name} onChange={(e) => setF((x) => ({ ...x, name: e.target.value }))} maxLength={60} required placeholder="DENI 2026, NHIF ..." /></label>
+              <label>Amount (TSh)<input type="number" min="1" step="1" value={f.amount} onChange={(e) => setF((x) => ({ ...x, amount: e.target.value }))} required /></label>
+              <label>When paid<select value={f.term} onChange={(e) => setF((x) => ({ ...x, term: e.target.value }))}>{PART_OPTIONS}</select></label>
+              <label>Note (optional)<input value={f.note} onChange={(e) => setF((x) => ({ ...x, note: e.target.value }))} maxLength={200} /></label>
+              <div className="row" style={{ gap: 8 }}><button className="btn p" type="submit">Add</button><button type="button" className="btn" onClick={() => setAdd(false)}>Cancel</button></div>
+            </form>
+          )}
+          <p style={{ marginTop: 14 }}><a className="btn" href={`/api/fees/student/${id}/letter.html?year=${year}`} target="_blank" rel="noreferrer"><Icon name="file" /> Payment letter (Malipo ya kufungua shule)</a></p>
+        </>
+      )}
+      {off && <NoteForm title={`Take off: ${off.name}`} label="Why is it taken off?" run={(n) => api.post(`/fees/charges/${off.id}/remove`, { reason: n })} onClose={() => setOff(null)} onDone={() => { setOff(null); toast('Taken off'); load(); onChanged(); }} />}
+    </Modal>
   );
 }
 

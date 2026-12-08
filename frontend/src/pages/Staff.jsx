@@ -91,7 +91,7 @@ export default function Staff() {
               const s = schoolOf(u.schoolId);
               return (
                 <tr key={u.id} tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => setPanelId(u.id)} onKeyDown={(e) => { if (e.key === 'Enter') setPanelId(u.id); }}>
-                  <td data-l="Name"><b>{u.fullName}</b>{u.phone && <div className="small muted">{fmtPhone(u.phone)}</div>}</td>
+                  <td data-l="Name"><b>{u.fullName}</b>{u.phone ? <div className="small muted">{fmtPhone(u.phone)}</div> : <div className="small" style={{ color: 'var(--warn, #8a5a00)', fontWeight: 700 }}>No phone number: add it</div>}</td>
                   <td data-l="Gender">{genderText(u.gender)}</td>
                   <td data-l="Role">{u.roleLabel}{u.extraRoles?.length > 0 && <div className="small muted">also: {u.extraRoles.map((x) => x.label).join(', ')}</div>}</td>
                   <td data-l="Place"><SchoolPill code={s?.code} name={s?.shortName || u.schoolShort} /></td>
@@ -163,6 +163,7 @@ function NewAccount({ onClose, onDone }) {
 
   const submit = async (e) => {
     e.preventDefault(); setError('');
+    if (!cleanPhone(f.phone)) return setError('Type the mobile number of this person. Every staff account needs one.');
     if (phoneProblem(f.phone)) return setError(`Phone: ${phoneProblem(f.phone)}`);
     setBusy(true);
     try {
@@ -198,7 +199,7 @@ function NewAccount({ onClose, onDone }) {
         </div>
         <div className="fg">
           <label>Username<input id="n-user" value={f.username} onChange={(e) => { setTouchedUser(true); set('username')(e); }} placeholder="Made from the name" autoCapitalize="none" /></label>
-          <label>Phone (optional)<PhoneInput id="n-phone" value={f.phone} onChange={(v) => setF((x) => ({ ...x, phone: v }))} /></label>
+          <label>Phone<PhoneInput id="n-phone" value={f.phone} onChange={(v) => setF((x) => ({ ...x, phone: v }))} /></label>
         </div>
         <ErrorNote error={error} />
       </form>
@@ -215,6 +216,7 @@ function EditAccount({ u, onClose, onDone }) {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const submit = async (e) => {
     e.preventDefault(); setError('');
+    if (!cleanPhone(f.phone)) return setError('Type the mobile number of this person. Every staff account needs one.');
     if (phoneProblem(f.phone)) return setError(`Phone: ${phoneProblem(f.phone)}`);
     setBusy(true);
     try {
@@ -369,6 +371,7 @@ function StaffPanel({ u, canCard, onClose, onChange, openModal, toggle }) {
   const dirty = f.fullName !== u.fullName || f.username !== u.username || f.gender !== (u.gender || '') || f.phone !== cleanPhone(u.phone) || !sameRoles(f.roles, rolesOf(u));
   const save = async (e) => {
     e.preventDefault(); setError('');
+    if (!cleanPhone(f.phone)) return setError('Type the mobile number of this person. Every staff account needs one.');
     if (phoneProblem(f.phone)) return setError(`Phone: ${phoneProblem(f.phone)}`);
     setBusy(true);
     try {

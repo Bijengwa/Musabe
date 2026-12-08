@@ -89,12 +89,21 @@ router.get('/suggest-username', requirePage('staff', 'f'), async (req, res) => {
   res.json({ username: name ? await suggestUsername(name) : '' });
 });
 
+// Every staff account has its own mobile number (2026-12-08): it is used to sign in, for codes and to reach the person.
+async function needPhone(v, exceptId) {
+  const phone = tzPhone(v);
+  if (!phone) throw new HttpError(400, 'Type the mobile number of this person (like 0712345678). Every staff account needs one.');
+  const other = await db('users').where({ phone }).modify((q) => { if (exceptId) q.whereNot({ id: exceptId }); }).first('full_name');
+  if (other) throw new HttpError(409, `This number is already used by ${other.full_name}. Each person needs their own number.`);
+  return phone;
+}
+
 router.post('/', requirePage('staff', 'f'), async (req, res) => {
   const actor = req.user;
   const gender = ['m', 'f'].includes(req.body?.gender) ? req.body.gender : null;
   const fullName = plainName(req.body?.fullName);
   const role = String(req.body?.role || '');
-  const phone = tzPhone(req.body?.phone);
+  const phone = await needPhone(req.body?.phone);
   let username = String(req.body?.username || '').trim().toLowerCase();
   let schoolId = req.body?.schoolId ? Number(req.body.schoolId) : null;
 
@@ -132,7 +141,7 @@ router.get('/bulk-template.xlsx', requirePage('staff', 'f'), async (req, res) =>
   const s = schools[0]?.short_name || 'Musabe Primary';
   await sendExcel(res, 'musabe-staff-template', [{ name: 'Staff', title: 'Musabe Schools: staff to register', columns: [
     { header: 'Full name', key: 'name', width: 30 }, { header: 'Role', key: 'role', width: 22 }, { header: 'School', key: 'school', width: 22 }, { header: 'Phone', key: 'phone', width: 16 }],
-  rows: [{ name: 'Mary John Mushi', role: 'Teacher', school: s, phone: '0712345678' }, { name: 'Asha Said Kombo', role: 'Bursar', school: s, phone: '' }] },
+  rows: [{ name: 'Mary John Mushi', role: 'Teacher', school: s, phone: '0712345678' }, { name: 'Asha Said Kombo', role: 'Bursar', school: s, phone: '0754123456' }] },
   { name: 'Roles and schools', title: 'Write the role and school exactly like this', columns: [{ header: 'Role', key: 'r', width: 30 }, { header: 'School', key: 's', width: 30 }],
     rows: Array.from({ length: Math.max(Object.keys(ROLES).length, schools.length) }, (_, i) => ({ r: Object.values(ROLES)[i]?.label || '', s: schools[i]?.short_name || '' })) }]);
 });
@@ -157,13 +166,18 @@ router.post('/bulk', requirePage('staff', 'f'), uploadLimit, express.raw({ type:
   const schools = await db('schools').where({ active: true }).select('id', 'code', 'name', 'short_name');
   const schoolBy = {};
   for (const sc of schools) for (const n of [sc.code, sc.name, sc.short_name]) if (n) schoolBy[norm(n)] = sc;
-  const good = [], errors = [], seen = new Set();
+  const good = [], errors = [], seen = new Set(), seenPhones = new Set();
+  const usedPhones = new Set(await db('users').whereNotNull('phone').pluck('phone'));
   for (const r of data) {
     const name = String(r.cells[col.name] || '').trim().replace(/\s+/g, ' ');
     const roleKey = roleBy[norm(r.cells[col.role])];
     const sc = col.school !== undefined && r.cells[col.school] ? schoolBy[norm(r.cells[col.school])] : null;
     let phone = null, problem = '';
     if (col.phone !== undefined && r.cells[col.phone]) { try { phone = tzPhone(r.cells[col.phone]); } catch { problem = 'The phone number is not right (like 0712345678).'; } }
+    if (!phone) problem ||= 'Type the mobile number (like 0712345678). Every staff account needs one.';
+    else if (seenPhones.has(phone)) problem ||= 'This number is on another row too. Each person needs their own number.';
+    else if (usedPhones.has(phone)) problem ||= 'This number is already used by another staff account.';
+    if (phone) seenPhones.add(phone);
     if (name.length < 4) problem ||= 'Type the full name.';
     else if (!roleKey) problem ||= `Role "${r.cells[col.role] || ''}" is not known. See the "Roles and schools" sheet.`;
     else if (!(CREATES.super || []).includes(roleKey)) problem ||= 'This role cannot be created here.';
@@ -250,7 +264,7 @@ router.patch('/:id', requirePage('staff', 'f'), async (req, res) => {
     if (v !== t.full_name) { up.full_name = v; changes.push('name'); }
   }
   if (b.phone !== undefined) {
-    const v = tzPhone(b.phone);
+    const v = await needPhone(b.phone, t.id);
     if (v !== t.phone) { up.phone = v; changes.push('phone'); }
   }
   if (b.username !== undefined) {

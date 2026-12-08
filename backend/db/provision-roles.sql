@@ -227,6 +227,8 @@ DECLARE
     "parent_notices":       "SELECT, INSERT, UPDATE",
     "parents":              "SELECT, INSERT, UPDATE",
     "parent_push_tokens":   "SELECT, INSERT, UPDATE",
+    "fee_charges":          "SELECT, INSERT, UPDATE",
+    "weekly_test_plans":    "SELECT, INSERT, UPDATE",
     "parent_sessions":      "SELECT, INSERT, UPDATE, DELETE",
     "parent_codes":         "SELECT, INSERT, UPDATE, DELETE",
     "parent_requests":      "SELECT, INSERT, UPDATE",

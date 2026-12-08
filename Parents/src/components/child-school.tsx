@@ -32,7 +32,8 @@ export function FeesTab({ childId }: { childId: number }) {
   const [year, setYear] = useState<number | null>(null);
   const { d, error } = useLoad<Fees>(`/children/${childId}/fees${year ? `?year=${year}` : ''}`);
   if (!d) return error ? <ErrorText error={error} /> : <Loading />;
-  const termLabel = (n: number) => (n ? t('feesTerm', { n }) : t('feesAll'));
+  // Fees are paid in parts of the year: 1 January, 2 April, 3 July, 4 September (0 = whole year).
+  const termLabel = (n: number) => (n ? (t('feesParts').split('|')[n - 1] ?? t('feesTerm', { n })) : t('feesAll'));
   return (
     <>
       <ErrorText error={error} />
