@@ -1,5 +1,5 @@
 // Pupil progress (2026-12-08): each pupil's marks through the year, for the subject teacher and the school leaders.
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
@@ -120,13 +120,58 @@ function YearChart({ exams, low }) {
         {list.map((e, i) => (
           <g key={e.key}>
             <circle cx={x(i)} cy={y(e.mark)} r={e.weekly ? 2.5 : 5} fill={e.mark < low ? 'var(--bad)' : 'var(--primary)'}><title>{`${e.name}: ${e.mark}% (class ${e.classAverage}%)`}</title></circle>
-            {!e.weekly && <text x={x(i)} y={H - 18} textAnchor={i === 0 ? 'start' : i === list.length - 1 ? 'end' : 'middle'} fontSize="11" fill="var(--muted)">{e.name.replace(/ Examination$/, '')}</text>}
+            {!e.weekly && <text x={x(i)} y={H - (list.filter((m, j) => j < i && !m.weekly).length % 2 ? 4 : 18)} textAnchor={i === 0 ? 'start' : i === list.length - 1 ? 'end' : 'middle'} fontSize="11" fill="var(--muted)">{e.name.replace(/ Examination$/, '')}</text>}
             {!e.weekly && <text x={x(i)} y={y(e.mark) - 10} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--text)">{e.mark}</text>}
           </g>
         ))}
       </svg>
       <p className="small muted" style={{ margin: 0 }}>Green line: this pupil. Grey dashed line: the class average. Big points: school exams. Small points: weekly tests. Red dashed line: {low}%.</p>
     </>
+  );
+}
+
+// One exam of the pupil: choose it, then open a subject to see each topic of the paper.
+function OneExam({ id, part, year, exams, low }) {
+  const list = [...exams].filter((e) => e.mark != null).reverse();
+  const [pick, setPick] = useState('');
+  const [open, setOpen] = useState(null);
+  const key = list.some((e) => e.key === pick) ? pick : (list.find((e) => !e.weekly) || list[0])?.key;
+  const { d, error, busy } = useData(`/pupil-progress/${id}/exam${qs(part, `year=${year}`, `exam=${encodeURIComponent(key || '')}`)}`, key ? part : 'school=');
+  if (!list.length) return null;
+  const option = (e) => <option key={e.key} value={e.key}>{e.name} · Term {e.term} · {e.mark}%</option>;
+  return (
+    <Panel title="One exam" sub="Choose an exam or test, then press a subject to see its topics." flush
+      right={<select aria-label="Exam or test" value={key} onChange={(e) => { setPick(e.target.value); setOpen(null); }} style={{ width: 'auto', maxWidth: '100%' }}>
+        <optgroup label="School exams">{list.filter((e) => !e.weekly).map(option)}</optgroup>
+        {list.some((e) => e.weekly) && <optgroup label="Weekly tests">{list.filter((e) => e.weekly).map(option)}</optgroup>}
+      </select>}>
+      <ErrorNote error={error} />
+      {!d || busy ? (error ? null : <Loading />) : (
+        <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Subject</th><th className="n">Mark</th><th>Grade</th><th className="n">Class average</th><th className="n">Position</th><th>Weak topics</th></tr></thead>
+          <tbody>{d.subjects.map((s) => {
+            const weak = s.topics.filter((t) => t.mark != null && t.mark < low);
+            const on = open === s.paperId;
+            return (
+              <Fragment key={s.paperId}>
+                <tr>
+                  <td className="stick"><button className="linkbtn" aria-expanded={on} onClick={() => setOpen(on ? null : s.paperId)}><b>{s.subject}</b></button></td>
+                  <td className="n">{s.absent ? <span className="pill warn">Absent</span> : <b><Mark v={s.mark} low={low} /></b>}</td>
+                  <td>{s.grade || ''}</td><td className="n muted">{s.classAverage ?? '—'}</td><td className="n">{s.position ? `${s.position} of ${s.of}` : '—'}</td>
+                  <td className="small">{!s.topics.length ? <span className="muted">No topics on this paper</span> : weak.length ? weak.map((t) => `${t.topic} (${t.mark}%)`).join(', ') : <span className="muted">None</span>}</td>
+                </tr>
+                {on && (
+                  <tr><td colSpan={6} style={{ background: 'var(--soft)' }}>
+                    {!s.topics.length ? <span className="small muted">The questions of this paper have no topics. Topics are written with the questions, before the marks are typed.</span> : (
+                      <table style={{ maxWidth: 640 }}><thead><tr><th>Topic</th><th className="n">Marks</th><th className="n">%</th><th className="n">Class %</th></tr></thead>
+                        <tbody>{s.topics.map((t) => <tr key={t.topic}><td>{t.topic}</td><td className="n">{t.outOf ? `${t.got} / ${t.outOf}` : '—'}</td><td className="n"><b><Mark v={t.mark} low={low} /></b></td><td className="n muted">{t.classAverage ?? '—'}</td></tr>)}</tbody></table>
+                    )}
+                  </td></tr>
+                )}
+              </Fragment>
+            );
+          })}</tbody></table></div>
+      )}
+    </Panel>
   );
 }
 
@@ -149,6 +194,16 @@ function One() {
       <div className="kpis"><Kpi label="Year average" value={pct(d.avg)} sub={d.grade ? `Grade ${d.grade}` : ''} /><Kpi label="Position" value={d.position ? `${d.position} of ${d.of}` : '—'} />
         <Kpi tone={d.change <= -10 ? 'warn' : d.change >= 10 ? 'ok' : ''} label="Change, last exam" value={d.change == null ? '—' : `${d.change > 0 ? '+' : ''}${d.change}`} sub="points" /><Kpi label="Weekly tests" value={pct(d.weekly)} /></div>
       {d.flags.length > 0 && <p><Flags list={d.flags} /></p>}
+      <Panel title="Topics to work on" sub={`Below ${d.low}% the last time the topic was examined`} flush>
+        {!d.weakTopics.length ? <Empty icon="book" title="No weak topics found" /> : (
+          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Subject</th><th>Topic</th><th className="n">Last mark %</th><th className="n">Class %</th><th className="n">First time %</th><th>Last examined in</th></tr></thead>
+            <tbody>{d.weakTopics.map((t) => (
+              <tr key={`${t.subjectId}-${t.topic}`}><td className="stick"><b>{t.subject}</b></td><td>{t.topic}</td><td className="n"><b><Mark v={t.mark} low={d.low} /></b></td><td className="n muted">{t.classAverage}</td>
+                <td className="n">{t.times > 1 ? <Mark v={t.first} low={d.low} /> : '—'}</td><td className="small muted">{t.exam}</td></tr>
+            ))}</tbody></table></div>
+        )}
+      </Panel>
+      <OneExam id={id} part={part} year={d.year} exams={d.exams} low={d.low} />
       <Panel title="Through the year"><YearChart exams={d.exams} low={d.low} /></Panel>
       <Panel title="Subject by subject" sub="Marks in %" flush>
         {!d.subjects.length ? <Empty icon="book" title={`No marks in ${d.year}`} /> : (

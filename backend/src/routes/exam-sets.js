@@ -248,7 +248,8 @@ router.get('/:id', requirePage('marks'), async (req, res) => {
   for (const r of rows) {
     if (!classes.has(r.class_id)) classes.set(r.class_id, { id: r.class_id, level: r.level, label: label(r), papers: [] });
     classes.get(r.class_id).papers.push({ id: r.id, subjectId: r.subject_id, subject: r.subject, sn: r.sn ?? 999, teacher: r.teacher || null, stage: stageOf(r),
-      typed: Number(r.typed), pupils: Number(r.pupils), outOf: Number(r.total_marks) });
+      // pupils of a released paper: those who sat it, not today's class
+      typed: Number(r.typed), pupils: Number(r.status === 'released' ? r.typed : r.pupils), outOf: Number(r.total_marks) });
   }
   const list = [...classes.values()].sort((a, b) => rankOf(a.level) - rankOf(b.level) || a.label.localeCompare(b.label));
   for (const c of list) c.papers.sort((a, b) => a.sn - b.sn || a.subject.localeCompare(b.subject));
@@ -285,7 +286,8 @@ async function results(req) {
     .select('p.id', 'p.subject_id', 'p.status', 'p.checked_by', 's.name as subject', 's.code', 's.sn').orderByRaw('coalesce(s.sn, 999), s.name');
   const marks = papers.length ? await db('academic_exam_marks').whereIn('paper_id', papers.map((p) => p.id)).select('paper_id', 'student_id', 'percent', 'absent') : [];
   const ids = [...new Set(marks.map((m) => m.student_id))];
-  const pupils = await db('students').where((w) => w.where({ class_id: cls.id, status: 'active' }).orWhereIn('id', ids)).select('id', 'full_name', 'admission_no', 'sex').orderBy('full_name');
+  const over = papers.every((p) => p.status === 'released');   // all released: only those who sat, not today's class
+  const pupils = await db('students').where((w) => (over ? w.whereIn('id', ids) : w.where({ class_id: cls.id, status: 'active' }).orWhereIn('id', ids))).select('id', 'full_name', 'admission_no', 'sex').orderBy('full_name');
   const secondary = isSecondary(cls.level);
   const scale = secondary ? await S.scaleOf(set.school_id) : null;
   const mins = secondary ? null : await require('../lib/primary-grade').minsOf(set.school_id);

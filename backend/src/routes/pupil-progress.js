@@ -78,7 +78,7 @@ async function classMarks(user, schoolId, year, classId) {
     marks.get(m.student_id).push({ key: p.key, subjectId: p.subject_id, v: Number(m.percent) });
   }
   const subjects = [...new Map(papers.map((p) => [p.subject_id, { id: p.subject_id, name: p.subject }])).values()].sort((a, b) => a.name.localeCompare(b.name));
-  return { exams: list, marks, subjects };
+  return { exams: list, marks, subjects, papers };
 }
 
 const group = (list, by) => { const g = new Map(); for (const x of list) { if (!g.has(x[by])) g.set(x[by], []); g.get(x[by]).push(x.v); } return g; };
@@ -99,6 +99,47 @@ function summary(mine, exams, grading) {
   if (change != null && change <= -FALL) flags.push({ kind: 'fall', text: `Fell ${Math.abs(change)} points` });
   if (change != null && change >= FALL) flags.push({ kind: 'rise', text: `Rose ${change} points` });
   return { scores, avg, grade: avg == null ? null : grading.of(avg), change, weekly, weak, flags };
+}
+
+// Topic marks (2026-12-08): from the questions that carry a topic, this pupil beside the class, paper by paper.
+async function topicMarks(paperIds, studentId) {
+  if (!paperIds.length) return new Map();
+  const questions = await db('academic_exam_questions').whereIn('paper_id', paperIds).whereNotNull('topic').where('topic', '<>', '').orderBy('sn').select('paper_id', 'sn', 'topic', 'max_marks');
+  if (!questions.length) return new Map();
+  const byPaper = new Map();
+  for (const q of questions) { if (!byPaper.has(q.paper_id)) byPaper.set(q.paper_id, []); byPaper.get(q.paper_id).push(q); }
+  const rows = await db('academic_exam_marks').whereIn('paper_id', [...byPaper.keys()]).where('absent', false).select('paper_id', 'student_id', 'question_marks');
+  const out = new Map(); // paper -> topic -> { got, max, classGot, classMax }
+  for (const m of rows) {
+    for (const q of byPaper.get(m.paper_id)) {
+      const v = m.question_marks?.[q.sn];
+      if (v == null) continue;
+      if (!out.has(m.paper_id)) out.set(m.paper_id, new Map());
+      const topics = out.get(m.paper_id);
+      if (!topics.has(q.topic)) topics.set(q.topic, { got: 0, max: 0, classGot: 0, classMax: 0 });
+      const t = topics.get(q.topic);
+      t.classGot += Number(v); t.classMax += Number(q.max_marks);
+      if (m.student_id === studentId) { t.got += Number(v); t.max += Number(q.max_marks); }
+    }
+  }
+  return out;
+}
+const share = (got, max) => (max ? r1((got / max) * 100) : null);
+const topicsOut = (m) => [...(m || [])].map(([topic, t]) => ({ topic, mark: share(t.got, t.max), classAverage: share(t.classGot, t.classMax), got: r1(t.got), outOf: r1(t.max) }));
+
+// The topics the pupil is still weak in: below the pass line the last time the topic was examined.
+function weakTopicsOf(data, topics, low) {
+  const order = new Map(data.exams.map((e, i) => [e.key, i]));
+  const seen = new Map();
+  for (const p of [...data.papers].sort((a, b) => order.get(a.key) - order.get(b.key))) {
+    for (const t of topicsOut(topics.get(p.id))) {
+      if (t.mark == null) continue;
+      const id = `${p.subject_id}|${t.topic}`;
+      const was = seen.get(id);
+      seen.set(id, { subjectId: p.subject_id, subject: p.subject, topic: t.topic, mark: t.mark, classAverage: t.classAverage, exam: p.set_name || p.title, first: was ? was.first : t.mark, times: (was?.times || 0) + 1 });
+    }
+  }
+  return [...seen.values()].filter((t) => t.mark < low).sort((a, b) => a.mark - b.mark);
 }
 
 function rankBy(list) {
@@ -151,19 +192,47 @@ router.get('/export.xlsx', requirePage('pupils'), async (req, res) => {
   rows: d.pupils.map((p) => ({ ...p, ...p.scores, note: p.flags.map((f) => f.text).join('; ') })) }]);
 });
 
-router.get('/:id', requirePage('pupils'), async (req, res) => {
+// The pupil asked for, with the class in which his/her marks of the year were written.
+async function pupilOf(req) {
   const schoolId = await schoolOf(req);
   const { year, years } = await yearOf(req, schoolId);
   const grading = await gradingOf(schoolId);
   const stu = await db('students').where({ id: Number(req.params.id) || 0, school_id: schoolId }).first('id', 'full_name', 'admission_no', 'sex', 'status', 'class_id', 'note');
   if (!stu) throw new HttpError(404, 'Pupil not found.');
-  // The class in which this pupil's marks of the year were written (the one with the most papers).
+  // The class with the most papers of this pupil in the year.
   const in_ = await papersQuery(req.user, schoolId, year).join('academic_exam_marks as m', 'm.paper_id', 'p.id').where('m.student_id', stu.id)
     .groupBy('p.class_id').orderByRaw('count(*) desc').select('p.class_id');
   const classId = in_[0]?.class_id || stu.class_id;
   if (req.user.role === 'teacher' && !in_.length && !(await db('class_subjects').where({ class_id: stu.class_id, teacher_id: req.user.id, active: true }).first('id'))) {
     throw new HttpError(404, 'Pupil not found in your classes.');
   }
+  return { schoolId, year, years, grading, stu, classId };
+}
+
+// One exam of one pupil: every subject paper, with the topics of its questions.
+router.get('/:id/exam', requirePage('pupils'), async (req, res) => {
+  const { schoolId, year, grading, stu, classId } = await pupilOf(req);
+  const data = await classMarks(req.user, schoolId, year, classId);
+  const exam = data.exams.find((e) => e.key === req.query.exam);
+  if (!exam) throw new HttpError(404, 'This exam has no marks for the class.');
+  const papers = data.papers.filter((p) => p.key === exam.key);
+  const [rows, topics] = await Promise.all([
+    db('academic_exam_marks').whereIn('paper_id', papers.map((p) => p.id)).select('paper_id', 'student_id', 'percent', 'total', 'absent'),
+    topicMarks(papers.map((p) => p.id), stu.id),
+  ]);
+  const out = papers.map((p) => {
+    const all = rows.filter((m) => m.paper_id === p.id && !m.absent && m.percent != null);
+    const mine = rows.find((m) => m.paper_id === p.id && m.student_id === stu.id);
+    const mark = mine && !mine.absent && mine.percent != null ? r1(Number(mine.percent)) : null;
+    return { paperId: p.id, subject: p.subject, mark, absent: !!mine?.absent, grade: mark == null ? null : grading.of(mark),
+      classAverage: mean(all.map((m) => Number(m.percent))), position: mark == null ? null : all.filter((m) => Number(m.percent) > Number(mine.percent)).length + 1, of: all.length,
+      topics: topicsOut(topics.get(p.id)) };
+  }).filter((p) => p.mark != null || p.absent).sort((a, b) => a.subject.localeCompare(b.subject));
+  res.json({ exam, low: grading.low, subjects: out, average: mean(out.map((p) => p.mark).filter((v) => v != null)) });
+});
+
+router.get('/:id', requirePage('pupils'), async (req, res) => {
+  const { schoolId, year, years, grading, stu, classId } = await pupilOf(req);
   const data = await classMarks(req.user, schoolId, year, classId);
   const classes = new Map((await db('classes').whereIn('id', [classId, stu.class_id].filter(Boolean)).select('id', 'name', 'short_name', 'stream')).map((c) => [c.id, classLabel(c)]));
   const everyone = rankBy([...data.marks].map(([id, m]) => ({ id, name: String(id), ...summary(m, data.exams, grading) })));
@@ -179,7 +248,8 @@ router.get('/:id', requirePage('pupils'), async (req, res) => {
     const classAvg = mean(everyone.map((x) => mean((data.marks.get(x.id) || []).filter((m) => m.subjectId === s.id).map((m) => m.v))).filter((v) => v != null));
     return { ...s, scores: one.scores, avg: one.avg, grade: one.grade, change: one.change, weekly: one.weekly, classAverage: classAvg };
   }).filter((s) => s.avg != null);
-  res.json({ year, years, low: grading.low,
+  const weakTopics = weakTopicsOf(data, await topicMarks(data.papers.map((p) => p.id), stu.id), grading.low);
+  res.json({ year, years, low: grading.low, weakTopics,
     pupil: { id: stu.id, name: stu.full_name, admissionNo: stu.admission_no, sex: stu.sex, classThen: classes.get(classId) || '', classNow: stu.status === 'active' ? classes.get(stu.class_id) || '' : null,
       note: stu.status === 'active' ? null : stu.note },
     avg: me.avg, grade: me.grade, change: me.change, weekly: me.weekly, position: me.position || null, of: everyone.length, flags: me.flags, exams, subjects,

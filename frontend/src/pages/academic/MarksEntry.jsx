@@ -80,6 +80,19 @@ export default function MarksEntry({ paperId, onClose, onSaved }) {
       await load(); onSaved?.();
     } catch (e) { toast(e.message); } finally { setBusy(false); }
   };
+  const file = useRef(null);
+  const upload = async (f) => {
+    if (!f) return;
+    if (dirty && !window.confirm('The marks you typed are not saved. Upload the Excel file anyway?')) return;
+    setBusy(true); setError('');
+    try {
+      const r = await fetch(`/api/academic/papers/${paperId}/upload`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name) }, body: f });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Upload failed');
+      toast(`Excel: ${d.saved} student${d.saved === 1 ? '' : 's'} changed, ${d.unchanged} left as before`);
+      await load(); onSaved?.();
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
   const close = () => { if (dirty && !window.confirm('Close without saving the marks you typed?')) return; onClose(); };
 
   const p = data?.paper;
@@ -97,6 +110,9 @@ export default function MarksEntry({ paperId, onClose, onSaved }) {
             <input type="search" placeholder="Find a student" aria-label="Find a student" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 260 }} />
             <span className="muted small">Halves and decimals are allowed, for example 7.5. Tick Absent for a student who missed the paper. Enter moves down.</span>
             {noMarksYet && <button className="btn sm" onClick={() => setEditQs(true)}>Questions: {data.questions.length}, out of {p.totalMarks}</button>}
+            <a className="btn sm" href={`/api/academic/papers/${paperId}/template.xlsx`}>Download Excel</a>
+            {data.canEdit && <Btn className="sm" busy={busy} onClick={() => { file.current.value = ''; file.current.click(); }}>Upload Excel</Btn>}
+            <input ref={file} type="file" accept=".xlsx" aria-label="Excel file of marks" style={{ display: 'none' }} onChange={(e) => upload(e.target.files?.[0])} />
             {!data.canEdit && <span className="pill">View only{p.status === 'released' ? ': released' : ''}</span>}
           </div>
           <div className="tw" ref={grid}>
@@ -122,13 +138,13 @@ export default function MarksEntry({ paperId, onClose, onSaved }) {
           </div>
         </div>
       )}
-      {editQs && <QuestionsEditor paperId={paperId} questions={data.questions} onClose={() => setEditQs(false)} onSaved={() => { setEditQs(false); load(); onSaved?.(); }} />}
+      {editQs && <QuestionsEditor paperId={paperId} questions={data.questions} topicList={data.topicList || []} onClose={() => setEditQs(false)} onSaved={() => { setEditQs(false); load(); onSaved?.(); }} />}
     </Modal>
   );
 }
 
 // The questions of a paper and their marks, set before any mark is typed. One line for a paper marked as a whole.
-function QuestionsEditor({ paperId, questions, onClose, onSaved }) {
+function QuestionsEditor({ paperId, questions, topicList, onClose, onSaved }) {
   const toast = useToast();
   const [list, setList] = useState(questions.map((q) => ({ name: q.name || '', max: String(q.max), topic: q.topic || '' })));
   const [busy, setBusy] = useState(false);
@@ -148,17 +164,18 @@ function QuestionsEditor({ paperId, questions, onClose, onSaved }) {
       <span className="muted small" style={{ marginRight: 'auto' }}>Out of {Math.round(total * 100) / 100}</span>
       <button className="btn" onClick={onClose}>Cancel</button>
       <Btn className="p" busy={busy} onClick={save}>Save questions</Btn></>}>
-      <p className="muted small">Write each question (or section) and its marks. They cannot be changed after the first marks are typed.</p>
+      <p className="muted small">Write each question (or section) and its marks. They cannot be changed after the first marks are typed. Give each question its topic, so that each pupil's weak topics show in Pupil progress.</p>
+      <datalist id="paper-topics">{topicList.map((t) => <option key={t} value={t} />)}</datalist>
       <ErrorNote error={error} />
       <div className="tw">
         <table>
-          <thead><tr><th>#</th><th>Question or section</th><th>Marks</th><th>Topic (optional)</th><th /></tr></thead>
+          <thead><tr><th>#</th><th>Question or section</th><th>Marks</th><th>Topic</th><th /></tr></thead>
           <tbody>{list.map((q, i) => (
             <tr key={i}>
               <td className="muted">Q{i + 1}</td>
               <td><input aria-label={`Question ${i + 1} name`} value={q.name} maxLength={120} placeholder={`Question ${i + 1}`} onChange={(e) => change(i, 'name', e.target.value)} /></td>
               <td><input aria-label={`Question ${i + 1} marks`} inputMode="decimal" value={q.max} style={{ width: 70 }} onChange={(e) => change(i, 'max', e.target.value)} /></td>
-              <td><input aria-label={`Question ${i + 1} topic`} value={q.topic} maxLength={160} onChange={(e) => change(i, 'topic', e.target.value)} /></td>
+              <td><input aria-label={`Question ${i + 1} topic`} list="paper-topics" value={q.topic} maxLength={160} onChange={(e) => change(i, 'topic', e.target.value)} /></td>
               <td>{list.length > 1 && <button className="btn sm" aria-label={`Remove question ${i + 1}`} onClick={() => setList((l) => l.filter((_, j) => j !== i))}>Remove</button>}</td>
             </tr>))}</tbody>
         </table>

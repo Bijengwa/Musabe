@@ -128,7 +128,7 @@ async function paperAccess(req,id){const p=await db('academic_exam_papers').wher
 router.get('/papers', requirePage('marks'), async(req,res)=>{const school=await scopedSchool(req,req.query.school);let q=db('academic_exam_papers as p').join('classes as c','c.id','p.class_id').join('academic_subjects as s','s.id','p.subject_id').leftJoin('users as u','u.id','p.teacher_id').leftJoin('users as k','k.id','p.checked_by').leftJoin('users as a','a.id','p.released_by').where('p.school_id',school);if(req.user.role==='teacher')q=q.where('p.teacher_id',req.user.id);const rows=await q.select('p.*','c.short_name','c.stream','s.name as subject','u.full_name as teacher','k.full_name as checker','a.full_name as approver').orderBy('p.year','desc').orderBy('p.term').orderBy('p.id','desc');res.json({papers:rows.map(p=>({id:p.id,classId:p.class_id,className:[p.short_name,p.stream].filter(Boolean).join(' '),subject:p.subject,teacher:p.teacher,year:p.year,term:p.term,title:p.title,examDate:p.exam_date,totalMarks:Number(p.total_marks),status:p.status,checkedBy:p.checker,approvedBy:p.approver}))});});
 router.post('/papers', requirePage('marks','f'), async(req,res)=>{if(!['acad','head','super','director'].includes(req.user.role))throw new HttpError(403,'Only the Academic Master creates exam papers.');const school=await scopedSchool(req,req.body.schoolId);const classId=int(req.body.classId,1,2147483647,'Class');const subjectId=int(req.body.subjectId,1,2147483647,'Subject');const teacherId=req.body.teacherId?int(req.body.teacherId,1,2147483647,'Teacher'):null;const [c,s]=await Promise.all([db('classes').where({id:classId,school_id:school}).first(),db('academic_subjects').where({id:subjectId}).first()]);if(!c||!s)throw new HttpError(400,'Class or subject not found.');const {qs,total}=questionsOf(req.body.questions);const title=clean(req.body.title,160);if(title.length<3)throw new HttpError(400,'Write the exam title.');const paper=await db.transaction(async trx=>{const [p]=await trx('academic_exam_papers').insert({school_id:school,class_id:classId,subject_id:subjectId,teacher_id:teacherId,year:int(req.body.year||new Date().getFullYear(),2000,2100,'Year'),term:int(req.body.term||1,1,2,'Term'),title,exam_date:req.body.examDate||null,total_marks:total,created_by:req.user.id,status:'draft'}).returning('*');await trx('academic_exam_questions').insert(qs.map(q=>({paper_id:p.id,sn:q.sn,name:q.name,max_marks:q.max,topic:q.topic})));return p});await audit(req,'academic.paper',`${title}: ${qs.length} questions, total ${total}`,{schoolId:school,detail:{paperId:paper.id}});res.status(201).json({paper:{id:paper.id,title,status:paper.status,totalMarks:total,questions:qs}});});
 
-router.get('/papers/:id/template.xlsx', requirePage('marks'), async(req,res)=>{const p=await paperAccess(req,req.params.id);const qs=await db('academic_exam_questions').where({paper_id:p.id}).orderBy('sn');const students=await db('students').where({school_id:p.school_id,class_id:p.class_id,status:'active'}).orderBy('full_name');const cols=[{header:'S/N',key:'sn',type:'int',width:6},{header:'Admission No.',key:'admissionNo',width:18},{header:'Student name',key:'name',width:28},...qs.map(q=>({header:`Q${q.sn} (${Number(q.max_marks)})`,key:`q${q.sn}`,type:'mark',width:12}))];await sendExcel(res,`marks-${p.title}-${p.id}`,[{name:'Marks',title:`${p.title}: enter one mark per question. A pupil who missed the paper: write ABS (or leave the row blank).`,columns:cols,rows:students.map((s,i)=>({sn:i+1,admissionNo:s.admission_no,name:s.full_name,...Object.fromEntries(qs.map(q=>[`q${q.sn}`,null]))})),notes:['Enter the marks of each question. Halves and decimals are allowed (for example 7.5), at most 2 decimal places. Never enter more than the number in brackets.','Do not change the Admission No. or Student name columns.','Upload this file back on Exam sets & marks.']}])});
+router.get('/papers/:id/template.xlsx', requirePage('marks'), async(req,res)=>{const p=await paperAccess(req,req.params.id);const qs=await db('academic_exam_questions').where({paper_id:p.id}).orderBy('sn');const students=await pupilsOfPaper(p);const saved=new Map((await db('academic_exam_marks').where({paper_id:p.id})).map(m=>[m.student_id,m]));const cell=(s,q)=>{const m=saved.get(s.id);if(!m)return null;if(m.absent)return 'ABS';const v=m.question_marks?.[q.sn];return v==null?null:Number(v)};const cols=[{header:'S/N',key:'sn',type:'int',width:6},{header:'Admission No.',key:'admissionNo',width:18},{header:'Student name',key:'name',width:28},...qs.map(q=>({header:`Q${q.sn} (${Number(q.max_marks)})`,key:`q${q.sn}`,type:'mark',width:12}))];await sendExcel(res,`marks-${p.title}-${p.id}`,[{name:'Marks',title:`${p.title}: enter one mark per question. A pupil who missed the paper: write ABS (or leave the row blank).`,columns:cols,rows:students.map((s,i)=>({sn:i+1,admissionNo:s.admission_no,name:s.full_name,...Object.fromEntries(qs.map(q=>[`q${q.sn}`,cell(s,q)]))})),notes:['Marks already saved are filled in. Change what is wrong, add what is missing, then upload the file: only the changed pupils are updated. An empty row never removes saved marks.','Enter the marks of each question. Halves and decimals are allowed (for example 7.5), at most 2 decimal places. Never enter more than the number in brackets.','Do not change the Admission No. or Student name columns.','Upload this file back on Exam sets & marks.']}])});
 
 router.post('/papers/:id/upload', requirePage('marks','f'), uploadLimit, express.raw({ type:()=>true, limit:'5mb' }), async(req,res)=>{
   const p=await paperAccess(req,req.params.id);
@@ -142,7 +142,7 @@ router.post('/papers/:id/upload', requirePage('marks','f'), uploadLimit, express
   const header=raw.rows[headerRow]?.cells||[];
   const columnOf=(sn)=>header.findIndex(h=>new RegExp(`^Q${sn}(\\s|\\(|$)`,`i`).test(String(h).trim()));
   if(header.length<3)throw new HttpError(400,'This file does not contain the marks template columns.');
-  const byAdm=new Map(students.map(s=>[s.admission_no.toLowerCase(),s])); const saved=[];const mins=await PG.minsOf(p.school_id);
+  const byAdm=new Map(students.map(s=>[s.admission_no.toLowerCase(),s])); let saved=0; let unchanged=0;const mins=await PG.minsOf(p.school_id);
   await db.transaction(async trx=>{
     for(const line of raw.rows.slice(headerRow+1)){
       const admission=clean(line.cells[1],20).toLowerCase(); if(!admission)continue;
@@ -150,21 +150,40 @@ router.post('/papers/:id/upload', requirePage('marks','f'), uploadLimit, express
       const qm={}; let total=0;
       // A pupil who missed the paper: ABS in a mark box, or the whole row left blank.
       const cells=qs.map(q=>{const ci=columnOf(q.sn);return ci>=0?line.cells[ci]:''});
-      let absent=cells.some(v=>/^s*abs/i.test(String(v??'')))||cells.every(v=>!String(v??'').trim());
+      const blank=cells.every(v=>!String(v??'').trim());
+      const old=await trx('academic_exam_marks').where({paper_id:p.id,student_id:student.id}).first();
+      if(blank&&old){unchanged+=1;continue;}   // an empty row never removes saved marks
+      const absent=blank||cells.some(v=>/^\s*abs/i.test(String(v??'')));
       for(const [i,q] of qs.entries()){const n=absent?null:markValue(cells[i],q.max_marks,`Row ${line.row}, Q${q.sn}`);qm[q.sn]=n;if(n!=null)total+=n}
       total=r2(total);
+      if(old&&old.absent===absent&&qs.every(q=>{const was=old.question_marks?.[q.sn];return (was==null?null:Number(was))===qm[q.sn]})){unchanged+=1;continue;}
       const pct=absent?null:p.total_marks?total/Number(p.total_marks)*100:0;
       const row={question_marks:JSON.stringify(qm),total,percent:pct,grade:absent?null:grade(pct,mins),absent};
-      await trx('academic_exam_marks').insert({paper_id:p.id,student_id:student.id,...row,entered_by:req.user.id}).onConflict(['paper_id','student_id']).merge({...row,corrected_by:req.user.id,corrected_at:trx.fn.now(),updated_at:trx.fn.now()});saved.push(student.full_name);
+      await trx('academic_exam_marks').insert({paper_id:p.id,student_id:student.id,...row,entered_by:req.user.id}).onConflict(['paper_id','student_id']).merge({...row,corrected_by:req.user.id,corrected_at:trx.fn.now(),updated_at:trx.fn.now()});saved+=1;
     }
+    if(!saved)return;
     await trx('academic_exam_papers').where({id:p.id,status:'draft'}).update({status:'marks_pending'});
     await trx('academic_exam_papers').where({id:p.id}).update(UNCHECKED);
   });
-  await audit(req,'academic.marks',`Marks uploaded for ${p.title}: ${saved.length} students`,{schoolId:p.school_id,detail:{paperId:p.id}});res.json({saved:saved.length});
+  await audit(req,'academic.marks',`Marks uploaded for ${p.title}: ${saved} students`,{schoolId:p.school_id,detail:{paperId:p.id}});res.json({saved,unchanged});
 });
 
 router.get('/exam-timetable', requirePage('year'), async(req,res)=>{const school=await scopedSchool(req,req.query.school);const year=int(req.query.year||new Date().getFullYear(),2000,2100,'Year');const term=int(req.query.term||1,1,2,'Term');const rows=await db('academic_exam_timetable as e').join('classes as c','c.id','e.class_id').join('academic_subjects as s','s.id','e.subject_id').where('e.school_id',school).where({'e.year':year,'e.term':term}).select('e.*','c.short_name','c.stream','s.name as subject').orderBy('e.exam_date').orderBy('e.starts_at');res.json({year,term,entries:rows.map(r=>({id:r.id,className:[r.short_name,r.stream].filter(Boolean).join(' '),subject:r.subject,paperId:r.paper_id,title:r.title,date:r.exam_date,startsAt:r.starts_at,endsAt:r.ends_at,venue:r.venue,invigilatorIds:r.invigilator_ids}))});});
 router.post('/exam-timetable', requirePage('year','f'), async(req,res)=>{if(!['acad','head','super','director'].includes(req.user.role))throw new HttpError(403,'Only the Academic Master or Head Master creates the exam timetable.');const school=await scopedSchool(req,req.body.schoolId);const classId=int(req.body.classId,1,2147483647,'Class');const subjectId=int(req.body.subjectId,1,2147483647,'Subject');const cls=await db('classes').where({id:classId,school_id:school}).first();const subject=await db('academic_subjects').where({id:subjectId}).first();if(!cls||!subject)throw new HttpError(400,'Class or subject not found.');const date=clean(req.body.examDate,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new HttpError(400,'Choose a valid exam date.');const year=int(req.body.year||new Date().getFullYear(),2000,2100,'Year');if(!date.startsWith(year+'-'))throw new HttpError(400,`The exam date ${date} is not in ${year}. Correct the date or the year.`);const title=clean(req.body.title,160)||`${subject.name} Exam`;const invigilators=Array.isArray(req.body.invigilatorIds)?req.body.invigilatorIds.map(Number).filter(Number.isInteger).join(','):'';let row;try{[row]=await db('academic_exam_timetable').insert({school_id:school,class_id:classId,subject_id:subjectId,paper_id:req.body.paperId?int(req.body.paperId,1,2147483647,'Paper'):null,year,term:int(req.body.term||1,1,2,'Term'),title,exam_date:date,starts_at:req.body.startsAt||null,ends_at:req.body.endsAt||null,venue:clean(req.body.venue,120)||null,invigilator_ids:invigilators||null,created_by:req.user.id}).returning('*')}catch(e){if(e.code==='23505')throw new HttpError(409,'This subject already has an exam slot for this class and date.');throw e}await audit(req,'academic.exam.timetable',`${title}: ${cls.short_name}${cls.stream?' '+cls.stream:''}, ${date}`,{schoolId:school,detail:{examTimetableId:row.id,classId,subjectId}});res.status(201).json({entry:row});});
+
+// The pupils on a paper. A released paper keeps the pupils who sat it, even after they move up a class.
+function pupilsOfPaper(p) {
+  const q = db('students').where({ school_id: p.school_id }).orderBy('full_name');
+  return p.status === 'released' ? q.whereIn('id', db('academic_exam_marks').where({ paper_id: p.id }).select('student_id')) : q.where({ class_id: p.class_id, status: 'active' });
+}
+
+// Topics to offer when writing the questions: those used before in this subject and level, then the syllabus.
+async function topicList(p, cls, subject) {
+  const used = await db('academic_exam_questions as q').join('academic_exam_papers as e', 'e.id', 'q.paper_id')
+    .where({ 'e.school_id': p.school_id, 'e.subject_id': p.subject_id }).whereNotNull('q.topic').distinct('q.topic').limit(100);
+  const syllabus = subject ? (await require('./class-subjects').topicsFor(subject, cls?.level)).topics.map((t) => String(t.text || t.main_text || '').slice(0, 160)) : [];
+  return [...new Set([...used.map((x) => x.topic), ...syllabus].filter(Boolean))].slice(0, 150);
+}
 
 // Marks on the screen (2026-12-08): the whole class with one box per question, no Excel needed.
 // GET gives the students of the class and the marks saved so far; PUT saves the rows sent (same rules as the Excel upload).
@@ -173,7 +192,7 @@ router.get('/papers/:id/marks', requirePage('marks'), async (req, res) => {
   if (req.user.role === 'teacher' && p.teacher_id !== req.user.id) throw new HttpError(403, 'This is not your subject paper.');
   const [qs, students, marks, cls, subject] = await Promise.all([
     db('academic_exam_questions').where({ paper_id: p.id }).orderBy('sn'),
-    db('students').where({ school_id: p.school_id, class_id: p.class_id, status: 'active' }).orderBy('full_name'),
+    pupilsOfPaper(p),
     db('academic_exam_marks').where({ paper_id: p.id }),
     db('classes').where({ id: p.class_id }).first(),
     db('academic_subjects').where({ id: p.subject_id }).first(),
@@ -183,6 +202,7 @@ router.get('/papers/:id/marks', requirePage('marks'), async (req, res) => {
     paper: { id: p.id, title: p.title, status: p.status, totalMarks: Number(p.total_marks), term: p.term, year: p.year,
       className: [cls?.short_name, cls?.stream].filter(Boolean).join(' '), subject: subject?.name || '' },
     questions: qs.map((q) => ({ sn: q.sn, name: q.name, max: Number(q.max_marks), topic: q.topic })),
+    topicList: await topicList(p, cls, subject),
     students: students.map((s) => {
       const m = byStudent.get(s.id);
       return { id: s.id, name: s.full_name, admissionNo: s.admission_no, marks: m ? m.question_marks : null,
