@@ -163,6 +163,12 @@ const RULES = [
   { actions: ['hpack.work_approve', 'hpack.work_return', 'hpack.work', 'hpack.give'], roles: ['teacher', 'acad', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Your holiday work', own: true },
   { actions: ['absence.alerts', 'absence.withdraw'], roles: ['second'], why: 'Absence alerts sent to parents' },
   { actions: ['pmsg.send'], roles: ['head'], why: 'A message was sent to parents' },
+  // Secondary report cards (2026-12-08): the Head Master hears of cards to approve; the Academic Master when they are out.
+  { actions: ['seccard.generate'], roles: ['head'], why: 'Secondary report cards to approve' },
+  { actions: ['seccard.release'], roles: ['acad'], why: 'Secondary report cards released' },
+  // Secondary report cards (2026-12-08): the Head Master hears of cards to approve; the Academic Master when they are out.
+  { actions: ['seccard.generate'], roles: ['head'], why: 'Secondary report cards to approve' },
+  { actions: ['seccard.release'], roles: ['acad'], why: 'Secondary report cards released' },
   { actions: ['hpack.new'], roles: ['teacher', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Holiday packages to prepare' },
 ];
 
@@ -216,6 +222,7 @@ const LINKS = [
   [/^hpack\./, ['holiday', '/holiday']],
   [/^absence\./, ['rollcall', '/rollcall']],
   [/^pmsg\./, ['messages', '/messages']],
+  [/^seccard\./, ['academics', '/academics?tab=secondary']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],

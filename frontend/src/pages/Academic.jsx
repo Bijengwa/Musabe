@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
 import { useSchools, useScope } from '../layout/scope';
 import PrimaryReportCard from './PrimaryReportCard';
+import SecondaryReports from './SecondaryReports';
 import MarksEntry, { readMark } from './academic/MarksEntry';
 import TimetableGrid from './TimetableGrid';
 import MyTimetable from './MyTimetable';
@@ -12,8 +13,8 @@ import ExamGrid, { ExamMine } from './ExamGrid';
 import { Empty, ErrorNote, Icon, Modal, PageHead, Panel, SkeletonTable, useToast } from '../components/ui';
 
 export default function Academic(){
- const [tab,setTab]=useState('timetable');const {user}=useAuth();const mine=['teacher','disc','second'].includes(user.role);
- return <><PageHead title={mine?'My exams and timetable':'Academics'} sub="Subjects, syllabi, assignments, teaching timetable, teaching logs, quizzes and exam results."><div className="seg">{[['setup','Subjects & teachers'],['timetable',mine?'My timetable':'Teaching timetable'],['plans','Teaching plans'],['teaching','Teaching & quizzes'],['syllabus','Syllabus'],['examtime','Exam timetable'],['marks','Exam marks'],['reports','Primary reports']].filter(([k])=>!mine||['timetable','examtime','marks'].includes(k)).map(([k,l])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{l}</button>)}</div></PageHead>{tab==='setup'?<SubjectSetup/>:tab==='timetable'?(mine?<MyTimetable/>:<TimetableGrid/>):tab==='plans'?<Plans/>:tab==='teaching'?<Teaching/>:tab==='syllabus'?<Syllabus/>:tab==='examtime'?(mine?<ExamMine/>:<ExamGrid/>):tab==='marks'?<Papers/>:<Reports/>}</>
+ const [params]=useSearchParams();const [tab,setTab]=useState(params.get('tab')||'timetable');const {user}=useAuth();const mine=['teacher','disc','second'].includes(user.role);
+ return <><PageHead title={mine?'My exams and timetable':'Academics'} sub="Subjects, syllabi, assignments, teaching timetable, teaching logs, quizzes and exam results."><div className="seg">{[['setup','Subjects & teachers'],['timetable',mine?'My timetable':'Teaching timetable'],['plans','Teaching plans'],['teaching','Teaching & quizzes'],['syllabus','Syllabus'],['examtime','Exam timetable'],['marks','Exam marks'],['reports','Primary reports'],['secondary','Secondary reports']].filter(([k])=>!mine||['timetable','examtime','marks'].includes(k)).map(([k,l])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{l}</button>)}</div></PageHead>{tab==='setup'?<SubjectSetup/>:tab==='timetable'?(mine?<MyTimetable/>:<TimetableGrid/>):tab==='plans'?<Plans/>:tab==='teaching'?<Teaching/>:tab==='syllabus'?<Syllabus/>:tab==='examtime'?(mine?<ExamMine/>:<ExamGrid/>):tab==='marks'?<Papers/>:tab==='secondary'?<SecondaryReports/>:<Reports/>}</>
 }
 
 // Subjects of the chosen class only (each class level has its own subject list), and the class name as on paper.
