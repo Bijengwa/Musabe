@@ -43,6 +43,9 @@ const PersonCard = ({ p, onClear }) => (
 
 function Give() {
   const toast = useToast();
+  const { user } = useAuth();
+  const kitchen = user.role === 'storekeeper';
+  const [place, setPlace] = useState('Kitchen');
   const [person, setPerson] = useState(null);
   const [cart, setCart] = useState([]);
   const [note, setNote] = useState('');
@@ -86,8 +89,14 @@ function Give() {
   };
   return (
     <>
-      <Panel title="1. Scan" sub="the person's ID card, then each thing">
+      <Panel title="1. Scan" sub={kitchen ? 'Food from the main store goes to a place, usually the kitchen.' : 'the person\'s ID card, then each thing'}>
         <ScanBox onScan={onScan} busy={busy} />
+        {kitchen && (
+          <div className="filters" style={{ marginTop: 10 }}>
+            <label>Place <input value={place} onChange={(e) => setPlace(e.target.value)} /></label>
+            <button type="button" className="btn sm" onClick={() => setPerson({ type: 'place', name: place.trim() || 'Kitchen', detail: 'Main store', code: '' })}>Give to this place</button>
+          </div>
+        )}
         <div className="filters" style={{ marginTop: 10 }}>
           <button className="btn sm" onClick={() => setFind(true)}><Icon name="search" /> Find the person by name</button>
         </div>

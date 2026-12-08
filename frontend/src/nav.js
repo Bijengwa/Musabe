@@ -64,15 +64,16 @@ export const NAV = [
     { key: 'duty', label: 'Teacher on Duty', icon: 'shield', path: '/duty', ready: true },
   ] },
   { group: 'Academic', items: [
+    { key: 'acyear', label: 'Academic year', icon: 'grid', path: '/academic-year', ready: true },
     { key: 'teaching', label: 'My teaching', icon: 'pen', path: '/teaching', ready: true },
     { key: 'acadprogress', label: 'Academic progress', icon: 'trend', path: '/academic-progress', ready: true },
     { key: 'academics', label: 'Teaching & Academics', icon: 'grid', path: '/academics', ready: true },
-    { key: 'year', label: 'Year progress', icon: 'trend', path: '/year', step: 'Step 3: Academic' },
-    { key: 'watch', label: 'Students to watch', icon: 'flag', path: '/watch', step: 'Step 3: Academic' },
-    { key: 'classes', label: 'Class progress', icon: 'grid', path: '/classes', step: 'Step 3: Academic' },
-    { key: 'marks', label: 'Exam sets & marks', icon: 'pen', path: '/marks', step: 'Step 3: Academic' },
-    { key: 'bank', label: 'Question bank', icon: 'book', path: '/bank', step: 'Step 3: Academic' },
-    { key: 'support', label: 'Support plans', icon: 'heart', path: '/support', step: 'Step 3: Academic' },
+    { key: 'year', label: 'Year progress', icon: 'trend', path: '/year', ready: true },
+    { key: 'watch', label: 'Students to watch', icon: 'flag', path: '/watch', ready: true },
+    { key: 'classes', label: 'Class progress', icon: 'grid', path: '/classes', ready: true },
+    { key: 'marks', label: 'Exam sets & marks', icon: 'pen', path: '/marks', ready: true },
+    { key: 'bank', label: 'Question bank', icon: 'book', path: '/bank', ready: true },
+    { key: 'support', label: 'Support plans', icon: 'heart', path: '/support', ready: true },
   ] },
   { group: 'System', items: [
     { key: 'reports', label: 'Reports', icon: 'file', path: '/reports', ready: true },
@@ -97,6 +98,13 @@ export const MY_PAGES = [
 ];
 
 export const ADMIN_ROLES = ['super', 'director', 'adirector', 'manager', 'amanager', 'fm', 'afm', 'acc', 'aacc', 'storekeeper', 'cashier', 'mapokezi', 'secretary', 'hr'];
+// The post name follows the person: "Head Master" for a man, "Head Mistress" for a woman (gender m / f).
+export const roleLabelFor = (role, gender) => {
+  const l = ROLE_LABELS[role];
+  if (!l || !gender) return l;
+  return l.replace('Master / Mistress', gender === 'f' ? 'Mistress' : 'Master').replace('Patron / Matron', gender === 'f' ? 'Matron' : 'Patron');
+};
+
 export const ROLE_LABELS = {
   patron: 'Patron / Matron',
   super: 'Super Admin', director: 'Director', adirector: 'Assistant Director', manager: 'Manager', amanager: 'Assistant Manager',

@@ -1,5 +1,7 @@
 # Deployment notes (VPS)
 
+The Ubuntu / IONOS steps, HTTPS and the encrypted backup scripts are in [deployment-ionos.md](deployment-ionos.md). This file is the short checklist.
+
 Short checklist for putting the system on the real server. Local setup: `running-locally.md`.
 
 ## 1. Backend `.env` (production)

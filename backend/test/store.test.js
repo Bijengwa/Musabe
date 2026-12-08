@@ -24,6 +24,7 @@ let server, port, em, boys, rice, scope, student, socks, delivery;
 const cookie = (r) => (r.headers['set-cookie'] || [])[0]?.split(';')[0];
 const as = (who, method, path, body) => request({ port, method, path, body: method === 'POST' && body && typeof body === 'object' ? { pin: PIN, ...body } : body, cookie: people[who].cookie });
 const lib = async (itemId, schoolId = em.id) => (await db('stock_levels').where({ school_id: schoolId, item_id: itemId }).first())?.qty || 0;
+const main = async (itemId) => (await db('stock_levels').whereNull('school_id').where({ item_id: itemId }).first())?.qty || 0;
 
 test.before(async () => {
   if (!URL) return;
@@ -87,17 +88,20 @@ test('Order for a school: ordered → arrives and Mapokezi counts → accountant
   r = await as('keeper', 'POST', `/api/purchases/${p.id}/send`, {});
   assert.equal(r.status, 200, JSON.stringify(r.json)); assert.match(r.json.purchase.delivery.number, /^DLV\./);
   delivery = r.json.purchase.delivery;
-  assert.equal(await lib(rice.id), 0, 'stock goes up only when the librarian signs');
+  assert.equal(await lib(rice.id), 0, 'food is not in the school library');
+  assert.equal(await main(rice.id), 500, 'food stays in the main store when the purchase is sent');
   // The store-keeper prints the QR labels: 8 pieces with their own code, the rice with the item code.
   r = await as('keeper', 'GET', `/api/store/delivery-labels/${delivery.id}`);
   assert.equal(r.status, 200);
   const sc = r.json.lines.find((l) => l.returnable); assert.equal(sc.labels.length, 8); assert.match(sc.labels[0].code, /^MC\d{6}$/); assert.equal(sc.labels[0].status, 'coming');
-  assert.equal(r.json.lines.find((l) => !l.returnable).labels[0].count, 1, 'rice (kg): one label');
+  assert.equal(r.json.lines.some((l) => l.item === rice.name), false, 'food is not on the school delivery');
   assert.equal((await as('boysLib', 'GET', `/api/store/delivery-labels/${delivery.id}`)).status, 404);
   // The librarian checks and signs.
   r = await as('librarian', 'POST', `/api/stock/deliveries/${delivery.id}/confirm-all`, {});
   assert.equal(r.status, 200);
-  assert.equal(await lib(rice.id), 500); assert.equal(await lib(scope.id), 8);
+  assert.equal(await lib(rice.id), 0, 'the librarian does not receive food');
+  assert.equal(await main(rice.id), 500);
+  assert.equal(await lib(scope.id), 8);
   assert.equal(Number((await db('item_copies').where({ item_id: scope.id, status: 'in', school_id: em.id }).count('* as n'))[0].n), 8);
   await assert.rejects(db('purchases').where({ id: p.id }).update({ total: 1 }), /already decided/);
   // An order that never comes: the one who wrote it cancels it.
@@ -107,14 +111,15 @@ test('Order for a school: ordered → arrives and Mapokezi counts → accountant
   assert.equal(cx.json.purchase?.status, 'rejected', JSON.stringify(cx.json));
 });
 
-test('Issue in the library: food to the kitchen by quantity; pieces to a person by scanning; return', { skip }, async () => {
-  assert.equal((await as('keeper', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 1 }] })).status, 403, 'only the librarian gives out');
-  let r = await as('librarian', 'GET', `/api/store/scan?code=${rice.code}`);
+test('Issue food to the kitchen from the main store; the librarian does not; pieces still go to a person', { skip }, async () => {
+  assert.equal((await as('librarian', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 1 }] })).status, 403, 'food is not the librarian\'s job');
+  let r = await as('keeper', 'GET', `/api/store/scan?code=${rice.code}`);
   assert.equal(r.json.found.type, 'item'); assert.equal(r.json.found.qty, 500);
-  r = await as('librarian', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 60 }], key: `iss1${tag}` });
-  assert.equal(r.status, 201); assert.equal(await lib(rice.id), 440);
-  assert.equal((await as('librarian', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 60 }], key: `iss1${tag}` })).json.repeated, true);
-  assert.equal((await as('librarian', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 9999 }] })).status, 409, 'not more than the stock');
+  assert.equal((await as('keeper', 'POST', '/api/store/issues', { toKind: 'student', studentId: student, lines: [{ itemId: rice.id, qty: 1 }] })).status, 400, 'food goes to a place');
+  r = await as('keeper', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 60 }], key: `iss1${tag}` });
+  assert.equal(r.status, 201, JSON.stringify(r.json)); assert.equal(await main(rice.id), 440);
+  assert.equal((await as('keeper', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 60 }], key: `iss1${tag}` })).json.repeated, true);
+  assert.equal((await as('keeper', 'POST', '/api/store/issues', { toKind: 'dept', toName: 'Kitchen', lines: [{ itemId: rice.id, qty: 9999 }] })).status, 409, 'not more than the stock');
   const [c1, c2] = await db('item_copies').where({ item_id: scope.id, status: 'in' }).orderBy('id').limit(2);
   r = await as('librarian', 'POST', '/api/store/issues', { toKind: 'student', studentId: student, lines: [{ copyId: c1.id }, { copyId: c2.id }] });
   assert.equal(r.status, 201); assert.equal(await lib(scope.id), 6);
@@ -146,14 +151,14 @@ test('Sell while the library has none: allowed with a notice; the librarian cann
   assert.ok(r.json.receipts.some((x) => x.id === rec.id));
 });
 
-test('Weekly check by the librarian; the accountant confirms; ledger of the school', { skip }, async () => {
-  assert.equal((await as('keeper', 'POST', '/api/counts', { category: 'food', lines: [{ itemId: rice.id, counted: 1 }] })).status, 403, 'the store-keeper has no store to count');
-  let r = await as('librarian', 'POST', '/api/counts', { category: 'food', lines: [{ itemId: rice.id, counted: 435, note: 'one bag torn' }] });
-  assert.equal(r.status, 201); const c = r.json.count; assert.equal(c.lines[0].system, null);
+test('Weekly check of food is the main store; the accountant confirms; ledger', { skip }, async () => {
+  assert.equal((await as('librarian', 'POST', '/api/counts', { category: 'food', lines: [{ itemId: rice.id, counted: 1 }] })).status, 403, 'the librarian does not count food');
+  let r = await as('keeper', 'POST', '/api/counts', { category: 'food', lines: [{ itemId: rice.id, counted: 435, note: 'one bag torn' }] });
+  assert.equal(r.status, 201, JSON.stringify(r.json)); const c = r.json.count; assert.equal(c.lines[0].system, null);
   r = await as('aacc', 'POST', `/api/counts/${c.id}/decide`, { approve: true, note: 'bag torn, 5 kg lost' });
-  assert.equal(r.status, 200); assert.equal(await lib(rice.id), 435);
-  assert.equal((await as('acc', 'GET', '/api/counts/ledger?category=food')).status, 400, 'administration chooses a school');
-  r = await as('acc', 'GET', `/api/counts/ledger?school=${em.id}&category=food`);
+  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(await main(rice.id), 435);
+  assert.equal((await as('acc', 'GET', '/api/counts/ledger?category=food')).status, 400, 'administration chooses a school or the main store');
+  r = await as('acc', 'GET', `/api/counts/ledger?school=main&category=food`);
   const row = r.json.rows.find((x) => x.itemId === rice.id);
   assert.deepEqual([row.received, row.issued, row.corrected, row.closing, row.counted], [500, 60, -5, 435, 435]);
 });

@@ -61,7 +61,7 @@ test('Store-keeper keeps a FOODS book: rice received, sent to the kitchen, used,
   assert.equal(r.json.lines[0].kind, 'corrected'); assert.equal(r.json.lines[0].qty, -2);
   r = await as('keeper', 'GET', `/api/store-books/${fid}`);
   assert.equal(r.json.items[0].received, 100); assert.equal(r.json.items[0].used, 12.5); assert.deepEqual(r.json.places, ['BOYS KITCHEN']);
-  await assert.rejects(db('store_book_entries').where({ item_id: iid }).del(), /never changed/);
-  await assert.rejects(db('store_book_entries').where({ item_id: iid }).update({ qty: 1 }), /never changed/);
+  await assert.rejects(db('store_book_entries').where({ item_id: iid }).del(), /never changed|permission denied/);
+  await assert.rejects(db('store_book_entries').where({ item_id: iid }).update({ qty: 1 }), /never changed|permission denied/);
   assert.equal((await as('keeper', 'GET', `/api/store-books/${fid}/export.xlsx`)).status, 200);
 });

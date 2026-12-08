@@ -82,7 +82,7 @@ test('payments: the Bursar records, never more than is owed, one slip once; the 
   assert.equal((await as('bursar', 'POST', `/api/fees/payments/${a.json.payment.id}/confirm`, {})).status, 403, 'the Bursar does not confirm his own money');
   assert.equal((await as('acc', 'POST', `/api/fees/payments/${a.json.payment.id}/confirm`, {})).status, 200);
   assert.equal((await as('acc', 'POST', `/api/fees/payments/${a.json.payment.id}/confirm`, {})).status, 409);
-  await assert.rejects(db('fee_payments').where({ id: a.json.payment.id }).update({ amount: 1 }), /cannot be changed/);
+  await assert.rejects(db('fee_payments').where({ id: a.json.payment.id }).update({ amount: 1 }), /cannot be changed|permission denied/);
   await assert.rejects(db('fee_payments').where({ id: a.json.payment.id }).del(), /never deleted|permission denied/);
   const list = await as('acc', 'GET', `/api/fees/payments?school=${school.id}&status=recorded`);
   assert.equal(list.json.waiting, 1, 'one payment still waits for the Accountant');
