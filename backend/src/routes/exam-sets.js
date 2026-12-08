@@ -202,8 +202,8 @@ async function results(req) {
   const pupils = await db('students').where((w) => w.where({ class_id: cls.id, status: 'active' }).orWhereIn('id', ids)).select('id', 'full_name', 'admission_no', 'sex').orderBy('full_name');
   const secondary = isSecondary(cls.level);
   const scale = secondary ? await S.scaleOf(set.school_id) : null;
-  const primaryGrade = require('./academic').grade;
-  const gradeOf = (pct) => (secondary ? S.gradeOf(pct, scale) : { grade: primaryGrade(pct), points: null });
+  const mins = secondary ? null : await require('../lib/primary-grade').minsOf(set.school_id);
+  const gradeOf = (pct) => (secondary ? S.gradeOf(pct, scale) : { grade: require('../lib/primary-grade').gradeWith(pct, mins), points: null });
   const M = new Map(marks.map((m) => [`${m.paper_id}|${m.student_id}`, m]));
   const rows = pupils.map((st) => {
     const cells = papers.map((p) => {

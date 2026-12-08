@@ -27,7 +27,8 @@ const ABSENT = 3;        // absent without permission
 const CASES = 3;         // discipline cases in the term (or one serious / major)
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
 const r1 = (n) => Math.round(n * 10) / 10;
-const grade = (pct) => (pct >= 75 ? 'A' : pct >= 65 ? 'B' : pct >= 50 ? 'C' : pct >= 40 ? 'D' : 'E');   // same as academic.js
+const PG = require('../lib/primary-grade');
+const grade = (pct, mins) => PG.gradeWith(pct, mins);   // the school's primary grading (lib/primary-grade.js)
 const classLabel = (c) => [c.short_name || c.name, c.stream].filter(Boolean).join(' ');
 const intIn = (v, lo, hi, what) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new HttpError(400, `${what} is not valid.`); return n; };
 
@@ -99,7 +100,7 @@ async function pupilsOf(schoolId, classIds, q) {
 }
 
 const avgOf = (list) => (list.length ? r1(list.reduce((a, b) => a + b, 0) / list.length) : null);
-const gradesOf = (avgs) => { const g = { A: 0, B: 0, C: 0, D: 0, E: 0 }; for (const a of avgs) g[grade(a)] += 1; return g; };
+const gradesOf = (avgs, mins) => { const g = { A: 0, B: 0, C: 0, D: 0, E: 0 }; for (const a of avgs) g[grade(a, mins)] += 1; return g; };
 const papersSummary = (papers) => ({ total: papers.length, counted: papers.filter((p) => COUNTED.includes(p.status)).length, released: papers.filter((p) => p.status === 'released').length,
   waiting: papers.filter((p) => p.status === 'submitted').length });
 
@@ -185,7 +186,7 @@ async function coverageByClass(classIds) {
 }
 
 router.get('/classes', requirePage('classes'), async (req, res) => {
-  const schoolId = await schoolOf(req);
+  const schoolId = await schoolOf(req); const mins = await PG.minsOf(schoolId);
   const p = await periodOf(req, schoolId);
   const classes = await classesFor(req.user, schoolId);
   const ids = classes.map((c) => c.id);
@@ -197,14 +198,14 @@ router.get('/classes', requirePage('classes'), async (req, res) => {
     const n = at.reduce((a, x) => a + x.n, 0); const here = at.reduce((a, x) => a + x.here, 0);
     const cv = cov.get(c.id);
     const papers = marks.papers.filter((x) => x.class_id === c.id);
-    return { id: c.id, level: c.level, levelName: levelOf(c.level)?.name || c.level, label: classLabel(c), pupils: kids.length, withMarks: avgs.length, avg: avgOf(avgs), grades: gradesOf(avgs),
+    return { id: c.id, level: c.level, levelName: levelOf(c.level)?.name || c.level, label: classLabel(c), pupils: kids.length, withMarks: avgs.length, avg: avgOf(avgs), grades: gradesOf(avgs, mins),
       weak: avgs.filter((a) => a < LOW).length, attendance: n ? Math.round((here / n) * 100) : null, coverage: cv?.total ? Math.round((cv.done / cv.total) * 100) : null, papers: papersSummary(papers) };
   });
   res.json({ period: p, classes: rows, totals: { pupils: pupils.length, avg: avgOf(rows.filter((r) => r.avg != null).flatMap((r) => Array(r.withMarks).fill(r.avg))), papers: papersSummary(marks.papers) } });
 });
 
 router.get('/classes/:id', requirePage('classes'), async (req, res) => {
-  const schoolId = await schoolOf(req);
+  const schoolId = await schoolOf(req); const mins = await PG.minsOf(schoolId);
   const p = await periodOf(req, schoolId);
   const c = (await classesFor(req.user, schoolId)).find((x) => x.id === Number(req.params.id));
   if (!c) throw new HttpError(404, 'Class not found.');
@@ -212,7 +213,7 @@ router.get('/classes/:id', requirePage('classes'), async (req, res) => {
   const [pupils, marks, prev, att, cov] = await Promise.all([pupilsOf(schoolId, [c.id]), marksOf(schoolId, p.year, p.term, [c.id]), marksOf(schoolId, b.year, b.term, (await db('classes').where({ school_id: schoolId }).select('id')).map((x) => x.id)),
     attendanceOf(schoolId, p.from, p.to < today() ? p.to : today(), [c.id]), coverageByClass([c.id])]);
   const ranked = pupils.map((s) => { const m = marks.by.get(s.id); const a = att.get(s.id); const w = prev.by.get(s.id);
-    return { id: s.id, name: s.full_name, admissionNo: s.admission_no, sex: s.sex, avg: m?.avg ?? null, grade: m ? grade(m.avg) : null, before: w?.avg ?? null, weak: m?.weak || [],
+    return { id: s.id, name: s.full_name, admissionNo: s.admission_no, sex: s.sex, avg: m?.avg ?? null, grade: m ? grade(m.avg, mins) : null, before: w?.avg ?? null, weak: m?.weak || [],
       subjects: m ? Object.fromEntries([...m.subjects.entries()].map(([k, x]) => [k, r1(x.sum / x.n)])) : {}, attendance: a?.pct ?? null, absent: a?.absent ?? 0 }; })
     .sort((x, y) => (y.avg ?? -1) - (x.avg ?? -1) || x.name.localeCompare(y.name));
   let pos = 0; let last = null;
@@ -222,20 +223,20 @@ router.get('/classes/:id', requirePage('classes'), async (req, res) => {
     const cv = (cov.get(c.id)?.subjects || []).find((x) => x.subjectId === sid);
     const vals = ranked.map((r) => r.subjects[sid]).filter((v) => v != null);
     const papers = marks.papers.filter((x) => x.subject_id === sid);
-    return { id: sid, name: cv?.subject || papers[0]?.subject || '', teacher: cv?.teacher || null, avg: avgOf(vals), grades: gradesOf(vals), weak: vals.filter((v) => v < LOW).length,
+    return { id: sid, name: cv?.subject || papers[0]?.subject || '', teacher: cv?.teacher || null, avg: avgOf(vals), grades: gradesOf(vals, mins), weak: vals.filter((v) => v < LOW).length,
       topics: cv?.topics ?? null, topicsDone: cv?.done ?? null, coverage: cv?.pct ?? null, papers: papersSummary(papers) };
   }).sort((x, y) => x.name.localeCompare(y.name));
   res.json({ period: p, class: { id: c.id, label: classLabel(c), level: c.level, levelName: levelOf(c.level)?.name || c.level }, subjects, pupils: ranked, withMarks: ranked.filter((r) => r.avg != null).length });
 });
 
 router.get('/classes/:id/export.xlsx', requirePage('classes'), async (req, res) => {
-  const schoolId = await schoolOf(req);
+  const schoolId = await schoolOf(req); const mins = await PG.minsOf(schoolId);
   const c = (await classesFor(req.user, schoolId)).find((x) => x.id === Number(req.params.id));
   if (!c) throw new HttpError(404, 'Class not found.');
   const p = await periodOf(req, schoolId);
   const [pupils, marks, att] = await Promise.all([pupilsOf(schoolId, [c.id]), marksOf(schoolId, p.year, p.term, [c.id]), attendanceOf(schoolId, p.from, p.to, [c.id])]);
   const subj = [...new Map(marks.papers.map((x) => [x.subject_id, x.subject])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const rows = pupils.map((s) => { const m = marks.by.get(s.id); const a = att.get(s.id); const o = { name: s.full_name, adm: s.admission_no, avg: m?.avg ?? null, grade: m ? grade(m.avg) : '', att: a?.pct ?? null };
+  const rows = pupils.map((s) => { const m = marks.by.get(s.id); const a = att.get(s.id); const o = { name: s.full_name, adm: s.admission_no, avg: m?.avg ?? null, grade: m ? grade(m.avg, mins) : '', att: a?.pct ?? null };
     for (const [k] of subj) { const x = m?.subjects.get(k); o[`s${k}`] = x ? r1(x.sum / x.n) : null; } return o; }).sort((x, y) => (y.avg ?? -1) - (x.avg ?? -1));
   await sendExcel(res, `musabe-class-progress-${classLabel(c).replace(/\s+/g, '-')}-${p.year}-term${p.term}`, [{ name: 'Class progress', title: `${classLabel(c)}: term ${p.term} ${p.year}`, columns: [
     { header: 'Student', key: 'name', width: 30 }, { header: 'Adm. no', key: 'adm', width: 12 }, ...subj.map(([k, n]) => ({ header: n, key: `s${k}`, type: 'mark', width: 10 })),
@@ -244,7 +245,7 @@ router.get('/classes/:id/export.xlsx', requirePage('classes'), async (req, res) 
 
 // ---------- Year progress ----------
 router.get('/year', requirePage('year'), async (req, res) => {
-  const schoolId = await schoolOf(req);
+  const schoolId = await schoolOf(req); const mins = await PG.minsOf(schoolId);
   const now = await teaching.helpers.termOf(schoolId, today());
   const year = req.query.year ? intIn(req.query.year, 2000, 2100, 'Year') : now.year;
   const classes = await db('classes').where({ school_id: schoolId, active: true }).select('id', 'level', 'name', 'short_name', 'stream');
@@ -265,7 +266,7 @@ router.get('/year', requirePage('year'), async (req, res) => {
       const lt = kids.map((s) => att.get(s.id)).filter(Boolean); const ln = lt.reduce((a, x) => a + x.n, 0);
       return { level: lv, name: levelOf(lv)?.name || lv, pupils: kids.length, avg: avgOf(la), weak: la.filter((a) => a < LOW).length, attendance: ln ? Math.round((lt.reduce((a, x) => a + x.here, 0) / ln) * 100) : null };
     });
-    terms.push({ term, from: r.from, to: r.to, fromCalendar: r.fromCalendar, started, over: r.to < t, papers: papersSummary(marks.papers), avg: avgOf(avgs), grades: gradesOf(avgs), withMarks: avgs.length,
+    terms.push({ term, from: r.from, to: r.to, fromCalendar: r.fromCalendar, started, over: r.to < t, papers: papersSummary(marks.papers), avg: avgOf(avgs), grades: gradesOf(avgs, mins), withMarks: avgs.length,
       weak: avgs.filter((a) => a < LOW).length, attendance: n ? Math.round((here / n) * 100) : null, absent: at.reduce((a, x) => a + x.absent, 0), cards: { made: cards.made, released: cards.released }, levels });
   }
   // Attendance month by month (the whole year).

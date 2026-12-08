@@ -168,6 +168,7 @@ DECLARE
     "parent_message_children": "SELECT, INSERT",
     "parent_message_shares": "SELECT, INSERT",
     "secondary_grade_scales": "SELECT, INSERT, UPDATE",
+    "primary_grade_scales": "SELECT, INSERT, UPDATE",
     "secondary_report_cards": "SELECT, INSERT, UPDATE",
     "exam_sets":             "SELECT, INSERT, UPDATE",
     "fee_awards":            "SELECT, INSERT, UPDATE",
