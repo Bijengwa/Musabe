@@ -45,6 +45,7 @@ const skip = !URL && 'set TEST_DATABASE_URL to run database tests';
 if (URL) process.env.DATABASE_URL = URL;
 const app = URL ? require('../src/server') : null;
 const db = URL ? require('../src/db') : null;
+const { ensureSchoolSubjects } = URL ? require('../src/lib/subjects') : {};
 const { listen, request } = require('./helpers');
 
 const tag = `c${Date.now().toString(36)}`;
@@ -68,6 +69,12 @@ test.before(async () => {
 test.after(async () => { if (URL) { server.close(); await db.destroy(); } });
 
 test('closing 2027 graduates Standard Six and Standard Seven, and 2028 does not open Standard Seven', { skip }, async () => {
+  // Schools are seeded after migrations, so the built-in subjects are written here.
+  // Opening a class does the same thing. Another test must not have to run first.
+  for (const code of ['pre', 'boys']) {
+    const row = await db('schools').where({ code }).first('id');
+    await ensureSchoolSubjects(db, row.id, code);
+  }
   const pre = await db('schools').where({ code: 'pre' }).first('id');
   const hist = await db('academic_subjects').where({ school_id: pre.id, level: 'P6', short_name: 'HIST' }).first();
   const arts = await db('academic_subjects').where({ school_id: pre.id, level: 'P6', short_name: 'A&S' }).first();
