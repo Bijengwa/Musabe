@@ -1,6 +1,7 @@
 require('dotenv').config({ quiet: true });
 const express = require('express');
 const cookieParser = require('cookie-parser');
+const compression = require('compression');
 const db = require('./db');
 const { loadUser, requireAuth } = require('./auth/session');
 const realtime = require('./realtime');
@@ -17,6 +18,9 @@ app.set('trust proxy', trustProxy);
 app.disable('x-powered-by');
 app.use(guard.headers);
 app.use('/api', guard.sameOrigin);
+// Replies are sent gzip-compressed (a class list of 2,000 pupils: about 1.9 MB becomes about 0.2 MB). Not the live
+// updates stream (/api/events), which must reach the page at once.
+app.use(compression({ threshold: 2048, filter: (req, res) => !req.path.startsWith('/api/events') && compression.filter(req, res) }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 

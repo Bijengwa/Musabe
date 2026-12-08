@@ -99,8 +99,11 @@ test('Super Admin registers staff from Excel; usernames are made by the system',
   const ExcelJS = require('exceljs');
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Staff');
   ws.addRow(['Full name', 'Role', 'School', 'Phone']);
-  ws.addRow([`Mary John Mushi${tag}`, 'Teacher', school.short_name, '0712345678']);
-  ws.addRow([`Mary Peter Mushi${tag}`, 'Teacher', school.short_name, '']);
+  // Every staff account needs its own phone number (2026-12-08).
+  const phone = (n) => `07${String(Date.now() + n).slice(-8)}`;
+  ws.addRow([`Mary John Mushi${tag}`, 'Teacher', school.short_name, phone(1)]);
+  ws.addRow([`Mary Peter Mushi${tag}`, 'Teacher', school.short_name, phone(2)]);
+  ws.addRow([`Anna Peter Mushi${tag}`, 'Teacher', school.short_name, '']);
   ws.addRow(['Ash', 'Bursar', school.short_name, '']);
   ws.addRow([`Joseph Kim${tag}`, 'Wizard', school.short_name, '']);
   ws.addRow([`Neema Paul Lyimo${tag}`, 'Teacher', 'No Such School', '']);
@@ -110,7 +113,7 @@ test('Super Admin registers staff from Excel; usernames are made by the system',
   assert.equal((await post('head', '')).status, 403);
   const chk = await post('super', '?check=1');
   assert.equal(chk.status, 200, JSON.stringify(chk.json));
-  assert.equal(chk.json.ok, 2); assert.equal(chk.json.errors.length, 4);
+  assert.equal(chk.json.ok, 2); assert.equal(chk.json.errors.length, 5, 'four wrong rows and one without a phone');
   assert.equal(await db('users').whereILike('full_name', `Mary%${tag}`).count({ n: '*' }).first().then((r) => Number(r.n)), 0, 'a check saves nothing');
   const r = await post('super', '');
   assert.equal(r.status, 201);
