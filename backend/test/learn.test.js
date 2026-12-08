@@ -2,11 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
-const { mapRows } = require('../src/lib/bsmart');
 
+// Set the database before any app module. bsmart pulls in the database client,
+// and that client reads DATABASE_URL once, the first time it is loaded.
 const URL = process.env.TEST_DATABASE_URL;
 const skip = !URL && 'set TEST_DATABASE_URL to run database tests';
 if (URL) process.env.DATABASE_URL = URL;
+const { mapRows } = require('../src/lib/bsmart');
 const app = URL ? require('../src/server') : null;
 const db = URL ? require('../src/db') : null;
 const { listen, request } = require('./helpers');
