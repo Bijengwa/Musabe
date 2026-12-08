@@ -2,12 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
-const { destination } = require('../src/lib/academic-year');
-const { levelsFor } = require('../src/lib/levels');
 
+// academic-year.js loads the database client. Set the test URL before that import.
 const URL = process.env.TEST_DATABASE_URL;
 const skip = !URL && 'set TEST_DATABASE_URL to run database tests';
 if (URL) process.env.DATABASE_URL = URL;
+const { destination } = require('../src/lib/academic-year');
+const { levelsFor } = require('../src/lib/levels');
 const app = URL ? require('../src/server') : null;
 const db = URL ? require('../src/db') : null;
 const { listen, request } = require('./helpers');

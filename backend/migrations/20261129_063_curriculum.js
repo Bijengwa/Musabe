@@ -1,9 +1,7 @@
 // Curriculum for 2027: subject names and flags, periods per week, last-class rules stay in code,
 // 2027 terms as an editable default, grading presets, and continuous assessment.
-const { ensureSchoolSubjects } = require('../src/lib/subjects');
-const {
-  TERMS_2027, TERMS_2027_NOTE, CA_WEIGHTS, GRADING_PRESETS, LANGUAGE_SSNA_NOTE, HISTORY_42_NOTE,
-} = require('../src/lib/curriculum');
+const { loadSchoolCurriculum } = require('../src/lib/subjects');
+const { GRADING_PRESETS, HISTORY_42_NOTE } = require('../src/lib/curriculum');
 
 const SECONDARY_BOOKS = [
   ['SEC-MATHS', 'Mathematics Form I–IV', '02-Secondary/Mathematics.pdf'],
@@ -141,25 +139,7 @@ exports.up = async (knex) => {
   }
 
   for (const school of await knex('schools').select('id', 'code')) {
-    await knex('school_curriculum_settings').insert({ school_id: school.id, language_counts_note: LANGUAGE_SSNA_NOTE }).onConflict('school_id').ignore();
-    for (const w of CA_WEIGHTS) {
-      await knex('assessment_weights').insert({ school_id: school.id, component: w.component, weight: w.weight, official_weight: w.weight, note: w.note }).onConflict(['school_id', 'component']).ignore();
-    }
-    let year = await knex('academic_years').where({ school_id: school.id, year: 2027 }).first();
-    if (!year) {
-      const [made] = await knex('academic_years').insert({ school_id: school.id, year: 2027, status: 'planned' }).returning('*');
-      year = made;
-    }
-    for (const term of TERMS_2027) {
-      const have = await knex('school_terms').where({ school_id: school.id, year: 2027, term: term.term }).first('id');
-      if (have) continue;
-      await knex('school_terms').insert({
-        school_id: school.id, year: 2027, term: term.term, academic_year_id: year.id ?? year,
-        opens_on: term.opensOn, closes_on: term.closesOn, break_from: term.breakFrom, break_to: term.breakTo,
-        study_days: term.studyDays, source_note: TERMS_2027_NOTE, verified: false,
-      });
-    }
-    await ensureSchoolSubjects(knex, school.id, school.code);
+    await loadSchoolCurriculum(knex, school.id, school.code);
   }
 };
 

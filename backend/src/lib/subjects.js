@@ -15,7 +15,7 @@
 // P7 (2026 and before curriculum): Social Studies (SST) is one subject on the report, taught as two parts,
 // Geography and History (they have their own periods on the timetable).
 
-const { periodsFor, periodsNote, OLD_F4_NOTE } = require('./curriculum');
+const { periodsFor, periodsNote, OLD_F4_NOTE, TERMS_2027, TERMS_2027_NOTE, CA_WEIGHTS, LANGUAGE_SSNA_NOTE } = require('./curriculum');
 const PRE = 'PRE', STD12 = 'STD12';
 const s = (name, short, syllabus = null, parts = [], extra = {}) => ({ name, short, syllabus, parts, ...extra });
 
@@ -189,4 +189,28 @@ async function ensureSchoolSubjects(knex, schoolId, schoolCode) {
   return added;
 }
 
-module.exports = { BY_SCHOOL, ensureSchoolSubjects };
+// Schools are created by the seed, which runs after migrations. The curriculum migration can only
+// fill schools that already exist, so a new school (and the first three) get the same defaults here.
+async function loadSchoolCurriculum(knex, schoolId, schoolCode) {
+  await knex('school_curriculum_settings').insert({ school_id: schoolId, language_counts_note: LANGUAGE_SSNA_NOTE }).onConflict('school_id').ignore();
+  for (const w of CA_WEIGHTS) {
+    await knex('assessment_weights').insert({ school_id: schoolId, component: w.component, weight: w.weight, official_weight: w.weight, note: w.note }).onConflict(['school_id', 'component']).ignore();
+  }
+  let year = await knex('academic_years').where({ school_id: schoolId, year: 2027 }).first();
+  if (!year) {
+    const [made] = await knex('academic_years').insert({ school_id: schoolId, year: 2027, status: 'planned' }).returning('*');
+    year = made;
+  }
+  for (const term of TERMS_2027) {
+    const have = await knex('school_terms').where({ school_id: schoolId, year: 2027, term: term.term }).first('id');
+    if (have) continue;
+    await knex('school_terms').insert({
+      school_id: schoolId, year: 2027, term: term.term, academic_year_id: year.id ?? year,
+      opens_on: term.opensOn, closes_on: term.closesOn, break_from: term.breakFrom, break_to: term.breakTo,
+      study_days: term.studyDays, source_note: TERMS_2027_NOTE, verified: false,
+    });
+  }
+  await ensureSchoolSubjects(knex, schoolId, schoolCode);
+}
+
+module.exports = { BY_SCHOOL, ensureSchoolSubjects, loadSchoolCurriculum };
