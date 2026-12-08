@@ -16,6 +16,8 @@ export const NAV = [
     { key: 'student-move', perm: 'students', level: 'f', sub: true, label: 'Move / promote', icon: 'swap', path: '/students/move' },
     { key: 'student-classes', perm: 'students', editPerm: 'classlist', sub: true, label: 'Classes', icon: 'grid', path: '/students/classes' },
     { key: 'student-parents', perm: 'students', sub: true, label: "Parents' app requests", icon: 'users', path: '/students/parents' },
+    // Messages to parents, ready for WhatsApp (2026-12-08)
+    { key: 'messages', label: 'Messages to parents', icon: 'chat', path: '/messages', ready: true },
     // Admission interviews (2026-11-20): the Academic Secretary enters them; the School Admin registers those who passed.
     { key: 'interviews', label: 'Admission interviews', icon: 'pen', path: '/interviews', ready: true },
   ] },

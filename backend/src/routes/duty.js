@@ -319,7 +319,7 @@ router.post('/reports/:id/seen', requirePage('duty'), async (req, res) => {
 // The Second Master or the Head Master keeps the settings and can send the day's alerts at once.
 const ALERT_MANAGERS = ['second', 'head'];
 const mayManageAlerts = (req, schoolId) => ALERT_MANAGERS.includes(req.user.role) && req.user.school_id === schoolId;
-const waLink = (phone, text) => `https://wa.me/${String(phone).replace(/\D/g, '').replace(/^0/, '255')}?text=${encodeURIComponent(text)}`;
+const { chatLink: waLink } = require('../lib/whatsapp');
 const SMS_LABEL = { off: 'Not sent (SMS off)', sent: 'Sent', failed: 'Failed', no_phone: 'No phone' };
 
 // GET /api/duty/absence?school=&day= — the day's alerts, the absences still waiting to be sent, and the settings.

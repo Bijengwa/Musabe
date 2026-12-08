@@ -288,5 +288,7 @@ for (const r of ['super', 'director', 'adirector', 'manager']) Object.assign(ACC
 // Academic Master approves, gives the package out and closes it. The Head Master and the leaders look.
 for (const r of TEACHING_ROLES) ACCESS[r].holiday = 'f';
 for (const r of ['head', 'super', 'director', 'adirector', 'manager']) ACCESS[r].holiday = 'v';
+// Messages to parents, ready for WhatsApp (2026-12-08): the school offices, the bursar and the head office write and send them.
+for (const r of ['super', 'director', 'adirector', 'manager', 'fm', 'afm', 'acc', 'aacc', 'sadmin', 'head', 'second', 'acad', 'disc', 'bursar']) ACCESS[r].messages = 'f';
 
 module.exports = { TEACHING_ROLES, NON_TEACHING, ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };

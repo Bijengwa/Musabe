@@ -142,7 +142,7 @@ function AbsenceAlerts({ school, day }) {
               <td className="mono">{a.className}</td>
               <td style={{ maxWidth: 380 }}><div className="small">{a.body}</div><div className="small muted">{fmtTime(a.at)} · {a.by}{a.status === 'withdrawn' ? ` · withdrawn: ${a.withdrawNote}` : ''}</div></td>
               <td>{!a.parents.length ? <span className="small muted">No phone on the record</span> : a.parents.map((p) => (
-                <div key={p.phone} className="small"><a href={`tel:${p.phone}`}>{p.phone}</a> <span className="muted">({p.relationship})</span>{a.status === 'sent' && <> · <a href={p.whatsapp} target="_blank" rel="noreferrer">WhatsApp</a></>}</div>))}</td>
+                <div key={p.phone} className="small"><a href={`tel:${p.phone}`}>{p.phone}</a> <span className="muted">({p.relationship})</span>{a.status === 'sent' && p.whatsapp && <> · <a href={p.whatsapp} target="_blank" rel="noreferrer">WhatsApp</a></>}</div>))}</td>
               <td><span className={`pill sm ${a.sms === 'sent' ? 'ok' : a.sms === 'failed' ? 'bad' : ''}`}>{a.smsLabel}</span></td>
             </tr>)}
           </tbody></table></div>
