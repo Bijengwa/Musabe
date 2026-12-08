@@ -1,26 +1,44 @@
-// One child: details, fees, results, attendance, holiday work, receipts (paid items and whether they were collected), control numbers to pay, things given out.
+// One child. A menu of pages replaces the old scrolling tab strip. Fees and results are the large choices.
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import ChildPhoto from '@/components/child-photo';
 import { AttendanceTab, FeesTab, HolidayTab, ResultsTab } from '@/components/child-school';
-import { PAD, C, Card, Empty, ErrorText, Loading, Pill, Row, Screen, Section, Tabs, nice, s } from '@/components/ui';
+import { Icon } from '@/components/icons';
+import { PAD, C, Card, Empty, ErrorText, Loading, Pill, Row, Screen, Section, nice, s, schoolColor } from '@/components/ui';
 import { api, type Bill, type Child, type Issued, type Notice, type Receipt, type SchoolCalendar } from '@/lib/api';
 import { fmtDate, tsh } from '@/lib/i18n';
+import { isChildTab, oneParam, SECTION_META, type ChildTab } from '@/lib/sections';
 import { useSession } from '@/lib/session';
 
-type Tab = 'overview' | 'fees' | 'results' | 'attendance' | 'holiday' | 'calendar' | 'receipts' | 'bills' | 'issued';
-const TABS: Tab[] = ['overview', 'fees', 'results', 'attendance', 'holiday', 'calendar', 'receipts', 'bills', 'issued'];
 type Data = { child: Child; receipts: Receipt[]; bills: Bill[]; issued: Issued[]; notices: Notice[]; calendars: SchoolCalendar[] };
+const FEATURED: ChildTab[] = ['fees', 'results'];
+const REST: ChildTab[] = ['attendance', 'holiday', 'overview', 'calendar', 'receipts', 'bills', 'issued'];
 
 export default function ChildScreen() {
-  const { id, tab: asked } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const params = useLocalSearchParams<{ id: string; tab?: string }>();
+  const id = oneParam(params.id) || '';
+  const asked = oneParam(params.tab);
   const { t } = useSession();
-  const [tab, setTab] = useState<Tab>(TABS.includes(asked as Tab) ? (asked as Tab) : 'overview');
+  const routeKey = `${id}:${asked ?? ''}`;
+  const fromRoute = isChildTab(asked) ? asked : null;
+  const [section, setSection] = useState<ChildTab | null>(fromRoute);
+  const [seenRoute, setSeenRoute] = useState(routeKey);
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [nonce, setNonce] = useState(0);
+  if (seenRoute !== routeKey) {
+    setSeenRoute(routeKey);
+    setSection(fromRoute);
+  }
+
+  useEffect(() => {
+    if (!section) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setSection(null); return true; });
+    return () => sub.remove();
+  }, [section]);
 
   const load = useCallback(async () => {
     try {
@@ -37,50 +55,84 @@ export default function ChildScreen() {
     } catch (e) { setError((e as Error).message); }
   }, [id, t]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
-  const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
+  const refresh = async () => { setRefreshing(true); await load(); setNonce((n) => n + 1); setRefreshing(false); };
 
-  if (!d) return <Screen title="">{error ? <View style={{ padding: 16 }}><ErrorText error={error} /></View> : <Loading />}</Screen>;
-  const c = d.child;
+  const title = section ? t(section) : (d ? nice(d.child.firstName) : '');
+  const leaveMenu = () => setSection(null);
+
+  if (!d) {
+    return (
+      <Screen title={title || t('loading')} menu back>
+        {error ? <View style={{ padding: 16 }}><ErrorText error={error} /></View> : <Loading />}
+      </Screen>
+    );
+  }
   const pendingBills = d.bills.filter((b) => b.status === 'pending').length;
-
-  const hero = (
-    <View style={st.hero}>
-      <View style={st.photoRing}><ChildPhoto child={c} size={64} /></View>
-      <View style={st.heroInfo}>
-        <Text style={st.name} numberOfLines={2}>{nice(c.fullName)}</Text>
-        <Text style={st.heroSub} numberOfLines={1}>{c.school.shortName}  ·  {nice(c.classFull || c.class)}</Text>
-      </View>
-    </View>
-  );
+  const childId = Number(id);
 
   return (
-    <Screen title={nice(c.firstName)} hero={hero}>
+    <Screen title={title} menu back={true} onBack={section ? leaveMenu : undefined} backLabel={section ? t('backToMenu') : t('back')}>
       <ScrollView contentContainerStyle={st.wrap} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.green]} />}>
         <ErrorText error={error} />
-        <View style={st.tabsBleed}>
-          <Tabs<Tab> value={tab} onChange={setTab} options={[
-            { value: 'overview', label: t('overview'), icon: 'overview' },
-            { value: 'fees', label: t('fees'), icon: 'card' },
-            { value: 'results', label: t('results'), icon: 'sparkle' },
-            { value: 'attendance', label: t('attendance'), icon: 'check' },
-            { value: 'holiday', label: t('holiday'), icon: 'clock' },
-            { value: 'calendar', label: t('calendar'), icon: 'calendar' },
-            { value: 'receipts', label: t('receipts'), icon: 'receipt' },
-            { value: 'bills', label: t('bills'), icon: 'card', count: pendingBills },
-            { value: 'issued', label: t('issued'), icon: 'hand' },
-          ]} />
-        </View>
-        {tab === 'overview' && <Overview d={d} />}
-        {tab === 'fees' && <FeesTab childId={Number(id)} />}
-        {tab === 'results' && <ResultsTab childId={Number(id)} />}
-        {tab === 'attendance' && <AttendanceTab childId={Number(id)} />}
-        {tab === 'holiday' && <HolidayTab childId={Number(id)} />}
-        {tab === 'calendar' && <CalendarTab list={d.calendars} />}
-        {tab === 'receipts' && (d.receipts.length ? d.receipts.map((r) => <ReceiptCard key={r.id} r={r} />) : <Card><Empty icon="receipt">{t('noReceipts')}</Empty></Card>)}
-        {tab === 'bills' && (d.bills.length ? d.bills.map((b) => <BillCard key={b.id} b={b} childId={Number(id)} onSent={load} />) : <Card><Empty icon="card">{t('noBills')}</Empty></Card>)}
-        {tab === 'issued' && (d.issued.length ? <Card>{d.issued.map((x) => <IssuedRow key={x.id} x={x} />)}</Card> : <Card><Empty icon="hand">{t('noIssued')}</Empty></Card>)}
+        {section ? <Text style={st.hint}>{t(SECTION_META[section].hint)}</Text> : <ChildMenu c={d.child} pendingBills={pendingBills} onOpen={setSection} />}
+        {section === 'overview' && <Overview d={d} />}
+        {section === 'fees' && <FeesTab key={nonce} childId={childId} />}
+        {section === 'results' && <ResultsTab key={nonce} childId={childId} />}
+        {section === 'attendance' && <AttendanceTab key={nonce} childId={childId} />}
+        {section === 'holiday' && <HolidayTab key={nonce} childId={childId} />}
+        {section === 'calendar' && <CalendarTab list={d.calendars} />}
+        {section === 'receipts' && (d.receipts.length ? d.receipts.map((r) => <ReceiptCard key={r.id} r={r} />) : <Card><Empty icon="receipt">{t('noReceipts')}</Empty></Card>)}
+        {section === 'bills' && (d.bills.length ? d.bills.map((b) => <BillCard key={b.id} b={b} childId={childId} onSent={load} />) : <Card><Empty icon="card">{t('noBills')}</Empty></Card>)}
+        {section === 'issued' && (d.issued.length ? <Card>{d.issued.map((x) => <IssuedRow key={x.id} x={x} />)}</Card> : <Card><Empty icon="hand">{t('noIssued')}</Empty></Card>)}
       </ScrollView>
     </Screen>
+  );
+}
+
+function ChildMenu({ c, pendingBills, onOpen }: { c: Child; pendingBills: number; onOpen: (tab: ChildTab) => void }) {
+  const { t } = useSession();
+  const due = c.feesDue || 0;
+  return (
+    <View style={{ gap: 12 }}>
+      <Card accent={schoolColor(c.school.code)}>
+        <View style={st.who}>
+          <ChildPhoto child={c} size={64} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={st.whoName} numberOfLines={2}>{nice(c.fullName)}</Text>
+            <Text style={st.whoMeta} numberOfLines={2}>{c.school.shortName}{'  ·  '}{nice(c.classFull || c.class)}</Text>
+            {c.status === 'left' && <Pill label={t('left')} />}
+          </View>
+        </View>
+      </Card>
+      <Text style={st.ask}>{t('childMenuTitle')}</Text>
+      {FEATURED.map((tab) => {
+        const fee = tab === 'fees';
+        return (
+          <Pressable key={tab} accessibilityRole="button" onPress={() => onOpen(tab)} style={({ pressed }) => [st.feature, fee ? st.featureFee : st.featureAc, pressed && { opacity: 0.9 }]}>
+            <View style={[st.featureIcon, { backgroundColor: fee ? '#fff' : C.okSoft }]}>
+              <Icon name={SECTION_META[tab].icon} size={22} color={fee ? C.amber : C.green} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={st.featureTitle}>{t(tab)}</Text>
+              <Text style={st.featureHint}>{fee && due > 0 ? t('feesToPay', { amount: tsh(due) }) : t(SECTION_META[tab].hint)}</Text>
+            </View>
+            <Icon name="chev" size={18} color={fee ? C.amber : C.green} />
+          </Pressable>
+        );
+      })}
+      <View style={st.grid}>
+        {REST.map((tab) => (
+          <View key={tab} style={st.tileWrap}>
+            <Pressable accessibilityRole="button" onPress={() => onOpen(tab)} style={({ pressed }) => [st.tile, pressed && { opacity: 0.9 }]}>
+              <View style={st.tileIcon}><Icon name={SECTION_META[tab].icon} size={20} color={C.green} /></View>
+              <Text style={st.tileTitle} numberOfLines={2}>{t(tab)}</Text>
+              <Text style={st.tileHint} numberOfLines={2}>{t(SECTION_META[tab].hint)}</Text>
+              {tab === 'bills' && pendingBills > 0 ? <View style={st.count}><Text style={st.countTxt}>{pendingBills}</Text></View> : null}
+            </Pressable>
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -257,13 +309,26 @@ function IssuedRow({ x }: { x: Issued }) {
 }
 
 const st = StyleSheet.create({
-  wrap: { paddingHorizontal: PAD, paddingTop: 16, gap: 8, paddingBottom: 48 },
-  hero: { flexDirection: 'row', gap: 14, alignItems: 'center', marginTop: 14 },
-  photoRing: { padding: 3, borderRadius: 40, backgroundColor: 'rgba(255,255,255,0.9)' },
-  heroInfo: { flex: 1, gap: 3 },
-  name: { fontSize: 20, fontWeight: '800', color: '#fff', letterSpacing: -0.3 },
-  heroSub: { color: 'rgba(255,255,255,0.82)', fontSize: 13.5 },
-  tabsBleed: { marginHorizontal: -PAD, marginBottom: 8 },
+  wrap: { paddingHorizontal: PAD, paddingTop: 16, gap: 12, paddingBottom: 36 },
+  hint: { color: C.muted, fontSize: 14.5, lineHeight: 20 },
+  ask: { fontSize: 18, fontWeight: '800', color: C.text, marginTop: 4 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  whoName: { fontSize: 18, fontWeight: '800', color: C.text },
+  whoMeta: { color: C.muted, fontSize: 14.5, lineHeight: 20 },
+  feature: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 78, borderRadius: 18, padding: 12, borderWidth: 1.5 },
+  featureFee: { backgroundColor: '#fff6df', borderColor: '#e4c56a' },
+  featureAc: { backgroundColor: '#e7f6ee', borderColor: '#b7dfc8' },
+  featureIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  featureTitle: { fontSize: 17, fontWeight: '800', color: C.text },
+  featureHint: { fontSize: 13.5, lineHeight: 18, color: C.muted },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 },
+  tileWrap: { width: '50%', padding: 5 },
+  tile: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: C.line, padding: 12, minHeight: 118, gap: 4 },
+  tileIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.okSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  tileTitle: { fontSize: 15, fontWeight: '800', color: C.text },
+  tileHint: { fontSize: 12.5, lineHeight: 17, color: C.muted },
+  count: { position: 'absolute', top: 10, right: 10, minWidth: 22, height: 22, borderRadius: 11, backgroundColor: C.redSoft, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  countTxt: { color: C.red, fontWeight: '800', fontSize: 12 },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   mono: { fontWeight: '800', color: C.text, fontSize: 16 },
   when: { color: C.muted, fontSize: 12.5 },
@@ -278,6 +343,4 @@ const st = StyleSheet.create({
   notice: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, gap: 2 },
   noticeT: { fontWeight: '800', color: C.text },
   noticeB: { color: C.text, lineHeight: 20 },
-  soonRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingHorizontal: 6, marginTop: 4 },
-  soon: { flex: 1, color: C.muted, fontSize: 13, lineHeight: 19 },
 });

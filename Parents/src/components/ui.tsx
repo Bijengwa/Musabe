@@ -1,8 +1,9 @@
-// Building blocks shared by every parents' screen: glass-light look, header, bottom bar, cards, tabs, empty states.
+// Shared building blocks: paper background, compact header, cards, empty and loading states.
+// The old floating bottom bar and the long pill strip are gone. A drawer (see drawer-menu) is the menu.
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { router, useNavigation } from 'expo-router';
+import { type ReactNode } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,9 +11,10 @@ import { useSession } from '@/lib/session';
 import { Icon, type IconName } from './icons';
 
 export const C = {
-  green: '#0f5a3a', green2: '#1f7a4d', gold: '#d9b24a', goldSoft: '#fbf3dc',
-  bg: '#eef5f0', card: 'rgba(255,255,255,0.86)', cardLine: 'rgba(255,255,255,0.95)', text: '#13241b', muted: '#5f7368', line: '#dde7e0',
-  red: '#b42318', redSoft: '#fdecea', amber: '#9a6700', amberSoft: '#fff4d6', okSoft: '#e1f3e8',
+  green: '#0f5a3a', green2: '#1b7a4c', gold: '#e0b03a', goldSoft: '#fbf3dc',
+  bg: '#f3f0e7', card: '#ffffff', text: '#16241c', muted: '#5c6d63', line: '#e4ddd0',
+  red: '#b42318', redSoft: '#fdecea', amber: '#8a5a00', amberSoft: '#fff4d6', okSoft: '#e5f5ec',
+  ink: '#3d2c06',
 };
 // The colour of each school (same as the ID cards): English Medium green, Boys blue, Girls pink.
 export const SCHOOL_COLOR: Record<string, string> = { pre: '#2e8b57', boys: '#2563eb', girls: '#db2777' };
@@ -21,95 +23,72 @@ export const schoolColor = (code?: string) => SCHOOL_COLOR[code || ''] || C.gree
 // "ABBA THEONAS WAMBURA" -> "Abba Theonas Wambura" (the school writes names in capitals; they are easier to read this way)
 export const nice = (v = '') => v.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_m, a, b) => a + b.toUpperCase());
 
-// Space that content must leave at the bottom when the floating bar is shown.
-export const BAR_SPACE = 108;
-// Side space of every page. Wide on purpose: the screens are open and easy to read, not boxed in.
-export const PAD = 22;
+// Side space of every page. Comfortable on a narrow Android screen, not cramped and not wasteful.
+export const PAD = 16;
 
-type Tab = 'home' | 'notices' | 'account';
-
-// True while the on-screen keyboard is open (the floating bar hides then, so it never rides on top of the keyboard).
-function useKeyboardOpen() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const a = Keyboard.addListener('keyboardDidShow', () => setOpen(true));
-    const b = Keyboard.addListener('keyboardDidHide', () => setOpen(false));
-    return () => { a.remove(); b.remove(); };
-  }, []);
-  return open;
+function openDrawerFrom(navigation: unknown) {
+  const nav = navigation as { openDrawer?: () => void; dispatch?: (action: { type: string }) => void };
+  if (typeof nav.openDrawer === 'function') nav.openDrawer();
+  else nav.dispatch?.({ type: 'OPEN_DRAWER' });
 }
 
-export function Screen({ title, back = true, right, hero, tab, badge = 0, children }: {
-  title?: string; back?: boolean; right?: ReactNode; hero?: ReactNode; tab?: Tab; badge?: number; children: ReactNode;
-}) {
+function MenuButton({ badge }: { badge: number }) {
   const { t } = useSession();
-  const inset = useSafeAreaInsets();
-  const typing = useKeyboardOpen();
+  const navigation = useNavigation();
   return (
-    <View style={s.screen}>
-      {/* soft colour behind the glass */}
-      <LinearGradient colors={['#e4f3ea', '#f4f8f3', '#fbf5e3']} style={StyleSheet.absoluteFill} />
-      <View pointerEvents="none" style={[s.orb, { top: 160, right: -90, backgroundColor: '#9fe3bd' }]} />
-      <View pointerEvents="none" style={[s.orb, { bottom: 80, left: -110, backgroundColor: '#f1dc8e', opacity: 0.35 }]} />
-
-      {title !== undefined && (
-        <LinearGradient colors={[C.green, C.green2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.header, { paddingTop: inset.top + 10 }]}>
-          <View style={s.bar}>
-            {back ? (
-              <Pressable hitSlop={10} style={s.roundBtn} accessibilityRole="button" accessibilityLabel={t('back')}
-                onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}>
-                <Icon name="back" color="#fff" size={22} width={2.2} />
-              </Pressable>
-            ) : null}
-            <Text style={s.title} numberOfLines={1}>{title}</Text>
-            <View style={s.right}>{right}</View>
-          </View>
-          {hero}
-        </LinearGradient>
-      )}
-
-      {/* The keyboard pushes the content up, so what is typed is never hidden behind it (Android and iPhone). */}
-      <KeyboardAvoidingView style={[s.body, title === undefined && { paddingTop: inset.top }]} behavior="padding">{children}</KeyboardAvoidingView>
-      {tab && !typing && <BottomBar tab={tab} badge={badge} bottom={Math.max(inset.bottom, 10)} />}
-      {!tab && !typing && <View style={{ height: inset.bottom }} />}
-    </View>
+    <Pressable hitSlop={6} style={s.iconBtn} accessibilityRole="button" accessibilityLabel={t('openMenu')} onPress={() => openDrawerFrom(navigation)}>
+      <Icon name="menu" size={22} color={C.green} width={2.2} />
+      {badge > 0 && <View style={s.badge}><Text style={s.badgeTxt}>{badge > 9 ? '9+' : badge}</Text></View>}
+    </Pressable>
   );
 }
 
-// Floating glass bar: Home / Notices / Account. Replaces the old emoji icons in the header.
-function BottomBar({ tab, badge, bottom }: { tab: Tab; badge: number; bottom: number }) {
-  const { t } = useSession();
-  const items: { key: Tab; label: string; icon: IconName; path: '/home' | '/notices' | '/account' }[] = [
-    { key: 'home', label: t('tabHome'), icon: 'home', path: '/home' },
-    { key: 'notices', label: t('notices'), icon: 'bell', path: '/notices' },
-    { key: 'account', label: t('tabAccount'), icon: 'user', path: '/account' },
-  ];
+function BackButton({ onPress, label }: { onPress: () => void; label: string }) {
   return (
-    <View style={[s.barWrap, { bottom }]} pointerEvents="box-none">
-      <View style={s.barGlass}>
-        {items.map((i) => {
-          const on = i.key === tab;
-          return (
-            <Pressable key={i.key} style={[s.barItem, on && s.barItemOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={i.label}
-              onPress={() => { if (!on) router.replace(i.path); }}>
-              <View>
-                <Icon name={i.icon} size={22} color={on ? '#fff' : C.muted} width={on ? 2.2 : 1.9} />
-                {i.key === 'notices' && badge > 0 && <View style={s.dotBadge}><Text style={s.dotBadgeTxt}>{badge > 9 ? '9+' : badge}</Text></View>}
-              </View>
-              {on && <Text style={s.barLabel}>{i.label}</Text>}
-            </Pressable>
-          );
-        })}
+    <Pressable hitSlop={6} style={s.iconBtn} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+      <Icon name="back" size={22} color={C.green} width={2.2} />
+    </Pressable>
+  );
+}
+
+export function Screen({ title, back = true, onBack, backLabel, menu = false, right, badge = 0, children }: {
+  title?: string; back?: boolean; onBack?: () => void; backLabel?: string; menu?: boolean; right?: ReactNode; badge?: number; children: ReactNode;
+}) {
+  const { t } = useSession();
+  const inset = useSafeAreaInsets();
+  const goBack = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/home')));
+  return (
+    <View style={s.screen}>
+      <LinearGradient colors={['#f7f4ec', '#f3f6f1', '#e7f2ea']} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="none" style={[s.orb, { top: -80, right: -120, backgroundColor: '#cfe8d8' }]} />
+      <View pointerEvents="none" style={[s.orb, { bottom: -100, left: -130, backgroundColor: '#f3e2ae', opacity: 0.45 }]} />
+
+      <View style={s.column}>
+        {title !== undefined && (
+          <View style={[s.header, { paddingTop: inset.top + 8 }]}>
+            <View style={s.bar}>
+              {back ? <BackButton onPress={goBack} label={backLabel || t('back')} /> : menu ? <MenuButton badge={badge} /> : <View style={s.slot} />}
+              <Text style={s.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
+              <View style={s.slot}>{back && menu ? <MenuButton badge={badge} /> : right}</View>
+            </View>
+          </View>
+        )}
+        <KeyboardAvoidingView style={[s.body, title === undefined && { paddingTop: inset.top }]} behavior="padding">{children}</KeyboardAvoidingView>
+        <View style={{ height: inset.bottom }} />
       </View>
     </View>
   );
 }
 
-// Not a box any more: content sits directly on the page, separated from the next item by a thin line.
-// (`accent` is kept so callers do not change; the school colour now shows in the section heading instead.)
-export const Card = ({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accent?: string }) => {
-  const body = <View style={[s.card, style]}>{children}</View>;
-  return onPress ? <Pressable onPress={onPress} accessibilityRole="button" android_ripple={{ color: 'rgba(15,90,58,0.08)' }} style={({ pressed }) => ({ backgroundColor: pressed ? 'rgba(15,90,58,0.06)' : 'transparent', marginHorizontal: -PAD, paddingHorizontal: PAD })}>{body}</Pressable> : body;
+// A white rounded card. `accent` paints the school colour on the left edge.
+export const Card = ({ children, style, onPress, accent }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accent?: string }) => {
+  const body = <View style={[s.card, accent ? { borderLeftWidth: 4, borderLeftColor: accent } : null, style]}>{children}</View>;
+  if (!onPress) return body;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] }}>
+      {body}
+    </Pressable>
+  );
 };
 
 // Bottom sheet for yes/no questions (sign out, ...): a dimmed page, a rounded sheet sliding up, one clear action.
@@ -141,7 +120,7 @@ export function Button({ label, onPress, busy, kind = 'primary', disabled, icon 
   const fg = kind === 'plain' ? C.green : kind === 'danger' ? C.red : '#fff';
   return (
     <Pressable onPress={onPress} disabled={busy || disabled} accessibilityRole="button"
-      style={({ pressed }) => [s.btn, st, (busy || disabled) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }], opacity: 0.9 }]}>
+      style={({ pressed }) => [s.btn, st, (busy || disabled) && { opacity: 0.5 }, pressed && { transform: [{ scale: 0.98 }], opacity: 0.92 }]}>
       {busy ? <ActivityIndicator color={fg} /> : <>
         {icon ? <Icon name={icon} size={19} color={fg} width={2.2} /> : null}
         <Text style={[s.btnTxt, { color: fg }]}>{label}</Text>
@@ -161,6 +140,8 @@ export const Pill = ({ label, tone = 'muted', icon }: { label: string; tone?: 'm
   );
 };
 
+export const Lead = ({ children }: { children: ReactNode }) => <Text style={s.lead}>{children}</Text>;
+
 // Empty list: a soft icon, a sentence, and an optional hint, instead of one grey line.
 export const Empty = ({ children, icon = 'inbox', hint }: { children: ReactNode; icon?: IconName; hint?: string }) => (
   <View style={s.empty}>
@@ -178,20 +159,7 @@ export const Row = ({ label, value }: { label: string; value: ReactNode }) => (
 );
 export const Section = ({ children }: { children: ReactNode }) => <Text style={s.h2}>{children}</Text>;
 
-// A number on the home summary: no box, just the icon, the figure and what it is.
-export const Stat = ({ icon, label, value, tone }: { icon: IconName; label: string; value: string; tone: 'bad' | 'warn' | 'gold' }) => {
-  const fg = { bad: C.red, warn: C.amber, gold: C.amber }[tone];
-  const bg = { bad: C.redSoft, warn: C.amberSoft, gold: C.goldSoft }[tone];
-  return (
-    <View style={s.stat}>
-      <View style={[s.statIcon, { backgroundColor: bg }]}><Icon name={icon} size={20} color={fg} /></View>
-      <Text style={s.statV} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
-      <Text style={s.statL} numberOfLines={2}>{label}</Text>
-    </View>
-  );
-};
-
-// Scrolling pill tabs: every label shows in full (the old 4-way switch cut "Namba za malipo" and "Alivyopewa").
+// Filter chips (notices, a few choices). Not used as the main way around the app.
 export function Tabs<T extends string>({ options, value, onChange }: { options: { value: T; label: string; icon?: IconName; count?: number }[]; value: T; onChange: (v: T) => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs} style={s.tabsScroll}>
@@ -209,7 +177,7 @@ export function Tabs<T extends string>({ options, value, onChange }: { options: 
   );
 }
 
-// Two or three equal choices (language, relation).
+// Two or three equal choices (language, relation, term).
 export function Choice<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
     <View style={s.choice}>
@@ -224,76 +192,67 @@ export function Choice<T extends string>({ options, value, onChange }: { options
 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  orb: { position: 'absolute', width: 280, height: 280, borderRadius: 140, opacity: 0.4 },
+  column: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  orb: { position: 'absolute', width: 280, height: 280, borderRadius: 140, opacity: 0.55 },
   body: { flex: 1 },
 
-  header: { paddingHorizontal: 16, paddingBottom: 18, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, shadowColor: '#0c3a29', shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6, zIndex: 2 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 40 },
-  roundBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
-  title: { flex: 1, color: '#fff', fontSize: 20, fontWeight: '800', letterSpacing: -0.2 },
-  right: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  header: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: 'rgba(255,255,255,0.94)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, zIndex: 2 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  slot: { width: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  iconBtn: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: C.line },
+  title: { flex: 1, color: C.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
+  badge: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderWidth: 1.5, borderColor: '#fff' },
+  badgeTxt: { color: C.ink, fontSize: 10, fontWeight: '900' },
 
-  barWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 22 },
-  barGlass: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', padding: 6, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.95)',
-    shadowColor: '#0c3a29', shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  barItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 26 },
-  barItemOn: { flex: 1.6, backgroundColor: C.green },
-  barLabel: { color: '#fff', fontWeight: '800', fontSize: 14 },
-  dotBadge: { position: 'absolute', top: -7, right: -9, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderWidth: 1.5, borderColor: '#fff' },
-  dotBadgeTxt: { color: C.text, fontSize: 10, fontWeight: '900' },
-
-  card: { paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  card: { backgroundColor: C.card, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: 'rgba(22,36,28,0.06)',
+    shadowColor: '#14281c', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
   scrim: { flex: 1, backgroundColor: 'rgba(8,24,16,0.5)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 24, paddingTop: 12, alignItems: 'center', gap: 10 },
-  grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: 14 },
-  sheetIcon: { width: 68, height: 68, borderRadius: 34, backgroundColor: C.redSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 12, alignItems: 'center', gap: 10 },
+  grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: 10 },
+  sheetIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.redSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   sheetTitle: { fontSize: 22, fontWeight: '800', color: C.text, letterSpacing: -0.3 },
-  sheetMsg: { fontSize: 15.5, color: C.muted, textAlign: 'center', lineHeight: 23, paddingHorizontal: 6, marginBottom: 10 },
+  sheetMsg: { fontSize: 16, color: C.muted, textAlign: 'center', lineHeight: 23, paddingHorizontal: 6, marginBottom: 8 },
   sheetBtns: { alignSelf: 'stretch', gap: 10 },
-  btnX: { backgroundColor: C.red, shadowColor: C.red, shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
+  btnX: { backgroundColor: C.red },
 
-  btn: { flexDirection: 'row', gap: 8, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minHeight: 54 },
-  btnP: { backgroundColor: C.green, shadowColor: C.green, shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
+  btn: { flexDirection: 'row', gap: 8, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
+  btnP: { backgroundColor: C.green },
   btnD: { backgroundColor: C.redSoft, borderWidth: 1, borderColor: '#f3c5bf' },
-  btnPlain: { backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1.5, borderColor: C.line },
+  btnPlain: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: C.line },
   btnTxt: { fontWeight: '800', fontSize: 16 },
 
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
-  pillTxt: { fontSize: 12.5, fontWeight: '700' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 6, alignSelf: 'flex-start' },
+  pillTxt: { fontSize: 13, fontWeight: '700' },
 
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 26, paddingHorizontal: 12 },
+  lead: { color: C.muted, fontSize: 15.5, lineHeight: 22 },
+  empty: { alignItems: 'center', gap: 8, paddingVertical: 22, paddingHorizontal: 8 },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.okSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
-  emptyTxt: { color: C.text, fontSize: 15.5, fontWeight: '700', textAlign: 'center', lineHeight: 21 },
-  emptyHint: { color: C.muted, textAlign: 'center', lineHeight: 20, fontSize: 13.5 },
+  emptyTxt: { color: C.text, fontSize: 16, fontWeight: '700', textAlign: 'center', lineHeight: 22 },
+  emptyHint: { color: C.muted, textAlign: 'center', lineHeight: 20, fontSize: 14.5 },
   err: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: C.redSoft, padding: 12, borderRadius: 14 },
-  errTxt: { flex: 1, color: C.red, lineHeight: 20, fontWeight: '500' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  muted: { color: C.muted },
-  h2: { fontSize: 12.5, fontWeight: '800', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 6 },
+  errTxt: { flex: 1, color: C.red, lineHeight: 20, fontWeight: '600' },
+  center: { flex: 1, minHeight: 180, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
+  muted: { color: C.muted, fontSize: 15 },
+  h2: { fontSize: 13, fontWeight: '800', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 4 },
 
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 15, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, gap: 12 },
-  rowL: { color: C.muted, flexShrink: 0, fontSize: 16 },
-  rowV: { color: C.text, fontWeight: '700', flexShrink: 1, textAlign: 'right', fontSize: 16 },
-
-  stat: { flex: 1, gap: 4 },
-  statIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  statV: { fontSize: 22, fontWeight: '800', color: C.text, letterSpacing: -0.3 },
-  statL: { fontSize: 13, color: C.muted, lineHeight: 16 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, gap: 12 },
+  rowL: { color: C.muted, flexShrink: 0, fontSize: 15.5 },
+  rowV: { color: C.text, fontWeight: '700', flexShrink: 1, textAlign: 'right', fontSize: 15.5 },
 
   tabsScroll: { flexGrow: 0 },
-  tabs: { paddingHorizontal: 16, gap: 8, paddingVertical: 4 },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 42, paddingHorizontal: 15, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.75)', borderWidth: 1, borderColor: C.line },
+  tabs: { paddingHorizontal: PAD, gap: 8, paddingVertical: 2 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#fff', borderWidth: 1, borderColor: C.line },
   tabOn: { backgroundColor: C.green, borderColor: C.green },
-  tabTxt: { color: C.muted, fontWeight: '700', fontSize: 14 },
+  tabTxt: { color: C.muted, fontWeight: '700', fontSize: 14.5 },
   tabTxtOn: { color: '#fff' },
   tabCount: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.redSoft, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   tabCountTxt: { color: C.red, fontSize: 11.5, fontWeight: '800' },
 
-  input: { backgroundColor: 'rgba(255,255,255,0.95)', borderWidth: 1.5, borderColor: C.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17, color: C.text },
-  label: { color: C.text, fontWeight: '700', marginBottom: 6, fontSize: 14 },
-  choice: { flexDirection: 'row', backgroundColor: '#e3ece7', borderRadius: 14, padding: 3, gap: 3 },
-  choiceItem: { flex: 1, paddingVertical: 10, borderRadius: 11, alignItems: 'center' },
-  choiceOn: { backgroundColor: '#fff', shadowColor: '#0c3a29', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  choiceTxt: { color: C.muted, fontWeight: '700' },
+  input: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: C.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, minHeight: 52, fontSize: 17, color: C.text },
+  label: { color: C.text, fontWeight: '700', marginBottom: 6, fontSize: 15 },
+  choice: { flexDirection: 'row', backgroundColor: '#e7efe9', borderRadius: 14, padding: 4, gap: 4 },
+  choiceItem: { flex: 1, minHeight: 44, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  choiceOn: { backgroundColor: '#fff' },
+  choiceTxt: { color: C.muted, fontWeight: '700', fontSize: 14.5 },
   choiceTxtOn: { color: C.green, fontWeight: '800' },
 });

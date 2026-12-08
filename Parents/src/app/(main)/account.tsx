@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Icon } from '@/components/icons';
-import { BAR_SPACE, PAD, Button, ConfirmSheet, C, Card, Choice, ErrorText, Row, Screen, Section, nice, s } from '@/components/ui';
+import { PAD, Button, ConfirmSheet, C, Card, Choice, ErrorText, Row, Screen, Section, nice, s } from '@/components/ui';
 import { api, type Parent } from '@/lib/api';
 import type { Lang } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -15,7 +15,8 @@ const initials = (n = '') => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) 
 
 export default function Account() {
   const { t, lang, setLang, parent, setParent, signOut } = useSession();
-  const [name, setName] = useState(parent?.fullName || '');
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = draft ?? parent?.fullName ?? '';
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -23,27 +24,27 @@ export default function Account() {
 
   const save = async () => {
     setBusy(true); setError(''); setMsg('');
-    try { const r = await api<{ parent: Parent }>('PATCH', '/me', { fullName: name }, t('netError')); setParent(r.parent); setName(r.parent.fullName); setMsg(t('saved')); }
+    try { const r = await api<{ parent: Parent }>('PATCH', '/me', { fullName: name }, t('netError')); setParent(r.parent); setDraft(null); setMsg(t('saved')); }
     catch (e) { setError((e as Error).message); }
     setBusy(false);
   };
 
-  const hero = (
-    <View style={st.hero}>
-      <View style={st.avatar}><Text style={st.avatarTxt}>{initials(parent?.fullName)}</Text></View>
-      <View style={st.heroInfo}>
-        <Text style={st.heroName} numberOfLines={1}>{nice(parent?.fullName) || t('account')}</Text>
-        <Text style={st.heroPhone}>{pretty(parent?.phone)}</Text>
-      </View>
-    </View>
-  );
-
   return (
-    <Screen title={t('account')} back={false} hero={hero} tab="account">
+    <Screen title={t('account')} back={false} menu>
       <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <Card>
+          <View style={st.who}>
+            <View style={st.avatar}><Text style={st.avatarTxt}>{initials(parent?.fullName)}</Text></View>
+            <View style={{ flex: 1 }}>
+              <Text style={st.heroName} numberOfLines={2}>{nice(parent?.fullName) || t('account')}</Text>
+              <Text style={st.heroPhone}>{pretty(parent?.phone)}</Text>
+            </View>
+          </View>
+        </Card>
+
         <Section>{t('name')}</Section>
         <Card style={st.gap}>
-          <TextInput style={s.input} value={name} onChangeText={setName} autoCapitalize="characters" maxLength={120} accessibilityLabel={t('name')} />
+          <TextInput style={s.input} value={name} onChangeText={setDraft} autoCapitalize="characters" maxLength={120} accessibilityLabel={t('name')} />
           <Button label={t('save')} onPress={save} busy={busy} disabled={name.trim() === (parent?.fullName || '')} />
           {msg ? <View style={st.okRow}><Icon name="check" size={17} color={C.green} width={2.6} /><Text style={st.ok}>{msg}</Text></View> : null}
           <ErrorText error={error} />
@@ -64,15 +65,14 @@ export default function Account() {
 }
 
 const st = StyleSheet.create({
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 14 },
-  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' },
-  avatarTxt: { color: C.green, fontSize: 24, fontWeight: '800' },
-  heroInfo: { flex: 1, gap: 2 },
-  heroName: { color: '#fff', fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
-  heroPhone: { color: 'rgba(255,255,255,0.82)', fontSize: 15 },
-  wrap: { paddingHorizontal: PAD, paddingTop: 20, gap: 14, paddingBottom: BAR_SPACE },
+  wrap: { paddingHorizontal: PAD, paddingTop: 16, gap: 14, paddingBottom: 36 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.okSoft, alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { color: C.green, fontSize: 22, fontWeight: '800' },
+  heroName: { color: C.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.2 },
+  heroPhone: { color: C.muted, fontSize: 15, marginTop: 2 },
   gap: { gap: 12 },
   okRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   ok: { color: C.green, fontWeight: '700' },
-  ver: { color: C.muted, textAlign: 'center', fontSize: 12, marginTop: 4 },
+  ver: { color: C.muted, textAlign: 'center', fontSize: 12.5, marginTop: 4 },
 });

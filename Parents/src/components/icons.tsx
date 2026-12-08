@@ -25,6 +25,8 @@ const P = {
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z',
   phone: 'M7 2h10v20H7zM11 18h2',
   edit: 'M4 20h4L19 9l-4-4L4 16z',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  book: 'M12 7a4 4 0 0 0-4-4H2v14h7a3 3 0 0 1 3 3M12 7a4 4 0 0 1 4-4h6v14h-7a3 3 0 0 0-3 3',
 } as const;
 export type IconName = keyof typeof P;
 
