@@ -24,6 +24,7 @@ const LOW = 40;          // below this a mark or an average is weak (grade E, as
 const FALL = 10;         // points lost from the term before
 const ATTEND = 80;       // percent of roll calls present (or late)
 const ABSENT = 3;        // absent without permission
+const CASES = 3;         // discipline cases in the term (or one serious / major)
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
 const r1 = (n) => Math.round(n * 10) / 10;
 const grade = (pct) => (pct >= 75 ? 'A' : pct >= 65 ? 'B' : pct >= 50 ? 'C' : pct >= 40 ? 'D' : 'E');   // same as academic.js
@@ -116,6 +117,13 @@ async function watchList(req) {
   // Last term's marks may be in the pupil's old class: look them up by pupil, in any class of the school.
   const prevAll = prev.by.size ? prev : await marksOf(schoolId, b.year, b.term, (await db('classes').where({ school_id: schoolId }).select('id')).map((c) => c.id));
   const C = new Map(classes.map((c) => [c.id, c]));
+  // Discipline cases of the term (not dismissed): one serious or major case, or 3 or more cases.
+  const cases = new Map();
+  if (pupils.length) {
+    for (const d of await db('discipline_cases').whereIn('student_id', pupils.map((s) => s.id)).whereNot('status', 'dismissed').whereBetween('happened_on', [p.from, p.to]).select('student_id', 'severity')) {
+      const x = cases.get(d.student_id) || { n: 0, heavy: 0 }; x.n += 1; if (d.severity !== 'minor') x.heavy += 1; cases.set(d.student_id, x);
+    }
+  }
   const out = [];
   for (const s of pupils) {
     const m = now.by.get(s.id); const was = prevAll.by.get(s.id); const a = att.get(s.id);
@@ -125,6 +133,8 @@ async function watchList(req) {
     if (m && was && was.avg - m.avg >= FALL) why.push({ kind: 'fall', text: `Fell from ${was.avg}% to ${m.avg}%` });
     if (a && a.n >= 5 && a.pct < ATTEND) why.push({ kind: 'attendance', text: `Present at ${a.pct}% of roll calls (${a.here} of ${a.n})` });
     if (a && a.absent >= ABSENT) why.push({ kind: 'absent', text: `Absent ${a.absent} times without permission` });
+    const dc = cases.get(s.id);
+    if (dc && (dc.heavy || dc.n >= CASES)) why.push({ kind: 'discipline', text: `${dc.n} discipline case${dc.n > 1 ? 's' : ''}${dc.heavy ? ` (${dc.heavy} serious)` : ''}` });
     if (!why.length) continue;
     const c = C.get(s.class_id);
     out.push({ id: s.id, name: s.full_name, admissionNo: s.admission_no, sex: s.sex, classId: s.class_id, class: classLabel(c), level: c.level,
@@ -142,9 +152,9 @@ async function watchList(req) {
 router.get('/watch', requirePage('watch'), async (req, res) => {
   const { p, classes, out, papers, pupils } = await watchList(req);
   const count = (k) => out.filter((s) => s.why.some((w) => w.kind === k)).length;
-  res.json({ period: p, rules: { low: LOW, fall: FALL, attendance: ATTEND, absent: ABSENT }, papers, pupils,
+  res.json({ period: p, rules: { low: LOW, fall: FALL, attendance: ATTEND, absent: ABSENT, cases: CASES }, papers, pupils,
     classes: classes.map((c) => ({ id: c.id, level: c.level, label: classLabel(c) })), levels: [...new Set(classes.map((c) => c.level))].map((l) => ({ key: l, name: levelOf(l)?.name || l })),
-    counts: { all: out.length, low: count('low'), subjects: count('subjects'), fall: count('fall'), attendance: count('attendance'), absent: count('absent') },
+    counts: { all: out.length, low: count('low'), subjects: count('subjects'), fall: count('fall'), attendance: count('attendance'), absent: count('absent'), discipline: count('discipline') },
     students: out.slice(0, 1000), mineOnly: req.user.role === 'teacher' });
 });
 

@@ -60,6 +60,8 @@ app.use('/api/progress', require('./routes/progress'));
 app.use('/api/bank', require('./routes/bank'));
 app.use('/api/support', require('./routes/support'));
 app.use('/api/teaching-report', require('./routes/teaching-report'));
+app.use('/api/discipline', require('./routes/discipline'));
+app.use('/api/prefects', require('./routes/prefects'));
 app.use('/api/years', require('./routes/years'));
 app.use('/api/plans', require('./routes/plans'));
 app.use('/api/timetable', require('./routes/timetable'));

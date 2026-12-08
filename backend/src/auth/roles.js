@@ -275,4 +275,14 @@ for (const r of ['head', 'acad', 'super']) ACCESS[r].schoolyear = 'f';
 // Promotion (2026-12-03): the Academic Master and the Head Master decide who passes to the next class. Not the Super Admin.
 for (const r of ['head', 'acad']) ACCESS[r].promotion = 'f';
 
+// Discipline office and prefects (2026-12-08).
+// - discipline: the Discipline Master keeps the register; the Second Master and the Head Master also decide; a suspension
+//   or expulsion decided by someone else waits for the Head Master. Any teacher reports a case and sees the ones he/she
+//   reported. The Academic Master and the leaders look.
+// - prefects: posts, elections (votes typed from the paper count, the Head Master approves) and the prefects list.
+for (const r of ['disc', 'second', 'head']) Object.assign(ACCESS[r], { discipline: 'f', prefects: 'f' });
+ACCESS.teacher.discipline = 'f'; ACCESS.teacher.prefects = 'v';
+Object.assign(ACCESS.acad, { discipline: 'v', prefects: 'v' });
+for (const r of ['super', 'director', 'adirector', 'manager']) Object.assign(ACCESS[r], { discipline: 'v', prefects: 'v' });
+
 module.exports = { TEACHING_ROLES, NON_TEACHING, ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };

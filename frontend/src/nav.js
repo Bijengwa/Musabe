@@ -62,10 +62,12 @@ export const NAV = [
     { key: 'cashbook', label: 'Cash book', icon: 'book', path: '/cashbook', ready: true },
     { key: 'payroll', label: 'Payroll', icon: 'users', path: '/payroll', ready: true },
   ] },
-  // Teacher on Duty and roll call (2026-11-23). The discipline office will join this group.
+  // Teacher on Duty and roll call (2026-11-23). Discipline office and prefects (2026-12-08).
   { group: 'Duty', items: [
     { key: 'rollcall', label: 'Roll call', icon: 'check', path: '/rollcall', ready: true },
     { key: 'duty', label: 'Teacher on Duty', icon: 'shield', path: '/duty', ready: true },
+    { key: 'discipline', label: 'Discipline office', icon: 'flag', path: '/discipline', ready: true },
+    { key: 'prefects', label: 'Prefects', icon: 'users', path: '/prefects', ready: true },
   ] },
   { group: 'Academic', items: [
     { key: 'teaching', label: 'My teaching', icon: 'pen', path: '/teaching', ready: true },

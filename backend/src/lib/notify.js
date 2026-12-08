@@ -149,6 +149,15 @@ const RULES = [
   // Support plans (2026-12-08): the academic leaders hear of new plans; the people on a plan hear what happens to it.
   { actions: ['support.open'], roles: ['acad', 'head', 'disc'], why: 'Support plans opened' },
   { actions: ['support.open', 'support.note', 'support.change', 'support.parent', 'support.close'], roles: ['teacher', 'acad', 'head', 'disc'], why: 'Support plans you are on', own: true },
+  // Discipline office and prefects (2026-12-08): the office hears of new cases; the Head Master of suspensions / expulsions
+  // to approve; the teacher who reported a case hears what was decided.
+  { actions: ['discipline.report'], roles: ['disc', 'second', 'head'], why: 'Discipline cases reported' },
+  { actions: ['discipline.ask_head'], roles: ['head'], why: 'Suspensions / expulsions to approve' },
+  { actions: ['discipline.head_approve', 'discipline.head_return'], roles: ['disc', 'second'], why: 'Head Master decisions on discipline' },
+  { actions: ['discipline.decide', 'discipline.head_approve', 'discipline.close', 'discipline.dismiss'], roles: ['teacher', 'acad'], why: 'Cases you reported', own: true },
+  { actions: ['prefect.results'], roles: ['head'], why: 'Prefect election results to approve' },
+  { actions: ['prefect.approve', 'prefect.appoint'], roles: ['disc', 'second', 'acad', 'teacher'], why: 'Prefects' },
+  { actions: ['prefect.return'], roles: ['disc', 'second'], why: 'Prefect election results sent back' },
 ];
 
 const actionsFor = (role) => [...new Set(RULES.filter((r) => r.roles.includes(role)).flatMap((r) => r.actions))];
@@ -196,6 +205,8 @@ const LINKS = [
   [/^cashbook\./, ['cashbook', '/cashbook']],
   [/^bank\./, ['bank', '/bank']],
   [/^support\./, ['support', '/support']],
+  [/^discipline\./, ['discipline', '/discipline']],
+  [/^prefect\./, ['prefects', '/prefects']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],

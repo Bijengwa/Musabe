@@ -202,8 +202,8 @@ function ClassOne() {
 }
 
 // ---------- Students to watch ----------
-const REASONS = [['', 'All'], ['low', 'Low average'], ['subjects', 'Weak in several subjects'], ['fall', 'Falling'], ['attendance', 'Poor attendance'], ['absent', 'Absent without permission']];
-const REASON_TONE = { low: 'bad', subjects: 'warn', fall: 'warn', attendance: 'warn', absent: 'bad' };
+const REASONS = [['', 'All'], ['low', 'Low average'], ['subjects', 'Weak in several subjects'], ['fall', 'Falling'], ['attendance', 'Poor attendance'], ['absent', 'Absent without permission'], ['discipline', 'Discipline']];
+const REASON_TONE = { low: 'bad', subjects: 'warn', fall: 'warn', attendance: 'warn', absent: 'bad', discipline: 'bad' };
 
 export function StudentsToWatch() {
   const part = useSchoolPart();
@@ -221,7 +221,7 @@ export function StudentsToWatch() {
   const { can } = useAuth();
   const plans = can('support');
   // "Start a plan" fills the reasons from what this page found.
-  const startLink = (s) => `/support/new?student=${s.id}&why=${[...new Set(s.why.map((w) => (w.kind === 'attendance' || w.kind === 'absent' ? 'attendance' : 'marks')))].join(',')}`;
+  const startLink = (s) => `/support/new?student=${s.id}&why=${[...new Set(s.why.map((w) => (w.kind === 'attendance' || w.kind === 'absent' ? 'attendance' : w.kind === 'discipline' ? 'behaviour' : 'marks')))].join(',')}`;
   return (
     <>
       <PageHead title="Students to watch" sub={d ? `Pupils who need help now${d.mineOnly ? ', in the classes you teach' : ''}. From the marks sent by the teachers and the roll call of term ${d.period.term} ${d.period.year}.` : 'Pupils who need help now.'}>
@@ -235,7 +235,7 @@ export function StudentsToWatch() {
       </div>
       {d && <div className="seg" style={{ marginBottom: 8, flexWrap: 'wrap' }}>{REASONS.map(([k, t]) => <button key={k} type="button" className={why === k ? 'on' : ''} onClick={() => setWhy(k)}>{t} ({k ? d.counts[k] : d.counts.all})</button>)}</div>}
       {d && <p className="small muted" style={{ margin: '0 0 8px' }}>A pupil is here when: the average is below {d.rules.low}%, two or more subjects are below {d.rules.low}%, the average fell {d.rules.fall} points or more from the term before,
-        present at less than {d.rules.attendance}% of roll calls, or absent {d.rules.absent} times or more without permission. {d.papers.waiting ? `${d.papers.waiting} exam paper${d.papers.waiting > 1 ? 's' : ''} not yet released ${d.papers.waiting > 1 ? 'are' : 'is'} counted.` : ''}</p>}
+        present at less than {d.rules.attendance}% of roll calls, absent {d.rules.absent} times or more without permission, or {d.rules.cases} discipline cases (or one serious) in the term. {d.papers.waiting ? `${d.papers.waiting} exam paper${d.papers.waiting > 1 ? 's' : ''} not yet released ${d.papers.waiting > 1 ? 'are' : 'is'} counted.` : ''}</p>}
       <ErrorNote error={error} />
       <Panel flush>
         {!d ? (error ? null : <Loading />) : !rows.length ? (
