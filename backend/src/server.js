@@ -62,6 +62,7 @@ app.use('/api/support', require('./routes/support'));
 app.use('/api/teaching-report', require('./routes/teaching-report'));
 app.use('/api/discipline', require('./routes/discipline'));
 app.use('/api/prefects', require('./routes/prefects'));
+app.use('/api/holiday', require('./routes/holiday'));
 app.use('/api/years', require('./routes/years'));
 app.use('/api/plans', require('./routes/plans'));
 app.use('/api/timetable', require('./routes/timetable'));

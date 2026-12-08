@@ -284,5 +284,9 @@ for (const r of ['disc', 'second', 'head']) Object.assign(ACCESS[r], { disciplin
 ACCESS.teacher.discipline = 'f'; ACCESS.teacher.prefects = 'v';
 Object.assign(ACCESS.acad, { discipline: 'v', prefects: 'v' });
 for (const r of ['super', 'director', 'adirector', 'manager']) Object.assign(ACCESS[r], { discipline: 'v', prefects: 'v' });
+// Holiday packages (2026-12-08): every person who teaches writes the work of his/her own classes and subjects; the
+// Academic Master approves, gives the package out and closes it. The Head Master and the leaders look.
+for (const r of TEACHING_ROLES) ACCESS[r].holiday = 'f';
+for (const r of ['head', 'super', 'director', 'adirector', 'manager']) ACCESS[r].holiday = 'v';
 
 module.exports = { TEACHING_ROLES, NON_TEACHING, ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };

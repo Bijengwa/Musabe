@@ -81,6 +81,7 @@ export const NAV = [
     { key: 'marks', label: 'Exam sets & marks', icon: 'pen', path: '/marks', step: 'Step 3: Academic' },
     { key: 'bank', label: 'Question bank', icon: 'book', path: '/bank', ready: true },
     { key: 'support', label: 'Support plans', icon: 'heart', path: '/support', ready: true },
+    { key: 'holiday', label: 'Holiday packages', icon: 'book', path: '/holiday', ready: true },
   ] },
   { group: 'System', items: [
     { key: 'reports', label: 'Reports', icon: 'file', path: '/reports', ready: true },

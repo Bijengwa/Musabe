@@ -158,6 +158,10 @@ const RULES = [
   { actions: ['prefect.results'], roles: ['head'], why: 'Prefect election results to approve' },
   { actions: ['prefect.approve', 'prefect.appoint'], roles: ['disc', 'second', 'acad', 'teacher'], why: 'Prefects' },
   { actions: ['prefect.return'], roles: ['disc', 'second'], why: 'Prefect election results sent back' },
+  // Holiday packages (2026-12-08): the Academic Master hears of work sent; the teacher of his/her work approved / returned.
+  { actions: ['hpack.work_send'], roles: ['acad'], why: 'Holiday work to approve' },
+  { actions: ['hpack.work_approve', 'hpack.work_return', 'hpack.work', 'hpack.give'], roles: ['teacher', 'acad', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Your holiday work', own: true },
+  { actions: ['hpack.new'], roles: ['teacher', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Holiday packages to prepare' },
 ];
 
 const actionsFor = (role) => [...new Set(RULES.filter((r) => r.roles.includes(role)).flatMap((r) => r.actions))];
@@ -207,6 +211,7 @@ const LINKS = [
   [/^support\./, ['support', '/support']],
   [/^discipline\./, ['discipline', '/discipline']],
   [/^prefect\./, ['prefects', '/prefects']],
+  [/^hpack\./, ['holiday', '/holiday']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],

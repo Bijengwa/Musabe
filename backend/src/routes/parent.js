@@ -295,6 +295,40 @@ router.get('/children/:id/issued', async (req, res) => {
     comesBack: !!r.copy_id, returned: r.returned, returnedAt: r.returned_at })) });
 });
 
+// ---------- Holiday work (2026-12-08) ----------
+// The holiday packages given out for the child's class: each subject's work (typed, or a file to download), the day it
+// comes back, and when the teacher has marked it, whether it came back and the mark.
+router.get('/children/:id/holiday', async (req, res) => {
+  const s = await myChild(req);
+  const kid = await db('students').where({ id: s.id }).first('class_id');
+  const works = kid?.class_id ? await db('holiday_works as w').join('holiday_packages as h', 'h.id', 'w.package_id').join('academic_subjects as sub', 'sub.id', 'w.subject_id')
+    .join('users as t', 't.id', 'w.teacher_id').leftJoin('holiday_files as f', 'f.id', 'w.file_id')
+    .where({ 'w.class_id': kid.class_id, 'w.status': 'approved' }).whereIn('h.status', ['given', 'closed'])
+    .orderBy('h.given_on', 'desc').orderBy('sub.name').limit(200)
+    .select('w.id', 'w.package_id', 'w.instructions', 'w.file_id', 'w.out_of', 'f.file_name', 'sub.name as subject', 't.full_name as teacher',
+      'h.title', 'h.note', 'h.status', db.raw('h.given_on::text as given_on'), db.raw('h.due_on::text as due_on')) : [];
+  const marks = works.length ? await db('holiday_marks').where({ student_id: s.id }).whereIn('work_id', works.map((w) => w.id)).select('work_id', 'returned', 'mark', 'comment') : [];
+  const packs = new Map();
+  for (const w of works) {
+    if (!packs.has(w.package_id)) packs.set(w.package_id, { id: w.package_id, title: w.title, note: w.note, givenOn: w.given_on, dueOn: w.due_on, closed: w.status === 'closed', works: [] });
+    const m = marks.find((x) => x.work_id === w.id);
+    packs.get(w.package_id).works.push({ id: w.id, subject: w.subject, teacher: w.teacher, instructions: w.instructions, file: w.file_id ? { id: w.file_id, name: w.file_name } : null,
+      outOf: w.out_of == null ? null : Number(w.out_of), returned: m ? m.returned : null, mark: m?.mark == null ? null : Number(m.mark), comment: m?.comment || null });
+  }
+  res.json({ packages: [...packs.values()] });
+});
+
+router.get('/children/:id/holiday/files/:fid', async (req, res) => {
+  const s = await myChild(req);
+  const fid = Number(req.params.fid);
+  if (!Number.isInteger(fid) || fid <= 0) throw fail(req, 404, 'notFound');
+  const f = await db('holiday_files as f').join('holiday_works as w', 'w.file_id', 'f.id').join('holiday_packages as h', 'h.id', 'w.package_id')
+    .join('students as st', 'st.class_id', 'w.class_id').where({ 'f.id': fid, 'st.id': s.id, 'w.status': 'approved' }).whereIn('h.status', ['given', 'closed'])
+    .first('f.file_name', 'f.mime', 'f.data');
+  if (!f) throw fail(req, 404, 'notFound');
+  require('./holiday').sendFile(res, f);
+});
+
 // ---------- School calendar ----------
 // Only the copy the Assistant Director approved, for this year and later, with the events of the child's class.
 router.get('/children/:id/calendar', async (req, res) => {
