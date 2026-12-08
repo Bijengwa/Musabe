@@ -37,6 +37,11 @@ const partOf = (v) => {
   return t;
 };
 const CHARGERS = ['acc', 'aacc', 'fm'];
+// Health insurance (NHIF) as on the January fee letters. Not every child pays it through the school, so it is not a fee
+// line of the class: it is added to the child who pays it, and the fee structure shows each class with and without it.
+const NHIF_AMOUNT = { 2027: 50400 };
+const nhifOf = (year) => (NHIF_AMOUNT[year] ? { name: 'BIMA (NHIF)', amount: NHIF_AMOUNT[year], term: 1 } : null);
+const isNhif = (name) => /NHIF|BIMA/i.test(name);
 const yearOf = (v) => { const y = Number(v) || thisYear(); if (y < 2020 || y > 2100) throw new HttpError(400, 'Write a year like 2027.'); return y; };
 
 const lineOut = (l) => ({ id: l.id, schoolId: l.school_id, school: l.school, year: l.year, term: l.term, termLabel: TERM(l.term), level: l.level, levelName: l.level ? levelOf(l.level)?.name || l.level : 'All classes',
@@ -52,7 +57,7 @@ router.get('/structure', requirePage('fees'), async (req, res) => {
   if (schoolId) q.where('l.school_id', schoolId);
   const rows = (await q).map(lineOut);
   const school = schoolId ? await db('schools').where({ id: schoolId }).first('code') : null;
-  res.json({ year, lines: rows, drafts: rows.filter((r) => r.status === 'draft').length, levels: school ? levelsFor(school.code).map((l) => ({ key: l.key, name: l.name })) : [],
+  res.json({ year, lines: rows, nhif: nhifOf(year), drafts: rows.filter((r) => r.status === 'draft').length, levels: school ? levelsFor(school.code).map((l) => ({ key: l.key, name: l.name })) : [],
     canWrite: req.user.role === 'fm', canApprove: ['manager', 'director'].includes(req.user.role) });
 });
 
@@ -204,7 +209,7 @@ router.get('/student/:id', requirePage('fees'), async (req, res) => {
   const ex = await extrasFor(db, st.school_id, year, st.id);
   const f = figures(lines, st, pays.reduce((s, p) => s + p.amount, 0), ex);
   const [awards, refunds] = await Promise.all([db('fee_awards').where({ student_id: st.id, year }).orderBy('id'), db('fee_refunds').where({ student_id: st.id, year }).orderBy('id')]);
-  res.json({ student: { id: st.id, name: st.full_name, admissionNo: st.admission_no, class: st.class_name ? `${st.class_name} ${st.stream || ''}`.trim() : '', residence: st.residence, schoolId: st.school_id },
+  res.json({ nhif: nhifOf(Number(req.query.year) || thisYear()), student: { id: st.id, name: st.full_name, admissionNo: st.admission_no, class: st.class_name ? `${st.class_name} ${st.stream || ''}`.trim() : '', residence: st.residence, schoolId: st.school_id },
     year, lines: lines.map((l) => ({ id: l.id, name: l.name, term: l.term, termLabel: TERM(l.term), amount: l.amount })), ...f,
     parts: partsOf(lines, ex.C?.[st.id] || []), canCharge: CHARGERS.includes(req.user.role),
     chargeList: (await db('fee_charges as x').join('users as u', 'u.id', 'x.created_by').leftJoin('users as r', 'r.id', 'x.removed_by').where({ 'x.student_id': st.id, 'x.year': year }).orderBy('x.id')
@@ -230,6 +235,10 @@ router.post('/charges', requirePage('fees', 'f'), async (req, res) => {
   const amount = Number(b.amount);
   if (!Number.isInteger(amount) || amount < 1 || amount > 100000000) throw new HttpError(400, 'Write the amount in whole shillings.');
   const note = clean(b.note, 200) || null;
+  if (isNhif(name)) {
+    const had = await db('fee_charges').where({ student_id: st.id, year, status: 'active' }).select('name');
+    if (had.some((x) => isNhif(x.name))) throw new HttpError(409, `This child already has NHIF for ${year}.`);
+  }
   const id = await db.transaction(async (trx) => {
     const [row] = await trx('fee_charges').insert({ school_id: st.school_id, student_id: st.id, year, term, name, amount, note, created_by: req.user.id }).returning('id');
     await audit(req, 'fee.charge', `${name} TSh ${fmt(amount)} (${TERM(term).toLowerCase()} ${year}) added for ${st.full_name}${note ? `: ${note}` : ''}`, { schoolId: st.school_id, detail: { chargeId: row.id, studentId: st.id } }, trx);

@@ -15,7 +15,6 @@ const RES = { all: 'Everyone', day: 'Day', boarding: 'Boarding' };
 // When a fee is paid: the parts of the year on the opening-payment letter (3 parts, or 4 with September).
 const PARTS = ['Whole year', 'January', 'April', 'July', 'September'];
 const PART_OPTIONS = PARTS.map((p, i) => <option key={i} value={i}>{p}</option>);
-const TONE = { draft: 'warn', approved: 'ok', closed: '', withdrawn: '' };
 
 export default function Fees() {
   const { user } = useAuth();
@@ -45,36 +44,88 @@ export default function Fees() {
   );
 }
 
+// The fee structure (2026-12-08): one class at a time, laid out like the fee letter, with and without NHIF.
 function Structure({ school, year }) {
   const toast = useToast();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [add, setAdd] = useState(false);
   const [hist, setHist] = useState(false);
+  const [nhif, setNhif] = useState('without');
+  const [pick, setPick] = useState('');
   const load = useCallback(() => api.get(`/fees/structure?school=${school}&year=${year}${hist ? '&history=1' : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [school, year, hist]);
   useEffect(() => { load(); }, [load]);
   useLive(['fees'], load);
   const act = async (fn, msg) => { setError(''); try { await fn(); toast(msg); load(); } catch (e) { setError(e.message); } };
+  const live = (d?.lines || []).filter((l) => l.status === 'approved' || l.status === 'draft');
+  const old = (d?.lines || []).filter((l) => l.status === 'closed' || l.status === 'withdrawn');
+  const classes = (d?.levels || []).filter((c) => live.some((l) => !l.level || l.level === c.key));
+  const level = classes.some((c) => c.key === pick) ? pick : classes[0]?.key;
+  const mine = live.filter((l) => !l.level || l.level === level);
+  const split = mine.some((l) => l.residence !== 'all');
+  const groups = (split ? ['boarding', 'day'] : ['all']).map((r) => ({ key: r, lines: mine.filter((l) => l.residence === 'all' || l.residence === r) }));
+  const extra = nhif === 'with' ? d?.nhif : null;
+  const totalOf = (g) => g.lines.reduce((t, l) => t + l.amount, 0) + (extra?.amount || 0);
+  const day = groups.find((g) => g.key === 'day');
+  const boarding = groups.find((g) => g.key === 'boarding');
+  const withdraw = (id) => act(() => api.post(`/fees/structure/${id}/withdraw`), 'Withdrawn');
   return (
     <>
       <div className="toolbar">
         {d?.canWrite && <button className="btn p" onClick={() => setAdd(true)}><Icon name="plus" /> Add fee</button>}
         {d?.canApprove && <button className="btn p" disabled={!d.drafts} onClick={() => act(() => api.post('/fees/structure/approve', { schoolId: Number(school), year }), 'Fees approved')}>Approve {d.drafts || ''} waiting</button>}
-        <label className="small"><input type="checkbox" checked={hist} onChange={(e) => setHist(e.target.checked)} /> Show old and withdrawn lines</label>
+        <label className="small" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}><input type="checkbox" style={{ width: 'auto' }} checked={hist} onChange={(e) => setHist(e.target.checked)} />Show old and withdrawn lines</label>
       </div>
       <ErrorNote error={error} />
-      <Panel flush>
-        {!d ? <Loading /> : !d.lines.length ? <Empty icon="tag" title={`No fees for ${year} yet`} steps={['The Finance Manager adds each fee: class, day or boarding, term, amount.', 'The Manager or the Director approves them.', 'Then the Bursar can record payments.']} /> : (
-          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Fee</th><th>Class</th><th>Who</th><th>Term</th><th>Amount (TSh)</th><th>Status</th><th>By</th><th /></tr></thead>
-            <tbody>{d.lines.map((l) => (
-              <tr key={l.id}><td className="stick"><b>{l.name}</b></td><td>{l.levelName}</td><td>{RES[l.residence]}</td><td>{l.termLabel}</td><td><b>{tsh(l.amount)}</b></td>
-                <td><span className={`pill ${TONE[l.status]}`}>{l.status === 'draft' ? 'Waiting for approval' : l.status}</span></td><td className="small">{l.by}{l.approvedBy && <div className="muted">approved by {l.approvedBy}</div>}</td>
-                <td>{l.status === 'draft' && d.canWrite && <button className="btn sm" onClick={() => act(() => api.post(`/fees/structure/${l.id}/withdraw`), 'Withdrawn')}>Withdraw</button>}</td></tr>
-            ))}</tbody></table></div>
-        )}
-      </Panel>
+      {!d ? <Panel flush><Loading /></Panel> : !classes.length ? <Panel flush><Empty icon="tag" title={`No fees for ${year} yet`} steps={['The Finance Manager adds each fee: class, day or boarding, term, amount.', 'The Manager or the Director approves them.', 'Then the Bursar can record payments.']} /></Panel> : (
+        <>
+          <Tabs tabs={[['without', 'Without NHIF'], ['with', 'With NHIF']]} value={nhif} onChange={setNhif} />
+          <div className="seg" role="group" aria-label="Class" style={{ flexWrap: 'wrap', marginBottom: 12 }}>
+            {classes.map((c) => <button key={c.key} type="button" className={c.key === level ? 'on' : ''} aria-pressed={c.key === level} onClick={() => setPick(c.key)}>{c.name}</button>)}
+          </div>
+          <p className="small muted" style={{ marginTop: 0 }}>{nhif === 'without' ? 'For a child who does not pay health insurance through the school.'
+            : extra ? `For a child who pays health insurance through the school: TSh ${tsh(extra.amount)} more, paid in January. The Accountant adds it on the child's own fee page (Balances).`
+              : `No NHIF amount is set for ${year}.`}</p>
+          {day && boarding && totalOf(day) > totalOf(boarding) && <div className="warnnote" role="alert"><Icon name="alert" /><span>Day ({tsh(totalOf(day))}) is more than boarding ({tsh(totalOf(boarding))}) for this class. Please check it against the fee letter.</span></div>}
+          {groups.map((g) => <ClassFees key={g.key} title={`${classes.find((c) => c.key === level)?.name}${g.key === 'all' ? '' : ` · ${RES[g.key]}`}`} lines={g.lines} extra={extra} canWrite={d.canWrite} onWithdraw={withdraw} />)}
+        </>
+      )}
+      {hist && old.length > 0 && (
+        <Panel title="Old and withdrawn lines" flush>
+          <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Fee</th><th>Class</th><th>Who</th><th>When paid</th><th className="n">Amount (TSh)</th><th>Status</th></tr></thead>
+            <tbody>{old.map((l) => <tr key={l.id}><td className="stick">{l.name}</td><td>{l.levelName}</td><td>{RES[l.residence]}</td><td>{l.termLabel}</td><td className="n">{tsh(l.amount)}</td><td>{l.status}</td></tr>)}</tbody></table></div>
+        </Panel>
+      )}
       {add && <AddFee school={school} year={year} levels={d.levels} onClose={() => setAdd(false)} onSaved={() => { setAdd(false); toast('Fee saved: waiting for approval'); load(); }} />}
     </>
+  );
+}
+
+// One class as on its letter: each fee on a row, each part of the year in a column, totals at the foot.
+function ClassFees({ title, lines, extra, canWrite, onWithdraw }) {
+  const all = extra ? [...lines, { id: 'nhif', name: extra.name, term: extra.term, amount: extra.amount, status: 'approved' }] : lines;
+  const parts = [0, 1, 2, 3, 4].filter((t) => all.some((l) => l.term === t));
+  const names = [...new Set(all.map((l) => l.name))].sort((a, b) => (a === 'ADA' ? -1 : b === 'ADA' ? 1 : Math.min(...all.filter((l) => l.name === a).map((l) => l.term)) - Math.min(...all.filter((l) => l.name === b).map((l) => l.term)) || a.localeCompare(b)));
+  const sum = (list) => list.reduce((t, l) => t + l.amount, 0);
+  const waiting = lines.filter((l) => l.status === 'draft').length;
+  return (
+    <Panel title={title} sub={`Whole year TSh ${tsh(sum(all))}${waiting ? ` · ${waiting} waiting for approval` : ''}`} flush>
+      <div className="tw"><table className="stafftable"><thead><tr><th className="stick">Fee</th>{parts.map((t) => <th key={t} className="n">{PARTS[t]}</th>)}<th className="n">Total (TSh)</th></tr></thead>
+        <tbody>{names.map((name) => {
+          const row = all.filter((l) => l.name === name);
+          return (
+            <tr key={name}><td className="stick"><b>{name}</b></td>
+              {parts.map((t) => (
+                <td key={t} className="n">{row.filter((l) => l.term === t).map((l) => (
+                  <div key={l.id}>{tsh(l.amount)}{l.status === 'draft' && <div><span className="pill sm warn">Waiting</span>{canWrite && <button type="button" className="linkbtn" onClick={() => onWithdraw(l.id)}>Withdraw</button>}</div>}</div>
+                ))}</td>
+              ))}
+              <td className="n"><b>{tsh(sum(row))}</b></td></tr>
+          );
+        })}</tbody>
+        <tfoot><tr><td className="stick"><b>JUMLA</b></td>{parts.map((t) => <td key={t} className="n"><b>{tsh(sum(all.filter((l) => l.term === t)))}</b></td>)}<td className="n"><b>{tsh(sum(all))}</b></td></tr></tfoot>
+      </table></div>
+    </Panel>
   );
 }
 
@@ -225,6 +276,13 @@ function StudentFees({ id, year, onClose, onChanged }) {
         <>
           <p className="small muted" style={{ marginTop: 0 }}>{d.student.admissionNo} · {d.student.class}{d.student.residence ? ` · ${RES[d.student.residence]}` : ''}</p>
           <div className="kpis"><Kpi label="Fees and amounts" value={tsh(d.due)} />{d.off > 0 && <Kpi label="Scholarship / discount" value={tsh(d.off)} />}<Kpi tone="ok" label="Paid" value={tsh(d.paid)} /><Kpi tone={d.balance > 0 ? 'warn' : 'ok'} label="Balance" value={tsh(d.balance)} /></div>
+          {d.nhif && (() => {
+            const has = d.chargeList.some((x) => x.status === 'active' && /NHIF|BIMA/i.test(x.name));
+            return (
+              <p className="small"><span className={`pill ${has ? 'ok' : ''}`}>{has ? 'With NHIF' : 'Without NHIF'}</span>{' '}
+                {d.canCharge && !has && <Btn className="sm" onClick={async () => { setError(''); try { await api.post('/fees/charges', { studentId: id, year, name: d.nhif.name, amount: d.nhif.amount, term: d.nhif.term }); toast('NHIF added'); load(); onChanged(); } catch (err) { setError(err.message); } }}>Add NHIF TSh {tsh(d.nhif.amount)}</Btn>}</p>
+            );
+          })()}
           {d.parts.length > 0 && <p className="small"><b>By part of the year:</b> {d.parts.map((p) => `${p.label} ${tsh(p.amount)}`).join(' · ')}</p>}
           <div className="tw"><table className="stafftable"><thead><tr><th>Fee</th><th>When paid</th><th className="n">Amount</th></tr></thead>
             <tbody>{d.lines.map((l) => <tr key={l.id}><td>{l.name}</td><td>{l.termLabel}</td><td className="n">{tsh(l.amount)}</td></tr>)}
