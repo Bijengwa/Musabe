@@ -546,4 +546,11 @@ router.post('/requests', async (req, res) => {
   res.json({ ok: true });
 });
 
+// A suggestion about the parents app. The name, the role "parent", the school (when there is one),
+// the screen and the time are taken from the signed-in parent. The list is only for the Super Admin.
+router.post('/feedback', async (req, res) => {
+  const id = await require('./feedback').createForParent(req);
+  res.json({ ok: true, id });
+});
+
 module.exports = { router };

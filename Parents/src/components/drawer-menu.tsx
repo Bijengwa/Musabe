@@ -72,6 +72,7 @@ export default function DrawerMenu({ navigation }: DrawerContentComponentProps) 
 
         <View style={st.ruleInset} />
         <Row icon="plus" label={t('missingChild')} on={path === '/request'} onPress={() => go('/request')} />
+        <Row icon="edit" label={t('suggest')} on={path === '/suggest'} onPress={() => go({ pathname: '/suggest', params: { from: path || 'menu' } })} />
         <Row icon="user" label={t('tabAccount')} on={path === '/account'} onPress={() => go('/account')} />
       </ScrollView>
 

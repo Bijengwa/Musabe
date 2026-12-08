@@ -14,7 +14,7 @@ const GROUPS = [
   ['Store and buying', ['orders', 'requisitions', 'suppliers', 'lpo', 'purchases', 'stockin', 'useitems', 'issue', 'labels', 'counts', 'books']],
   ['Duty', ['rollcall', 'duty', 'discipline', 'prefects']],
   ['Academic', ['teaching', 'acadprogress', 'calendar', 'schoolyear', 'promotion', 'academics', 'year', 'watch', 'classes', 'marks', 'bank', 'support', 'holiday']],
-  ['System', ['reports', 'audit']],
+  ['System', ['reports', 'audit', 'feedback']],
 ];
 
 const pages = {
@@ -162,6 +162,8 @@ const pages = {
     steps: ['Choose a report and the dates, then download Excel.'] },
   audit: { title: 'Activity', what: 'The full record of what happened in your area.',
     steps: ['Filter by area, role, dates and words. Nobody can change it.'] },
+  feedback: { title: 'Suggestions', what: 'What people ask to be done in the apps. Only the Super Admin sees this page.',
+    steps: ['Filter by role, app, status or date. For example, choose the role Subject Teacher.', 'Read each suggestion: who wrote it, the role, the school, the app, the screen, the date, the category and the priority.', 'Change the status: New, Planned, In progress, Done or Rejected.', 'Download PDF. It uses the same filters, grouped by role and numbered, to hand to the developer.'] },
 };
 
 const ALWAYS = { title: 'My account (everyone)', what: 'Your profile, settings and payslips.',

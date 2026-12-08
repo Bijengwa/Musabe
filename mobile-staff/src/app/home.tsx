@@ -34,6 +34,13 @@ export default function Home() {
           <Icon name="chev" size={20} color={C.muted} />
         </View>
       </Card>
+      <Card onPress={() => router.push({ pathname: '/suggest', params: { from: 'Home' } })} label="Toa maoni">
+        <View style={st.row}>
+          <View style={st.icon}><Icon name="edit" size={22} color={C.teal} /></View>
+          <View style={{ flex: 1 }}><Text style={st.title}>Toa maoni</Text><Text style={st.text}>Suggest what should be done in the app.</Text></View>
+          <Icon name="chev" size={20} color={C.muted} />
+        </View>
+      </Card>
       {jobs.map((j) => (
         <Card key={j.page} onPress={() => router.push(j.href)} label={j.title}>
           <View style={st.row}>

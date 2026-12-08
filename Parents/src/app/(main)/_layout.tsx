@@ -36,6 +36,7 @@ export default function MainLayout() {
       <Drawer.Screen name="notices" options={{ title: t('notices') }} />
       <Drawer.Screen name="account" options={{ title: t('account') }} />
       <Drawer.Screen name="request" options={{ title: t('requestTitle') }} />
+      <Drawer.Screen name="suggest" options={{ title: t('suggest') }} />
       <Drawer.Screen name="pick" options={{ title: t('chooseChild') }} />
       <Drawer.Screen name="child/[id]" options={{ title: t('myChildren') }} />
     </Drawer>
