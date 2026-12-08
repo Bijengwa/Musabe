@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
 import { useSchools, useScope } from '../layout/scope';
 import { Empty, ErrorNote, Icon, Modal, Panel, useToast } from '../components/ui';
+import { nowTerm } from '../term';
 
 const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SHORT = ['', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -38,8 +39,8 @@ function fixedOf(layout) {
 export default function TimetableGrid() {
   const toast = useToast();
   const school = useSchoolParam();
-  const [year, setYear] = useState(new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0));
-  const [term, setTerm] = useState(1);
+  const [year, setYear] = useState(() => nowTerm().year);
+  const [term, setTerm] = useState(() => nowTerm().term);
   const [group, setGroup] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');

@@ -79,6 +79,7 @@ app.use('/api/intaudit', require('./routes/intaudit'));
 app.use('/api/calendar', require('./routes/calendar'));
 app.use('/api/teaching', require('./routes/teaching'));
 app.use('/api/progress', require('./routes/progress'));
+app.use('/api/pupil-progress', require('./routes/pupil-progress'));
 app.use('/api/bank', require('./routes/bank'));
 app.use('/api/support', require('./routes/support'));
 app.use('/api/teaching-report', require('./routes/teaching-report'));

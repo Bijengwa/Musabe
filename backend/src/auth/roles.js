@@ -290,6 +290,9 @@ for (const r of TEACHING_ROLES) ACCESS[r].holiday = 'f';
 for (const r of ['head', 'super', 'director', 'adirector', 'manager']) ACCESS[r].holiday = 'v';
 // Messages to parents, ready for WhatsApp (2026-12-08): the school offices, the bursar and the head office write and send them.
 for (const r of ['super', 'director', 'adirector', 'manager', 'fm', 'afm', 'acc', 'aacc', 'sadmin', 'head', 'second', 'acad', 'disc', 'bursar']) ACCESS[r].messages = 'f';
+// Pupil progress (2026-12-08): each pupil's marks through the year. A Subject Teacher sees only his/her own classes and
+// subjects (the server limits it); the Academic Master, the Head Master and the leaders see every subject.
+for (const r of ['teacher', 'acad', 'disc', 'second', 'head', 'super', 'director', 'adirector', 'manager']) ACCESS[r].pupils = 'v';
 // Suggestions: only the Super Admin opens the list, changes the status and downloads the PDF.
 // Sending a suggestion does not use this page. Any signed-in staff member, and any parent, can send one.
 ACCESS.super.feedback = 'f';

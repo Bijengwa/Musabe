@@ -141,6 +141,11 @@ a { color: inherit }
 .who span { font-size: 12px }
 .navg { padding: 6px 10px }
 .navg h4 { margin: 8px 8px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; font-weight: 600; opacity: .7 }
+.navg h4 button { all: unset; display: flex; align-items: center; justify-content: space-between; width: 100%; cursor: pointer; padding: 2px 0 }
+.navg h4 button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+.navg h4 .ic { width: 14px; height: 14px; transform: rotate(90deg) }
+.navg.shut h4 .ic { transform: none }
+.navg.shut .navl { display: none }
 .nav { position: relative; display: flex; width: 100%; align-items: center; gap: 10px; color: var(--side-ink); padding: 8px 10px; border-radius: 8px; text-decoration: none; font-size: 13.5px }
 .nav:hover { background: var(--side-hover); color: var(--side-hi) }
 .nav.on { background: var(--side-act); color: #fff; font-weight: 600 }
@@ -167,6 +172,7 @@ a { color: inherit }
   .app.mini .brand { justify-content: center; padding-inline: 0 }
   .app.mini .brand > div:not(.crest), .app.mini .who, .app.mini .navg h4, .app.mini .nav > span, .app.mini .sidefoot span { display: none }
   .app.mini .navg { padding: 4px 10px }
+  .app.mini .navg.shut .navl { display: block }
   .app.mini .navg + .navg { border-top: 1px solid var(--side-line) }
   .app.mini .nav { justify-content: center; padding: 10px 0 }
   .app.mini .sidefoot { padding: 12px 10px }

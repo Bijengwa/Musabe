@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
 import { useSchools, useScope } from '../layout/scope';
 import { Empty, ErrorNote, Icon, Modal, Panel, useToast } from '../components/ui';
+import { nowTerm } from '../term';
 
 const DAYNAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const dayOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? DAYNAME[new Date(`${d}T00:00:00Z`).getUTCDay()] : '');
@@ -23,8 +24,8 @@ function useSchoolParam() {
 export default function ExamGrid() {
   const toast = useToast();
   const school = useSchoolParam();
-  const [year, setYear] = useState(new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0));
-  const [term, setTerm] = useState(1);
+  const [year, setYear] = useState(() => nowTerm().year);
+  const [term, setTerm] = useState(() => nowTerm().term);
   const [exam, setExam] = useState('');
   const [examKey, setExamKey] = useState('');
   const [data, setData] = useState(null);
@@ -201,8 +202,8 @@ export default function ExamGrid() {
 export function ExamMine() {
   const toast = useToast();
   const school = useSchoolParam();
-  const [year, setYear] = useState(new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0));
-  const [term, setTerm] = useState(1);
+  const [year, setYear] = useState(() => nowTerm().year);
+  const [term, setTerm] = useState(() => nowTerm().term);
   const [exam, setExam] = useState('');
   const [d, setD] = useState(null);
   const sp = school ? `&school=${school}` : '';

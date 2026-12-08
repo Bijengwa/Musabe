@@ -7,7 +7,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
-import { useSchools } from '../layout/scope';
+import { useSchools, useScope } from '../layout/scope';
 import { Btn, Empty, ErrorNote, ExcelButton, Icon, Kpi, Loading, Modal, PageHead, Panel, Tabs, tsh, useToast } from '../components/ui';
 import { todayStr } from '../components/common';
 
@@ -24,14 +24,14 @@ export default function Fees() {
   const TABS = [['structure', 'Fee structure'], ['payments', 'Payments'], ['balances', 'Balances'], ['awards', 'Scholarships'], ['refunds', 'Refunds'], ['bsmart', 'B-SMART (CRDB)']];
   const tab = TABS.some(([k]) => k === sp.get('tab')) ? sp.get('tab') : (user.role === 'fm' || ['manager', 'director'].includes(user.role) ? 'structure' : 'payments');
   const setTab = (t) => setSp({ tab: t }, { replace: true });
-  const [school, setSchool] = useState(user.school?.id ? String(user.school.id) : '');
+  const [scope, setScope] = useScope();   // the school chosen at the top of the page, else the first one
   const [year, setYear] = useState(new Date().getFullYear() + 1);
   const admin = !user.school?.id;
-  useEffect(() => { if (admin && !school && schools.length) setSchool(String(schools[0].id)); }, [admin, school, schools]);
+  const school = admin ? String(scope || schools[0]?.id || '') : String(user.school.id);
   return (
     <>
       <PageHead title="Fees" sub="The Finance Manager sets the fees, the Manager approves, the Bursar records what parents pay, the Accountant confirms.">
-        {admin && <select value={school} onChange={(e) => setSchool(e.target.value)} aria-label="School">{schools.map((s) => <option key={s.id} value={s.id}>{s.shortName}</option>)}</select>}
+        {admin && <select value={school} onChange={(e) => setScope(e.target.value)} aria-label="School">{schools.map((s) => <option key={s.id} value={s.id}>{s.shortName}</option>)}</select>}
         <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} style={{ width: 90 }} aria-label="Year" />
       </PageHead>
       <Tabs tabs={TABS} value={tab} onChange={setTab} />

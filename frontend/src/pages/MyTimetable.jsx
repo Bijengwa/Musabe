@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useLive } from '../live';
 import { Empty, ErrorNote, Panel } from '../components/ui';
+import { nowTerm } from '../term';
 
 const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const bd = { border: '1px solid var(--line, #d1d5db)', padding: '6px 8px', textAlign: 'center', fontSize: 13, minWidth: 96 };
 
 export default function MyTimetable() {
-  const [year, setYear] = useState(new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0));
-  const [term, setTerm] = useState(1);
+  const [year, setYear] = useState(() => nowTerm().year);
+  const [term, setTerm] = useState(() => nowTerm().term);
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const load = useCallback(() => api.get(`/timetable/mine?year=${year}&term=${term}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [year, term]);

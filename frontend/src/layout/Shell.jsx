@@ -2,7 +2,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
-import { NAV, ALL_PAGES, MY_PAGES, navAccess } from '../nav';
+import { ALL_PAGES, MY_PAGES, navAccess, navFor } from '../nav';
 import { Avatar, Icon, PageSkeleton, SchoolPill } from '../components/ui';
 import { useSchools, useScope } from './scope';
 import { useLiveStatus } from '../live';
@@ -63,21 +63,7 @@ export default function Shell() {
         </NavLink>
         <RoleSwitch onDone={() => setOpen(false)} />
         <nav className="sidenav">
-        {NAV.map((g) => {
-          const items = g.items.filter((i) => navAccess(me.pages, i, me.role));
-          if (!items.length) return null;
-          return (
-            <div className="navg" key={g.group || 'main'}>
-              {g.group && <h4>{g.group}</h4>}
-              {items.map((i) => (
-                <NavLink key={i.key} to={i.path} end={i.path === '/'} title={i.label} onClick={() => setOpen(false)} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
-                  <Icon name={i.icon} /><span>{i.label}</span>
-                  {navAccess(me.pages, i, me.role) === 'v' && <span className="vo">view</span>}
-                </NavLink>
-              ))}
-            </div>
-          );
-        })}
+        <Menu pages={me.pages} role={user.role} activeKey={activeKey} onPick={() => setOpen(false)} />
         </nav>
         <div className="sidefoot">
           <button type="button" title="Toa maoni · Suggest" onClick={() => { setOpen(false); setSuggest(true); }}><Icon name="chat" /><span>Toa maoni</span></button>
@@ -117,6 +103,30 @@ export default function Shell() {
       {suggest && <Suggest screen={current ? `${current.label} · ${pathname}` : pathname} onClose={() => setSuggest(false)} />}
     </div>
   );
+}
+
+// The menu: groups that open and close, so a long list stays readable. The first two groups and the group of the page
+// on screen start open; what the person opens or closes is remembered on this device.
+function Menu({ pages, role, activeKey, onPick }) {
+  const key = `musabe-menu-${role}`;
+  const [choice, setChoice] = useState(() => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } });
+  const groups = navFor(role).map((g) => ({ ...g, items: g.items.filter((i) => navAccess(pages, i, role)) })).filter((g) => g.items.length);
+  const named = groups.filter((g) => g.group);
+  const isOpen = (g) => !g.group || (choice[g.id] ?? (named.indexOf(g) < 2 || g.items.some((i) => i.key === activeKey)));
+  const flip = (g) => setChoice((c) => { const n = { ...c, [g.id]: !isOpen(g) }; try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  return groups.map((g) => (
+    <div className={`navg${isOpen(g) ? '' : ' shut'}`} key={g.id}>
+      {g.group && <h4><button type="button" aria-expanded={isOpen(g)} onClick={() => flip(g)}><span>{g.group}</span><Icon name="chev" /></button></h4>}
+      <div className="navl">
+        {g.items.map((i) => (
+          <NavLink key={i.key} to={i.path} end={i.path === '/'} title={i.label} onClick={onPick} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
+            <Icon name={i.icon} /><span>{i.label}</span>
+            {navAccess(pages, i, role) === 'v' && <span className="vo">view</span>}
+          </NavLink>
+        ))}
+      </div>
+    </div>
+  ));
 }
 
 // One person, many roles (2026-11-20): "Working as" chooses which of my roles this device uses now.

@@ -57,6 +57,7 @@ const Messages = lazy(() => import('./pages/Messages'));
 const Guide = lazy(() => import('./pages/Guide'));
 const Feedback = lazy(() => import('./pages/Feedback'));
 const YearProgress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.YearProgress })));
+const PupilProgress = lazy(() => import('./pages/PupilProgress'));
 const ClassProgress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.ClassProgress })));
 const StudentsToWatch = lazy(() => import('./pages/Progress').then((m) => ({ default: m.StudentsToWatch })));
 const IssueNotes = lazy(() => import('./pages/IssueNotes'));
@@ -73,7 +74,7 @@ import Splash from './splash/Splash';
 
 const SCREENS = { home: Home, staff: Staff, schools: Schools, audit: Audit, items: Items, sell: Sell, receipts: Receipts, give: Give, students: Students,
   stock: Stock, stockin: SendStock, incoming: Incoming, requests: Requests, damage: Damage, payments: Payments, bills: Bills, money: Money, salesdash: SalesDashboard, reports: Reports,
-  issue: Issue, labels: Labels, purchases: Purchases, useitems: Store, counts: Counts, requisitions: Requisitions, orders: Orders, books: StoreBooks, interviews: Interviews, suppliers: Suppliers, lpo: Lpo, contracts: Contracts, payroll: Payroll, cashbook: CashBook, vehicles: Vehicles, academics: Academic, rollcall: RollCall, duty: Duty, notes: IssueNotes, grn: Grn, fees: Fees, intaudit: IntAudit, calendar: Calendar, teaching: MyTeaching, acadprogress: AcademicProgress, year: YearProgress, bank: Bank, marks: ExamSets, support: Support, discipline: Discipline, prefects: Prefects, holiday: Holiday, messages: Messages, classes: ClassProgress, watch: StudentsToWatch, schoolyear: SchoolYear, promotion: Promotion, feedback: Feedback };
+  issue: Issue, labels: Labels, purchases: Purchases, useitems: Store, counts: Counts, requisitions: Requisitions, orders: Orders, books: StoreBooks, interviews: Interviews, suppliers: Suppliers, lpo: Lpo, contracts: Contracts, payroll: Payroll, cashbook: CashBook, vehicles: Vehicles, academics: Academic, rollcall: RollCall, duty: Duty, notes: IssueNotes, grn: Grn, fees: Fees, intaudit: IntAudit, calendar: Calendar, teaching: MyTeaching, acadprogress: AcademicProgress, year: YearProgress, bank: Bank, marks: ExamSets, support: Support, discipline: Discipline, prefects: Prefects, holiday: Holiday, messages: Messages, pupils: PupilProgress, classes: ClassProgress, watch: StudentsToWatch, schoolyear: SchoolYear, promotion: Promotion, feedback: Feedback };
 
 export default function App() {
   return <><Splash /><Routed /></>;
