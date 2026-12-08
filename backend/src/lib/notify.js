@@ -166,9 +166,9 @@ const RULES = [
   // Secondary report cards (2026-12-08): the Head Master hears of cards to approve; the Academic Master when they are out.
   { actions: ['seccard.generate'], roles: ['head'], why: 'Secondary report cards to approve' },
   { actions: ['seccard.release'], roles: ['acad'], why: 'Secondary report cards released' },
-  // Secondary report cards (2026-12-08): the Head Master hears of cards to approve; the Academic Master when they are out.
-  { actions: ['seccard.generate'], roles: ['head'], why: 'Secondary report cards to approve' },
-  { actions: ['seccard.release'], roles: ['acad'], why: 'Secondary report cards released' },
+  // Exam sets (2026-12-09): the subject teachers hear of papers made for them; the Academic Master when results are out.
+  { actions: ['examset.create', 'examset.classes'], roles: ['teacher', 'acad', 'disc', 'second'], why: 'Exam papers for you to mark', own: true },
+  { actions: ['examset.release'], roles: ['acad'], why: 'Exam results released' },
   { actions: ['hpack.new'], roles: ['teacher', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Holiday packages to prepare' },
 ];
 
@@ -223,6 +223,7 @@ const LINKS = [
   [/^absence\./, ['rollcall', '/rollcall']],
   [/^pmsg\./, ['messages', '/messages']],
   [/^seccard\./, ['academics', '/academics?tab=secondary']],
+  [/^examset\./, ['marks', '/marks']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],

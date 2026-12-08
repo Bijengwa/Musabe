@@ -80,7 +80,7 @@ export const NAV = [
     { key: 'year', label: 'Year progress', icon: 'trend', path: '/year', ready: true },
     { key: 'watch', label: 'Students to watch', icon: 'flag', path: '/watch', ready: true },
     { key: 'classes', label: 'Class progress', icon: 'grid', path: '/classes', ready: true },
-    { key: 'marks', label: 'Exam sets & marks', icon: 'pen', path: '/marks', step: 'Step 3: Academic' },
+    { key: 'marks', label: 'Exam sets & marks', icon: 'pen', path: '/marks', ready: true },
     { key: 'bank', label: 'Question bank', icon: 'book', path: '/bank', ready: true },
     { key: 'support', label: 'Support plans', icon: 'heart', path: '/support', ready: true },
     { key: 'holiday', label: 'Holiday packages', icon: 'book', path: '/holiday', ready: true },

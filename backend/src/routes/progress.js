@@ -66,7 +66,7 @@ async function marksOf(schoolId, year, term, classIds) {
   const papers = await db('academic_exam_papers as p').join('academic_subjects as s', 's.id', 'p.subject_id').where({ 'p.school_id': schoolId, 'p.year': year, 'p.term': term })
     .whereIn('p.class_id', classIds).select('p.id', 'p.class_id', 'p.subject_id', 'p.status', 'p.title', 's.name as subject');
   const counted = papers.filter((p) => COUNTED.includes(p.status));
-  const rows = counted.length ? await db('academic_exam_marks').whereIn('paper_id', counted.map((p) => p.id)).select('paper_id', 'student_id', 'percent') : [];
+  const rows = counted.length ? await db('academic_exam_marks').whereIn('paper_id', counted.map((p) => p.id)).whereNotNull('percent').select('paper_id', 'student_id', 'percent') : [];
   const P = new Map(counted.map((p) => [p.id, p]));
   const by = new Map();
   for (const m of rows) {
