@@ -11,7 +11,6 @@ import Classes from './student/Classes';
 import ClassPage from './student/ClassPage';
 import ParentRequests from './student/ParentRequests';
 import BulkEdit from './student/BulkEdit';
-import Bsmart from './student/Bsmart';
 
 export default function Students() {
   return (
@@ -21,7 +20,6 @@ export default function Students() {
       <Route path="upload" element={<UploadList />} />
       <Route path="move" element={<MoveStudents />} />
       <Route path="bulk" element={<BulkEdit />} />
-      <Route path="bsmart" element={<Bsmart />} />
       <Route path="classes" element={<Classes />} />
       <Route path="classes/:id" element={<ClassPage />} />
       <Route path="parents" element={<ParentRequests />} />

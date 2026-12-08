@@ -7,6 +7,7 @@ import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { useSchools, useScope } from '../layout/scope';
 import { Empty, ErrorNote, PageHead, Panel, SkeletonTable, useToast } from '../components/ui';
+import { useAcademicYear } from '../academicYear';
 
 function useSchool() {
   const { user, can } = useAuth();
@@ -27,14 +28,15 @@ function YearFilters({ year, setYear, term, setTerm }) {
 
 export function YearProgress() {
   const { school, user } = useSchool();
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const toast = useToast();
   const load = useCallback(() => {
-    if (!school) return;
+    if (!school || !year) return;
     api.get(`/learn/year?school=${school}&year=${year}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message));
   }, [school, year]);
   useEffect(() => { load(); }, [load]);
@@ -75,12 +77,13 @@ export function YearProgress() {
 
 export function ClassProgress() {
   const { school } = useSchool();
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   const [term, setTerm] = useState(1);
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const load = useCallback(() => {
-    if (!school) return;
+    if (!school || !year) return;
     api.get(`/learn/classes?school=${school}&year=${year}&term=${term}`).then((x) => { setRows(x.classes); setError(''); }).catch((e) => setError(e.message));
   }, [school, year, term]);
   useEffect(() => { load(); }, [load]);
@@ -101,12 +104,13 @@ export function ClassProgress() {
 
 export function StudentsToWatch() {
   const { school } = useSchool();
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   const [term, setTerm] = useState(1);
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const load = useCallback(() => {
-    if (!school) return;
+    if (!school || !year) return;
     api.get(`/learn/watch?school=${school}&year=${year}&term=${term}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message));
   }, [school, year, term]);
   useEffect(() => { load(); }, [load]);
@@ -137,7 +141,7 @@ export function ExamMarks() {
   const [error, setError] = useState('');
   const toast = useToast();
   const load = useCallback(() => {
-    if (!school) return;
+    if (!school || !year) return;
     api.get(`/academic/papers?school=${school}`).then((d) => { setPapers(d.papers || []); setError(''); }).catch((e) => setError(e.message));
   }, [school]);
   useEffect(() => { load(); }, [load]);
@@ -178,7 +182,7 @@ export function QuestionBank() {
   const [error, setError] = useState('');
   const toast = useToast();
   const load = useCallback(() => {
-    if (!school) return;
+    if (!school || !year) return;
     api.get(`/learn/questions?school=${school}`).then((d) => setRows(d.questions)).catch((e) => setError(e.message));
   }, [school]);
   useEffect(() => { load(); }, [load]);
@@ -246,7 +250,7 @@ export function SupportPlans() {
   const [error, setError] = useState('');
   const toast = useToast();
   const load = useCallback(() => {
-    if (!school) return;
+    if (!school || !year) return;
     api.get(`/learn/support?school=${school}`).then((d) => { setRows(d.plans); setCanWrite(d.canWrite); setError(''); }).catch((e) => setError(e.message));
   }, [school]);
   useEffect(() => { load(); }, [load]);

@@ -2,13 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
-
-// Set the database before any app module. bsmart pulls in the database client,
-// and that client reads DATABASE_URL once, the first time it is loaded.
 const URL = process.env.TEST_DATABASE_URL;
 const skip = !URL && 'set TEST_DATABASE_URL to run database tests';
 if (URL) process.env.DATABASE_URL = URL;
-const { mapRows } = require('../src/lib/bsmart');
 const app = URL ? require('../src/server') : null;
 const db = URL ? require('../src/db') : null;
 const { listen, request } = require('./helpers');
@@ -52,24 +48,18 @@ test('a question must be tagged to a syllabus topic, and may have more than one'
   assert.equal((await as('bursar', 'POST', '/api/learn/questions', { level: 'P3', subject: 'Maths', stem: 'No', topics: [{ topicId: topic.id }] })).status, 403);
 });
 
-test('B-SMART columns map, and a practice student with no history can be removed', { skip }, async () => {
-  const mapped = mapRows([
-    { row: 1, cells: ['Adm No', 'Student name', 'Sex', 'Class', 'Parent phone', 'Amount', 'Payment date'] },
-    { row: 2, cells: [`B${tag}`, 'Asha Juma', 'F', 'P 4', '0754111222', '50000', '2026-01-15'] },
-  ]);
-  assert.equal(mapped.errors.length, 0);
-  assert.equal(mapped.students[0].admissionNo, `B${tag}`.toUpperCase());
-  assert.equal(mapped.students[0].sex, 'F');
-  assert.equal(mapped.students[0].payments[0].amount, 50000);
-  const [cls] = await db('classes').insert({ school_id: school.id, name: 'PRIMARY FOUR', short_name: 'P 4', level: 'P4', stream: 'A', curriculum: 'new' }).returning('id');
+test('a practice student with no history can be marked left by the School Admin', { skip }, async () => {
+  const [cls] = await db('classes').insert({ school_id: school.id, name: 'PRIMARY FOUR', short_name: 'P 4', level: 'P4', stream: `A${tag}`.slice(0, 20), curriculum: 'new' }).returning('id');
   const [fake] = await db('students').insert({ school_id: school.id, class_id: cls.id, admission_no: `FAKE${tag}`.slice(0, 20), first_name: 'FAKE', last_name: 'PUPIL', full_name: 'FAKE PUPIL', sex: 'M', created_by: P.head.id, updated_by: P.head.id }).returning('id');
+  const id = fake.id ?? fake;
   const list = await as('sadmin', 'GET', '/api/bsmart/practice');
   assert.equal(list.status, 200, JSON.stringify(list.json));
-  assert.ok(list.json.students.some((s) => s.id === (fake.id ?? fake)));
-  const gone = await as('sadmin', 'POST', '/api/bsmart/practice/remove', { ids: [fake.id ?? fake], confirm: 'REMOVE' });
+  assert.ok(list.json.students.some((s) => s.id === id));
+  assert.equal((await as('bursar', 'GET', '/api/bsmart/practice')).status, 403);
+  const gone = await as('sadmin', 'POST', '/api/bsmart/practice/leave', { ids: [id], confirm: 'LEAVE' });
   assert.equal(gone.status, 200, JSON.stringify(gone.json));
-  assert.equal(gone.json.removed, 1, JSON.stringify(gone.json));
-  assert.equal((await db('students').where({ id: fake.id ?? fake }).first()).status, 'left');
+  assert.equal(gone.json.left, 1);
+  assert.equal((await db('students').where({ id }).first()).status, 'left');
 });
 
 test('the Head can send an announcement the parent feed is built to show', { skip }, async () => {

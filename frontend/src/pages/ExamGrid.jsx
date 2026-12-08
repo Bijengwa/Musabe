@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
 import { useSchools, useScope } from '../layout/scope';
 import { Empty, ErrorNote, Icon, Modal, Panel, useToast } from '../components/ui';
+import { useAcademicYear } from '../academicYear';
 
 const DAYNAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const dayOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? DAYNAME[new Date(`${d}T00:00:00Z`).getUTCDay()] : '');
@@ -23,7 +24,8 @@ function useSchoolParam() {
 export default function ExamGrid() {
   const toast = useToast();
   const school = useSchoolParam();
-  const [year, setYear] = useState(new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0));
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   const [term, setTerm] = useState(1);
   const [exam, setExam] = useState('');
   const [examKey, setExamKey] = useState('');
@@ -39,7 +41,7 @@ export default function ExamGrid() {
   const [warn, setWarn] = useState(null);
   const sp = school ? `&school=${school}` : '';
 
-  const load = useCallback(() => api.get(`/exam-timetable/grid?year=${year}&term=${term}${examKey ? `&exam=${encodeURIComponent(examKey)}` : ''}${sp}`).then((x) => {
+  const load = useCallback(() => !year ? null : api.get(`/exam-timetable/grid?year=${year}&term=${term}${examKey ? `&exam=${encodeURIComponent(examKey)}` : ''}${sp}`).then((x) => {
     setData(x); setError('');
     if (!examKey && x.exam) { setExam(x.exam); }
     const map = new Map(); const cs = {};
@@ -197,12 +199,13 @@ export default function ExamGrid() {
 export function ExamMine() {
   const toast = useToast();
   const school = useSchoolParam();
-  const [year, setYear] = useState(new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0));
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   const [term, setTerm] = useState(1);
   const [exam, setExam] = useState('');
   const [d, setD] = useState(null);
   const sp = school ? `&school=${school}` : '';
-  const load = useCallback(() => api.get(`/exam-timetable/mine?year=${year}&term=${term}${exam ? `&exam=${encodeURIComponent(exam)}` : ''}${sp}`).then(setD).catch((e) => toast(e.message)), [year, term, exam, sp, toast]);
+  const load = useCallback(() => !year ? null : api.get(`/exam-timetable/mine?year=${year}&term=${term}${exam ? `&exam=${encodeURIComponent(exam)}` : ''}${sp}`).then(setD).catch((e) => toast(e.message)), [year, term, exam, sp, toast]);
   useEffect(() => { load(); }, [load]);
   useLive(['academic'], load);
   const days = []; for (const p of d?.papers || []) { let g = days.find((x) => x.date === p.date); if (!g) { g = { date: p.date, day: p.day, list: [] }; days.push(g); } g.list.push(p); }

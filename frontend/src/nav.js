@@ -16,7 +16,6 @@ export const NAV = [
     { key: 'student-move', perm: 'students', level: 'f', sub: true, label: 'Move / promote', icon: 'swap', path: '/students/move' },
     { key: 'student-classes', perm: 'students', editPerm: 'classlist', sub: true, label: 'Classes', icon: 'grid', path: '/students/classes' },
     { key: 'student-parents', perm: 'students', sub: true, label: "Parents' app requests", icon: 'users', path: '/students/parents' },
-    { key: 'student-bsmart', perm: 'students', level: 'f', sub: true, label: 'B-SMART import', icon: 'upload', path: '/students/bsmart' },
     // Admission interviews (2026-11-20): the Academic Secretary enters them; the School Admin registers those who passed.
     { key: 'interviews', label: 'Admission interviews', icon: 'pen', path: '/interviews', ready: true },
   ] },
@@ -65,6 +64,7 @@ export const NAV = [
     { key: 'duty', label: 'Teacher on Duty', icon: 'shield', path: '/duty', ready: true },
   ] },
   { group: 'Academic', items: [
+    { key: 'acyear', label: 'Academic year', icon: 'grid', path: '/academic-year', ready: true },
     { key: 'teaching', label: 'My teaching', icon: 'pen', path: '/teaching', ready: true },
     { key: 'acadprogress', label: 'Academic progress', icon: 'trend', path: '/academic-progress', ready: true },
     { key: 'academics', label: 'Teaching & Academics', icon: 'grid', path: '/academics', ready: true },
@@ -98,6 +98,13 @@ export const MY_PAGES = [
 ];
 
 export const ADMIN_ROLES = ['super', 'director', 'adirector', 'manager', 'amanager', 'fm', 'afm', 'acc', 'aacc', 'storekeeper', 'cashier', 'mapokezi', 'secretary', 'hr'];
+// The post name follows the person: "Head Master" for a man, "Head Mistress" for a woman (gender m / f).
+export const roleLabelFor = (role, gender) => {
+  const l = ROLE_LABELS[role];
+  if (!l || !gender) return l;
+  return l.replace('Master / Mistress', gender === 'f' ? 'Mistress' : 'Master').replace('Patron / Matron', gender === 'f' ? 'Matron' : 'Patron');
+};
+
 export const ROLE_LABELS = {
   patron: 'Patron / Matron',
   super: 'Super Admin', director: 'Director', adirector: 'Assistant Director', manager: 'Manager', amanager: 'Assistant Manager',

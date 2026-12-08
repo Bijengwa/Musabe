@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
 import { useSchools, useScope } from '../layout/scope';
 import { Empty, ErrorNote, Icon, Modal, Panel, useToast } from '../components/ui';
+import { useAcademicYear } from '../academicYear';
 
 const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SHORT = ['', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -38,7 +39,8 @@ function fixedOf(layout) {
 export default function TimetableGrid() {
   const toast = useToast();
   const school = useSchoolParam();
-  const [year, setYear] = useState(new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0));
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   const [term, setTerm] = useState(1);
   const [group, setGroup] = useState('');
   const [data, setData] = useState(null);
@@ -54,7 +56,7 @@ export default function TimetableGrid() {
   const [gen, setGen] = useState(null);
   const sp = school ? `&school=${school}` : '';
 
-  const load = useCallback(() => api.get(`/timetable/level?year=${year}&term=${term}${group ? `&group=${group}` : ''}${sp}`).then((x) => {
+  const load = useCallback(() => !year ? null : api.get(`/timetable/level?year=${year}&term=${term}${group ? `&group=${group}` : ''}${sp}`).then((x) => {
     setData(x); setError('');
     if (x.layout) {
       setLayout(x.layout); setLayoutDirty(false);
@@ -124,6 +126,7 @@ export default function TimetableGrid() {
   if (!data) return <Panel><p className="muted" style={{ margin: 0 }}>Loading…</p></Panel>;
   if (!data.groups.length) return <Panel><Empty>No classes yet. The Academic Master adds streams in Students → Classes.</Empty></Panel>;
   if (!layout) return <Panel><p className="muted" style={{ margin: 0 }}>Loading…</p></Panel>;
+  const warn = (data.warnings || []).slice(0, 8);
   const can = data.canWrite; const N = data.classes.length; const P = layout.periods.length;
   const download = `/api/timetable/template.xlsx?year=${year}&term=${term}${sp}`;
   const levelRuns = []; data.classes.forEach((c, i) => { const last = levelRuns[levelRuns.length - 1]; if (last && last.level === c.level) last.n++; else levelRuns.push({ level: c.level, name: c.levelName, first: i, n: 1 }); });
@@ -131,6 +134,7 @@ export default function TimetableGrid() {
 
   return (
     <>
+      {warn.length > 0 && <p className="small">The timetable does not match the periods per week: {warn.map((w) => `${w.name} has ${w.placed} and needs ${w.wanted}`).join('; ')}.</p>}
       <div className="filters">
         <select value={data.group.key} onChange={(e) => { if ((dirty || layoutDirty) && !window.confirm('You have not saved. Leave this class level?')) return; setGroup(e.target.value); }}>
           {data.groups.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}

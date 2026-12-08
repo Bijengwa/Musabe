@@ -120,9 +120,7 @@ test('one bank reference cannot pay two control numbers', { skip }, async () => 
   assert.equal(b1.status, 201, JSON.stringify(b1.json));
   assert.equal(b2.status, 201, JSON.stringify(b2.json));
   const ref = `SEC${tag}`.toUpperCase().slice(0, 20);
-  const both = await Promise.all([b1.json.bill, b2.json.bill].map((bill) => as('acc', 'POST', `/api/bills/${bill.id}/paid`, {
-    paidRef: ref, controlNo: bill.controlNo,
-  })));
+  const both = await Promise.all([b1, b2].map((b) => as('acc', 'POST', `/api/bills/${b.json.bill.id}/paid`, { paidRef: ref, controlNo: b.json.bill.controlNo })));
   const paid = both.filter((r) => r.status === 200);
   assert.equal(paid.length, 1, both.map((r) => `${r.status} ${r.json.error || r.json.bill?.status}`).join(' | '));
   const rows = await db('bills').whereIn('id', [b1.json.bill.id, b2.json.bill.id]).select('status', 'paid_ref');

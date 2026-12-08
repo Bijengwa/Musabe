@@ -18,6 +18,7 @@ const rateLimit = require('express-rate-limit').default || require('express-rate
 const db = require('../db');
 const { HttpError, sha256, tzPhone, audit } = require('../lib/util');
 const sms = require('../lib/sms');
+const { yearOrCurrent } = require('../lib/academic-year');
 
 const router = express.Router();
 
@@ -336,9 +337,9 @@ router.get('/children/:id/results', async (req, res) => {
 // School fees (karo) for this child: what is due this year and what has been paid.
 router.get('/children/:id/fees', async (req, res) => {
   const s = await myChild(req);
-  const year = Number(req.query.year) || new Date().getFullYear();
   const st = await db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where('s.id', s.id)
     .select('s.school_id', 's.residence', 'c.level').first();
+  const year = await yearOrCurrent(db, st.school_id, req.query.year);
   const lines = await db('fee_lines').where({ school_id: st.school_id, year, status: 'approved' });
   const dueLines = lines.filter((l) => (!l.level || l.level === st.level) && (l.residence === 'all' || l.residence === st.residence));
   const payments = await db('fee_payments').where({ student_id: s.id, year }).orderBy('paid_on', 'desc')

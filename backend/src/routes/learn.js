@@ -5,6 +5,7 @@ const db = require('../db');
 const { HttpError, audit } = require('../lib/util');
 const { requireAuth, requirePage } = require('../auth/session');
 const { ROLES } = require('../auth/roles');
+const { yearOrCurrent } = require('../lib/academic-year');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -17,11 +18,7 @@ function schoolOf(req, fromBody) {
   if (!id) throw new HttpError(400, 'Choose a school.');
   return id;
 }
-const yearOf = (v) => {
-  const y = Number(v) || new Date().getFullYear();
-  if (y < 2020 || y > 2100) throw new HttpError(400, 'Choose a year.');
-  return y;
-};
+const yearOf = (schoolId, v) => yearOrCurrent(db, schoolId, v);
 const termOf = (v) => {
   const t = Number(v) || 1;
   if (t !== 1 && t !== 2) throw new HttpError(400, 'Musabe has two terms.');
@@ -30,7 +27,7 @@ const termOf = (v) => {
 
 router.get('/year', requirePage('year'), async (req, res) => {
   const school = schoolOf(req);
-  const year = yearOf(req.query.year);
+  const year = await yearOf(school, req.query.year);
   const lessons = await db('lesson_records as l').join('classes as c', 'c.id', 'l.class_id')
     .where('c.school_id', school).whereRaw('extract(year from l.day) = ?', [year])
     .groupBy('l.term').select('l.term', db.raw('count(*)::int as n'));
@@ -50,7 +47,7 @@ router.get('/year', requirePage('year'), async (req, res) => {
 
 router.get('/classes', requirePage('classes'), async (req, res) => {
   const school = schoolOf(req);
-  const year = yearOf(req.query.year);
+  const year = await yearOf(school, req.query.year);
   const term = termOf(req.query.term);
   const classes = await db('classes').where({ school_id: school, active: true }).orderBy('short_name').orderBy('stream')
     .select('id', 'level', 'short_name', 'name', 'stream');
@@ -71,7 +68,7 @@ router.get('/classes', requirePage('classes'), async (req, res) => {
 
 router.get('/watch', requirePage('watch'), async (req, res) => {
   const school = schoolOf(req);
-  const year = yearOf(req.query.year);
+  const year = await yearOf(school, req.query.year);
   const term = termOf(req.query.term);
   const low = await db('academic_exam_marks as m').join('academic_exam_papers as p', 'p.id', 'm.paper_id')
     .join('students as s', 's.id', 'm.student_id').leftJoin('classes as c', 'c.id', 's.class_id')

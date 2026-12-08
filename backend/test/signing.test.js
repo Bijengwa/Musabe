@@ -33,7 +33,7 @@ test.before(async () => {
   sms.send = async (_to, text) => { lastSms = text; return true; };
   ({ server, port } = await listen(app));
   const pinHash = await bcrypt.hash(PIN, 4);
-  for (const [k, r] of [['aacc', 'aacc'], ['fm', 'fm'], ['fm2', 'fm'], ['cashier', 'cashier']]) await make(k, r, { signature_image: PNG, signing_pin_hash: pinHash });
+  for (const [k, r] of [['aacc', 'aacc'], ['fm', 'fm'], ['fm2', 'fm'], ['manager', 'manager'], ['cashier', 'cashier']]) await make(k, r, { signature_image: PNG, signing_pin_hash: pinHash });
   await make('bare', 'aacc');   // no signature and no PIN yet
 });
 test.after(async () => { sms.send = realSend; if (server) server.close(); if (db) await db.destroy(); });
@@ -103,17 +103,17 @@ test('a person cannot sign two steps of one voucher; big money needs an SMS code
   assert.equal(big.status, 201, JSON.stringify(big.json));
   const id = big.json.payment.id;
   lastSms = null;
-  let r = await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN });
+  let r = await as('manager', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN });
   assert.equal(r.status, 428);
   assert.equal(r.json.needSmsCode, true);
   assert.ok(lastSms, 'the code was sent by SMS');
   const code = /(\d{6})/.exec(lastSms)[1];
-  r = await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code === '000000' ? '111111' : '000000' });
+  r = await as('manager', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code === '000000' ? '111111' : '000000' });
   assert.equal(r.status, 403);
-  r = await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code });
+  r = await as('manager', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.payment.status, 'pending');
-  r = await as('fm', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code });
+  r = await as('manager', 'POST', `/api/payments/${id}/authorize`, { approve: true, pin: PIN, smsCode: code });
   assert.notEqual(r.status, 200, 'cannot authorize twice (the SMS code is used up)');
   const sigs = await db('signatures').where({ doc_type: 'voucher', doc_id: id }).orderBy('id');
   assert.deepEqual(sigs.map((s) => s.step), ['prepared', 'authorized']);

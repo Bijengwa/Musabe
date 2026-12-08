@@ -15,6 +15,7 @@
 // P7 (2026 and before curriculum): Social Studies (SST) is one subject on the report, taught as two parts,
 // Geography and History (they have their own periods on the timetable).
 
+const { periodsFor, periodsNote, OLD_F4_NOTE } = require('./curriculum');
 const PRE = 'PRE', STD12 = 'STD12';
 const s = (name, short, syllabus = null, parts = [], extra = {}) => ({ name, short, syllabus, parts, ...extra });
 
@@ -51,31 +52,36 @@ const lower = (withFrench) => [
   s('Kusoma', 'KUSOMA', STD12, ['5']),
   s('Kuandika', 'KUANDIKA'),
   s('Environmental Care', 'ENV', STD12, ['7']),
-  s('ICT', 'ICT'),
+  s('ICT', 'ICT', null, [], schoolOnly),
   s('Culture, Arts and Sports', 'C.A.S', STD12, ['6']),
   ...(withFrench ? [s('French', 'FRENCH')] : []),
 ];
 
-const middle = (languages) => [
+const schoolOnly = { schoolOnly: true, countsInTotal: false, nationalExam: false, onReport: true,
+  note: 'School subject. Not in the total, the position, or a national-exam view. In the new curriculum, ICT is also inside Science.' };
+const middle = () => [
   s('Mathematics', 'MATHS', 'MATH'),
   s('Science', 'SCIE', 'SCI'),
   s('Kiswahili', 'KISW', 'KIS'),
   s('English', 'ENG', 'ENG'),
   s('Geography and Environment', 'GEO', 'GEO'),
-  s('History of Tanzania and Ethics', 'HIST', 'HIST'),
-  s('ICT', 'ICT'),
-  s('Culture, Arts and Sports', 'C.A.S', 'CAS'),
-  ...(languages ? [s('French', 'FRENCH', 'FRE'), s('Chinese', 'CHINESE', 'CHI')] : []),
+  s('Historia ya Tanzania na Maadili', 'HIST', 'HIST'),
+  s('Arts and Sports', 'A&S', 'CAS', [], { legacy: ['C.A.S'] }),
+  s('Religious Education', 'RE', null, [], { nationalExam: false, note: 'Provided by religious bodies. One period a week. Not a national exam subject. It still counts on the school report.' }),
+  s('French', 'FRENCH', 'FRE', [], { electiveGroup: 'language' }),
+  s('Arabic', 'ARABIC', 'ARA', [], { electiveGroup: 'language' }),
+  s('Chinese', 'CHINESE', 'CHI', [], { electiveGroup: 'language' }),
+  s('Self-study / Library', 'LIB', null, [], { timetableOnly: true, countsInTotal: false, nationalExam: false, onReport: false, note: 'Timetable only. Not examined and not in the total.' }),
+  s('ICT', 'ICT', null, [], schoolOnly),
 ];
 
 const primary = {
   P1: { curriculum: 'new', subjects: lower(false) },
   P2: { curriculum: 'new', subjects: lower(true) },
-  // P4 and P6: the French and Chinese columns are marked out on the school's sheet (to be confirmed).
-  P3: { curriculum: 'new', subjects: middle(true) },
-  P4: { curriculum: 'new', subjects: middle(false) },
-  P5: { curriculum: 'new', subjects: middle(true) },
-  P6: { curriculum: 'new', subjects: middle(false) },
+  P3: { curriculum: 'new', subjects: middle() },
+  P4: { curriculum: 'new', subjects: middle() },
+  P5: { curriculum: 'new', subjects: middle() },
+  P6: { curriculum: 'new', subjects: middle() },
   P7: { curriculum: 'old', subjects: [
     s('Mathematics', 'MATHS'),
     s('Science', 'SCIE'),
@@ -83,31 +89,94 @@ const primary = {
     s('English', 'ENG'),
     s('Social Studies', 'SST', null, [], { children: [s('Geography', 'GEO'), s('History', 'HIST')] }),
     s('Civic and Moral Education', 'CME'),
-    s('ICT', 'ICT'),
+    s('ICT', 'ICT', null, [], schoolOnly),
     s('Vocational Skills', 'V/SK'),
   ] },
 };
 
-// Built-in lists by schools.code. Secondary schools come next (their subjects differ by form and curriculum).
-const BY_SCHOOL = { pre: { ...nursery, ...primary } };
+const sec = (name, short, syllabus, extra = {}) => s(name, short, syllabus, [], extra);
+const lang = (name, short, syllabus) => sec(name, short, syllabus, { electiveGroup: 'language' });
+const elect = (name, short, syllabus, extra = {}) => sec(name, short, syllabus, { electiveGroup: 'specialisation', ...extra });
+const newForms = {
+  curriculum: 'new',
+  subjects: [
+    sec('Mathematics', 'MATHS', 'SEC-MATHS'),
+    sec('Kiswahili', 'KISW', 'SEC-KISW'),
+    sec('English Language', 'ENG', 'SEC-ENG'),
+    sec('Business Studies', 'BST', 'SEC-BST'),
+    sec('Geography', 'GEO', 'SEC-GEO'),
+    sec('Historia ya Tanzania na Maadili', 'HTM', 'SEC-HTM'),
+    elect('Physics', 'PHY', 'SEC-PHY'), elect('Chemistry', 'CHEM', 'SEC-CHEM'), elect('Biology', 'BIO', 'SEC-BIO'),
+    elect('Agriculture', 'AGR', 'SEC-AGR'), elect('Computer Science', 'COMP', 'SEC-COMP'),
+    elect('Food and Human Nutrition', 'FOOD', 'SEC-FOOD'), elect('Textile and Garment Construction', 'TEXT', 'SEC-TEXT'),
+    elect('Sports', 'SPORT', 'SEC-SPORT'), elect('Fine Art', 'ART', 'SEC-ART'), elect('Theatre Arts', 'THEATRE', 'SEC-THEATRE'),
+    elect('Music', 'MUSIC', 'SEC-MUSIC'), lang('French', 'FRENCH', 'SEC-FRENCH'), lang('Arabic', 'ARABIC', 'SEC-ARABIC'),
+    lang('Chinese', 'CHINESE', 'SEC-CHINESE'), elect('Bible Knowledge', 'BK', 'SEC-BK'), elect('Elimu ya Dini ya Kiislamu', 'IRE', 'SEC-IRE'),
+    elect('History', 'HIST', 'SEC-HIST'), elect('Book-keeping', 'BOOK', 'SEC-BOOK'),
+  ],
+};
+const form3 = {
+  curriculum: 'new',
+  subjects: [...newForms.subjects, elect('Additional Mathematics', 'ADDMATH', 'SEC-ADDMATH'), elect('Literature in English', 'LIT', 'SEC-LIT'), elect('Fasihi ya Kiswahili', 'FASIHI', 'SEC-FASIHI')],
+};
+const oldNote = { note: OLD_F4_NOTE };
+const form4 = {
+  curriculum: 'old',
+  subjects: [
+    sec('Civics', 'CIV', null, oldNote), sec('History', 'HIST', null, oldNote), sec('Geography', 'GEO', null, oldNote),
+    sec('Kiswahili', 'KISW', null, oldNote), sec('English Language', 'ENG', null, oldNote),
+    sec('Biology', 'BIO', null, oldNote), sec('Basic Mathematics', 'MATHS', null, oldNote),
+    elect('Physics', 'PHY', null, oldNote), elect('Chemistry', 'CHEM', null, oldNote), elect('Book-keeping', 'BOOK', null, oldNote),
+  ],
+};
+const secondary = { F1: newForms, F2: newForms, F3: form3, F4: form4 };
+
+// Built-in lists by schools.code.
+const BY_SCHOOL = { pre: { ...nursery, ...primary }, boys: secondary, girls: secondary };
 
 // Put the built-in subjects of a school into academic_subjects. Never changes a subject the school already has
 // (same level, curriculum and name), so the Academic Master's own changes are kept. Returns the number added.
+function stageOf(level) {
+  if (level.startsWith('F')) return 'secondary';
+  if (level.startsWith('P') && !level.startsWith('PP')) return 'primary';
+  return 'pre';
+}
+
 async function ensureSchoolSubjects(knex, schoolId, schoolCode) {
   const list = BY_SCHOOL[schoolCode];
   if (!list) return 0;
   let added = 0;
+  const extraCols = await knex.schema.hasColumn('academic_subjects', 'counts_in_total');
   const put = async (level, curriculum, sub, sn, parentId) => {
-    const have = await knex('academic_subjects').where({ school_id: schoolId, level, curriculum })
-      .whereRaw('lower(name) = lower(?)', [sub.name]).first('id');
-    if (have) return have.id;
-    const [row] = await knex('academic_subjects').insert({
-      school_id: schoolId, name: sub.name, code: sub.short, short_name: sub.short, stage: level.startsWith('P') && !level.startsWith('PP') ? 'primary' : 'pre',
-      level, curriculum, sn, parent_id: parentId || null, syllabus_ref: sub.syllabus || null,
-      syllabus_parts: JSON.stringify(sub.parts || []), on_report: !parentId, built_in: true, active: true, created_by: null,
+    const shorts = [sub.short, ...(sub.legacy || [])];
+    let have = await knex('academic_subjects').where({ school_id: schoolId, level, curriculum, built_in: true }).whereIn('short_name', shorts).first('id');
+    if (!have) {
+      have = await knex('academic_subjects').where({ school_id: schoolId, level, curriculum })
+        .whereRaw('lower(name) = lower(?)', [sub.name]).first('id');
+    }
+    const row = {
+      name: sub.name, code: sub.short, short_name: sub.short, syllabus_ref: sub.syllabus || null,
+      syllabus_parts: JSON.stringify(sub.parts || []), on_report: sub.onReport !== undefined ? sub.onReport : !parentId,
+    };
+    if (extraCols) {
+      Object.assign(row, {
+        counts_in_total: sub.countsInTotal !== false, national_exam: sub.nationalExam !== false,
+        school_only: !!sub.schoolOnly, timetable_only: !!sub.timetableOnly, elective_group: sub.electiveGroup || null,
+        periods_per_week: periodsFor(level, sub.short), periods_note: periodsNote(level, sub.short), subject_note: sub.note || null,
+      });
+    }
+    if (have) {
+      const current = await knex('academic_subjects').where({ id: have.id }).first('periods_per_week');
+      if (current && current.periods_per_week != null) delete row.periods_per_week;
+      await knex('academic_subjects').where({ id: have.id }).update(row);
+      return have.id;
+    }
+    const [ins] = await knex('academic_subjects').insert({
+      school_id: schoolId, ...row, stage: stageOf(level), level, curriculum, sn, parent_id: parentId || null,
+      built_in: true, active: true, created_by: null,
     }).returning('id');
     added++;
-    return row.id;
+    return ins.id;
   };
   for (const [level, def] of Object.entries(list)) {
     let sn = 0;

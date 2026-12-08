@@ -14,6 +14,7 @@ const { ROLES } = require('../auth/roles');
 const { publish } = require('../realtime');
 const { sendExcel } = require('../lib/excel');
 const { levelsFor, levelOf } = require('../lib/levels');
+const { yearOrCurrent } = require('../lib/academic-year');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -23,11 +24,10 @@ const allSchools = (u) => ROLES[u.role]?.scope === 'all';
 const clean = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
-const thisYear = () => Number(today().slice(0, 4));
 const schoolOf = (u, wanted) => (allSchools(u) ? (Number(wanted) || null) : u.school_id);
 const METHODS = { cash: 'Cash', bank: 'Bank', mobile: 'Mobile money' };
 const TERM = (t) => (t === 0 ? 'Whole year' : `Term ${t}`);
-const yearOf = (v) => { const y = Number(v) || thisYear(); if (y < 2020 || y > 2100) throw new HttpError(400, 'Write a year like 2027.'); return y; };
+const yearOf = (schoolId, v) => yearOrCurrent(db, schoolId, v);
 
 const lineOut = (l) => ({ id: l.id, schoolId: l.school_id, school: l.school, year: l.year, term: l.term, termLabel: TERM(l.term), level: l.level, levelName: l.level ? levelOf(l.level)?.name || l.level : 'All classes',
   residence: l.residence, name: l.name, amount: l.amount, status: l.status, by: l.by, approvedBy: l.approved_by_name, closedAt: l.closed_at });
@@ -35,7 +35,7 @@ const lineOut = (l) => ({ id: l.id, schoolId: l.school_id, school: l.school, yea
 // ---------- Fee structure ----------
 router.get('/structure', requirePage('fees'), async (req, res) => {
   const schoolId = schoolOf(req.user, req.query.school);
-  const year = yearOf(req.query.year);
+  const year = await yearOf(schoolId, req.query.year);
   const q = db('fee_lines as l').join('schools as s', 's.id', 'l.school_id').join('users as u', 'u.id', 'l.created_by').leftJoin('users as a', 'a.id', 'l.approved_by')
     .where('l.year', year).whereIn('l.status', req.query.history ? ['draft', 'approved', 'closed', 'withdrawn'] : ['draft', 'approved'])
     .select('l.*', 's.short_name as school', 'u.full_name as by', 'a.full_name as approved_by_name').orderBy('l.school_id').orderBy('l.term').orderBy('l.level').orderBy('l.name').orderBy('l.id');
@@ -51,7 +51,7 @@ router.post('/structure', requirePage('fees', 'f'), async (req, res) => {
   const b = req.body || {};
   const school = await db('schools').where({ id: Number(b.schoolId) || 0, active: true }).first();
   if (!school) throw new HttpError(400, 'Choose a school.');
-  const year = yearOf(b.year);
+  const year = await yearOf(school.id, b.year);
   const term = Number.isInteger(Number(b.term)) ? Number(b.term) : 0;
   if (term < 0 || term > 2) throw new HttpError(400, 'Term is 0 (whole year), 1 or 2.');
   const level = b.level ? String(b.level) : null;
@@ -84,7 +84,7 @@ router.post('/structure/approve', requirePage('fees', 'f'), async (req, res) => 
   if (!['manager', 'director'].includes(req.user.role)) throw new HttpError(403, 'The Manager or the Director approves the fees.');
   const school = await db('schools').where({ id: Number(req.body?.schoolId) || 0 }).first();
   if (!school) throw new HttpError(400, 'Choose a school.');
-  const year = yearOf(req.body?.year);
+  const year = await yearOf(school.id, req.body?.year);
   const n = await db.transaction(async (trx) => {
     const drafts = await trx('fee_lines').where({ school_id: school.id, year, status: 'draft' }).forUpdate().orderBy('id');
     for (const d of drafts) {
@@ -118,7 +118,7 @@ async function studentsOf(user, schoolId, f = {}) {
 router.get('/balances', requirePage('fees'), async (req, res) => {
   const schoolId = schoolOf(req.user, req.query.school);
   if (!schoolId) throw new HttpError(400, 'Choose a school.');
-  const year = yearOf(req.query.year);
+  const year = await yearOf(schoolId, req.query.year);
   const [lines, sts, paid] = await Promise.all([dueFor(db, schoolId, year), studentsOf(req.user, schoolId, req.query),
     db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid'))]);
   const P = Object.fromEntries(paid.map((p) => [p.student_id, p.paid]));
@@ -131,7 +131,7 @@ router.get('/balances', requirePage('fees'), async (req, res) => {
 router.get('/balances/export.xlsx', requirePage('fees'), async (req, res) => {
   const schoolId = schoolOf(req.user, req.query.school);
   if (!schoolId) throw new HttpError(400, 'Choose a school.');
-  const year = yearOf(req.query.year);
+  const year = await yearOf(schoolId, req.query.year);
   const [lines, sts, paid] = await Promise.all([dueFor(db, schoolId, year), studentsOf(req.user, schoolId, req.query),
     db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid'))]);
   const P = Object.fromEntries(paid.map((p) => [p.student_id, p.paid]));
@@ -146,7 +146,7 @@ router.get('/student/:id', requirePage('fees'), async (req, res) => {
   const st = await db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where('s.id', Number(req.params.id) || 0)
     .select('s.id', 's.school_id', 's.admission_no', 's.full_name', 's.residence', 'c.level', 'c.name as class_name', 'c.stream').first();
   if (!st || (!allSchools(req.user) && st.school_id !== req.user.school_id)) throw new HttpError(404, 'Student not found.');
-  const year = yearOf(req.query.year);
+  const year = await yearOf(st.school_id, req.query.year);
   const lines = (await dueFor(db, st.school_id, year)).filter((l) => applies(l, st));
   const pays = await db('fee_payments as p').join('users as u', 'u.id', 'p.received_by').where({ 'p.student_id': st.id, 'p.year': year }).orderBy('p.paid_on').orderBy('p.id')
     .select('p.*', 'u.full_name as by', db.raw('p.paid_on::text as paid_on_t'));
@@ -199,7 +199,7 @@ router.get('/payments/export.xlsx', requirePage('fees'), async (req, res) => {
 router.post('/payments', requirePage('fees', 'f'), async (req, res) => {
   if (req.user.role !== 'bursar') throw new HttpError(403, 'The Bursar records fee payments.');
   const b = req.body || {};
-  const year = yearOf(b.year);
+  const year = await yearOf(req.user.school_id, b.year);
   const term = Number.isInteger(Number(b.term)) ? Number(b.term) : 0;
   if (term < 0 || term > 2) throw new HttpError(400, 'Term is 0 (whole year), 1 or 2.');
   const amount = Number(b.amount);
