@@ -1,9 +1,10 @@
 import { Stack, router } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { routeOf } from '@/lib/push';
 import { SessionProvider, useSession } from '@/lib/session';
@@ -14,11 +15,17 @@ export default function RootLayout() {
   // The still native splash hands over to the animated one in index.tsx as soon as the app is up.
   useEffect(() => { SplashScreen.hideAsync().catch(() => {}); }, []);
   return (
-    <SessionProvider>
-      <StatusBar style="light" />
-      {Platform.OS !== 'web' && <AlertTaps />}
-      <Stack screenOptions={{ headerShown: false, animation: 'fade' }} />
-    </SessionProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SessionProvider>
+        <StatusBar style="dark" />
+        {Platform.OS !== 'web' && <AlertTaps />}
+        <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="login" />
+          <Stack.Screen name="(main)" />
+        </Stack>
+      </SessionProvider>
+    </GestureHandlerRootView>
   );
 }
 

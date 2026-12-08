@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icons';
-import { BAR_SPACE, PAD, Button, C, Card, Empty, ErrorText, Loading, Screen, Tabs, nice } from '@/components/ui';
+import { PAD, Button, C, Card, Empty, ErrorText, Loading, Screen, Tabs, nice } from '@/components/ui';
 import { api, type Me, type Notice } from '@/lib/api';
 import { fmtDate } from '@/lib/i18n';
 import { routeOf } from '@/lib/push';
@@ -41,14 +41,14 @@ export default function Notices() {
     report: t('k_report'), support: t('k_support'), discipline: t('k_discipline'), holiday: t('k_holiday'), absence: t('k_absence'), message: t('k_message') };
 
   return (
-    <Screen title={t('notices')} back={false} tab="notices">
+    <Screen title={t('notices')} back={false} menu>
       {kids.length > 1 && (
         <View style={st.filter}>
           <Tabs<string> value={String(child || 0)} onChange={(v) => { setList(null); setChild(Number(v) || null); }}
             options={[{ value: '0', label: t('allChildren') }, ...kids.map((k) => ({ value: String(k.id), label: k.name }))]} />
         </View>
       )}
-      <ErrorText error={error} />
+      {error ? <View style={st.err}><ErrorText error={error} /></View> : null}
       {!list ? <Loading /> : (
         <FlatList data={list} keyExtractor={(n) => String(n.id)} contentContainerStyle={st.wrap} showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.green]} />}
@@ -77,15 +77,16 @@ export default function Notices() {
 }
 
 const st = StyleSheet.create({
-  wrap: { paddingHorizontal: PAD, paddingTop: 6, paddingBottom: BAR_SPACE },
-  filter: { paddingTop: 16, paddingBottom: 6 },
+  wrap: { paddingHorizontal: PAD, paddingTop: 14, paddingBottom: 36, gap: 12 },
+  filter: { paddingTop: 12, paddingBottom: 4 },
+  err: { paddingHorizontal: PAD, paddingTop: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
-  icon: { width: 40, height: 40, borderRadius: 14, backgroundColor: C.okSoft, alignItems: 'center', justifyContent: 'center' },
-  who: { flex: 1, gap: 1 },
-  name: { fontWeight: '800', color: C.text, fontSize: 15 },
-  meta: { color: C.muted, fontSize: 12.5 },
+  icon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.okSoft, alignItems: 'center', justifyContent: 'center' },
+  who: { flex: 1, gap: 2 },
+  name: { fontWeight: '800', color: C.text, fontSize: 15.5 },
+  meta: { color: C.muted, fontSize: 13 },
   newDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.gold },
-  title: { fontWeight: '800', color: C.text, fontSize: 15.5 },
-  body: { color: C.text, lineHeight: 21, marginTop: 3 },
-  ref: { color: C.muted, fontSize: 12.5, marginTop: 8 },
+  title: { fontWeight: '800', color: C.text, fontSize: 16 },
+  body: { color: C.text, lineHeight: 22, marginTop: 4, fontSize: 15 },
+  ref: { color: C.muted, fontSize: 13, marginTop: 8 },
 });
