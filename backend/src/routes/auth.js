@@ -77,7 +77,7 @@ async function checkLogin(req) {
   }
   addrFails.delete(key);
   if (!u.active) throw new HttpError(403, 'This account is switched off. Ask your administrator.');
-  if (u.must_change_password && u.temp_password_expires_at && new Date(u.temp_password_expires_at) < new Date())
+  if (u.must_change_password && u.temp_password_expires_at && new Date(u.temp_password_expires_at).getTime() < Date.now())
     throw new HttpError(403, `This temporary password has expired (it works for ${TEMP_HOURS} hours). Ask your administrator for a new one.`);
   return u;
 }

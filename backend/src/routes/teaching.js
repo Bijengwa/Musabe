@@ -230,7 +230,7 @@ router.post('/lessons', requirePage('teaching', 'f'), async (req, res) => {
   if (day > today) throw new HttpError(400, 'A lesson that has not been taught cannot be written.');
   if (day < D.addDays(today, -14)) throw new HttpError(400, 'A lesson older than 14 days cannot be written. Ask the Academic Master.');
   const t = await termOf(schoolId, day);
-  const period = b.period == null || b.period === '' ? null : int(b.period, 1, 12, 'Period');
+  const period = b.period == null || b.period === '' ? null : int(b.period, 1, 14, 'Period');
   const mainTopic = kind === 'absent' ? null : clean(b.mainTopic, 120) || null; const subTopic = kind === 'absent' ? null : clean(b.subTopic, 160) || null;
   if (subTopic && !mainTopic) throw new HttpError(400, 'Write the main topic as well as the sub topic.');
   const title = (mainTopic ? (subTopic ? `${mainTopic}: ${subTopic}` : mainTopic) : clean(b.title, 200)) || null; const reason = clean(b.absentReason, 200) || null;

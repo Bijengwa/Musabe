@@ -169,7 +169,7 @@ router.post('/:year/close', async (req, res) => {
   const missing = studs.filter((s) => !s.decision);
   if (missing.length) throw new HttpError(409, `${missing.length} student${missing.length === 1 ? ' has' : 's have'} no decision yet (for example ${missing.slice(0, 3).map((m) => m.full_name).join(', ')}). The Academic Master decides each one first.`);
   // The class each promoted student goes to: same stream in the next level when it exists, else the first class of that level.
-  const classes = await db('classes').where({ school_id: schoolId, active: true }).whereNotNull('level').orderBy('sort').orderBy('id').select('id', 'level', 'stream', 'short_name', 'name');
+  const classes = await db('classes').where({ school_id: schoolId, active: true }).whereNotNull('level').orderBy('stream').orderBy('id').select('id', 'level', 'stream', 'short_name', 'name');
   const target = (level, stream) => {
     const nx = nextLevel(code, level);
     const pool = classes.filter((c) => c.level === nx);

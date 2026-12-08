@@ -151,4 +151,9 @@ test('who teaches what: download on Excel, check the upload, then save it', { sk
   assert.equal((await db('class_subjects').where({ class_id: p4.id, subject_id: maths.subjectId }).first('teacher_id')).teacher_id, P.teacher.id);
   const x = await as('acad', 'GET', '/api/class-subjects/allocation.xlsx');
   assert.equal(x.status, 200);
+  // A row left as downloaded is no mistake, even when that teacher's account has since been switched off.
+  await db('users').where({ id: P.teacher.id }).update({ active: false });
+  r = await post('acad', '?dry=1', [[label, maths.subject, '', me.username]]);
+  assert.deepEqual([r.json.changes.length, r.json.problems.length], [0, 0]);
+  await db('users').where({ id: P.teacher.id }).update({ active: true });
 });

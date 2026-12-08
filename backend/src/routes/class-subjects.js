@@ -267,6 +267,8 @@ router.post('/allocation', requirePage('classlist', 'f'), uploadLimit, express.r
     if (!r) { problems.push(`Row ${l._row}: ${l.class || '(no class)'} ${l.subject || ''} is not a subject of a class of this school.`); continue; }
     if (seen.has(r.classId + '|' + r.subjectId)) { problems.push(`Row ${l._row}: ${r.class} ${r.subject} is written twice.`); continue; }
     seen.add(r.classId + '|' + r.subjectId);
+    // A row left as it was downloaded is not a change, even when that account may no longer teach.
+    if (r.teacherId && String(l.username || '').toLowerCase() === r.username.toLowerCase()) continue;
     let t = null;
     if (l.username) { t = byUser.get(String(l.username).toLowerCase()); if (!t) { problems.push(`Row ${l._row}: no teacher of this school has the username ${l.username}.`); continue; } }
     else if (l.teacher) {

@@ -13,7 +13,8 @@
     "seed": "knex seed:run",
     "setup": "npm run migrate && npm run seed",
     "test": "node --test",
-    "reset:students": "node scripts/reset-students.js"
+    "reset:students": "node scripts/reset-students.js",
+    "demo:2026": "node scripts/demo/year-2026.js"
   },
   "engines": {
     "node": ">=20"
