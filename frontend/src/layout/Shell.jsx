@@ -162,6 +162,7 @@ function UserMenu() {
           <div className="uhead"><Avatar name={user.fullName} /><div><b>{user.fullName}</b><span>{user.roleLabel}</span><span>@{user.username}</span></div></div>
           <Link role="menuitem" to="/profile" onClick={() => setOpen(false)}><Icon name="user" /> My profile</Link>
           <Link role="menuitem" to="/settings" onClick={() => setOpen(false)}><Icon name="gear" /> Settings</Link>
+          <Link role="menuitem" to="/guide" onClick={() => setOpen(false)}><Icon name="book" /> My guide book</Link>
         </div>
       )}
     </div>

@@ -105,6 +105,7 @@ export const navAccess = (pages, i, role) => {
 export const MY_PAGES = [
   { key: 'profile', label: 'My profile', icon: 'user', path: '/profile' },
   { key: 'mysettings', label: 'Settings', icon: 'gear', path: '/settings' },
+  { key: 'guide', label: 'My guide book', icon: 'book', path: '/guide' },
 ];
 
 export const ADMIN_ROLES = ['super', 'director', 'adirector', 'manager', 'amanager', 'fm', 'afm', 'acc', 'aacc', 'storekeeper', 'cashier', 'mapokezi', 'secretary', 'hr'];

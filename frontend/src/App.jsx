@@ -53,6 +53,7 @@ const Discipline = lazy(() => import('./pages/Discipline'));
 const Prefects = lazy(() => import('./pages/Prefects'));
 const Holiday = lazy(() => import('./pages/Holiday'));
 const Messages = lazy(() => import('./pages/Messages'));
+const Guide = lazy(() => import('./pages/Guide'));
 const YearProgress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.YearProgress })));
 const ClassProgress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.ClassProgress })));
 const StudentsToWatch = lazy(() => import('./pages/Progress').then((m) => ({ default: m.StudentsToWatch })));
@@ -98,9 +99,10 @@ function Routed() {
             const el = Screen ? <Screen /> : <ComingSoon page={p} />;
             return p.path === '/' ? <Route key={p.key} index element={el} /> : <Route key={p.key} path={`${p.path.slice(1)}/*`} element={el} />;
           })}
-          {/* Every role has these two. */}
+          {/* Every role has these. */}
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="guide" element={<Guide />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
