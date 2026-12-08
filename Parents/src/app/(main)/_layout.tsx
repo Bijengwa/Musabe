@@ -26,7 +26,7 @@ export default function MainLayout() {
         swipeEdgeWidth: 40,
         overlayColor: 'rgba(8,24,16,0.5)',
         overlayAccessibilityLabel: t('closeMenu'),
-        drawerStyle: { width: 304, backgroundColor: '#f6f3ec' },
+        drawerStyle: { width: 300, backgroundColor: '#ffffff' },
         sceneStyle: { backgroundColor: C.bg },
       }}
     >
