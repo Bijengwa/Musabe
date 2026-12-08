@@ -88,8 +88,21 @@ const primary = {
   ] },
 };
 
-// Built-in lists by schools.code. Secondary schools come next (their subjects differ by form and curriculum).
-const BY_SCHOOL = { pre: { ...nursery, ...primary } };
+// Secondary (2026-12-08): the usual O-level subjects, a starting list for the Academic Master to correct (add or switch
+// off a subject on the class page). F1-F3 are on the 2027 curriculum, F4 on the old one (see levels.js).
+const oLevel = (extra = []) => [
+  s('Civics', 'CIV'), s('History', 'HIST'), s('Geography', 'GEO'), s('Kiswahili', 'KISW'), s('English Language', 'ENG'),
+  s('Physics', 'PHY'), s('Chemistry', 'CHEM'), s('Biology', 'BIO'), s('Basic Mathematics', 'B/MATH'), ...extra,
+];
+const secondary = {
+  F1: { curriculum: 'new', subjects: oLevel([s('Historia ya Tanzania na Maadili', 'HTM'), s('Computer Science', 'CS')]) },
+  F2: { curriculum: 'new', subjects: oLevel([s('Historia ya Tanzania na Maadili', 'HTM'), s('Computer Science', 'CS')]) },
+  F3: { curriculum: 'new', subjects: oLevel([s('Historia ya Tanzania na Maadili', 'HTM'), s('Computer Science', 'CS')]) },
+  F4: { curriculum: 'old', subjects: oLevel([s('Book-keeping', 'B/K'), s('Commerce', 'COMM')]) },
+};
+
+// Built-in lists by schools.code.
+const BY_SCHOOL = { pre: { ...nursery, ...primary }, boys: secondary, girls: secondary };
 
 // Put the built-in subjects of a school into academic_subjects. Never changes a subject the school already has
 // (same level, curriculum and name), so the Academic Master's own changes are kept. Returns the number added.
@@ -102,7 +115,7 @@ async function ensureSchoolSubjects(knex, schoolId, schoolCode) {
       .whereRaw('lower(name) = lower(?)', [sub.name]).first('id');
     if (have) return have.id;
     const [row] = await knex('academic_subjects').insert({
-      school_id: schoolId, name: sub.name, code: sub.short, short_name: sub.short, stage: level.startsWith('P') && !level.startsWith('PP') ? 'primary' : 'pre',
+      school_id: schoolId, name: sub.name, code: sub.short, short_name: sub.short, stage: level.startsWith('F') ? 'secondary' : level.startsWith('P') && !level.startsWith('PP') ? 'primary' : 'pre',
       level, curriculum, sn, parent_id: parentId || null, syllabus_ref: sub.syllabus || null,
       syllabus_parts: JSON.stringify(sub.parts || []), on_report: !parentId, built_in: true, active: true, created_by: null,
     }).returning('id');

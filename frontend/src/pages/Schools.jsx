@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
-import { useReloadSchools, useSchools } from '../layout/scope';
+import { useAllSchools, useReloadSchools } from '../layout/scope';
 import { ErrorNote, Icon, Modal, PageHead, SchoolPill, useToast } from '../components/ui';
 
 export default function Schools() {
   const { can } = useAuth();
-  const schools = useSchools();
+  const schools = useAllSchools();
   const reload = useReloadSchools();
   const toast = useToast();
   const [edit, setEdit] = useState(null); // {} new, or a school
@@ -27,7 +27,12 @@ export default function Schools() {
               <div className="kv"><span>Next receipt</span><b className="rnum sm">{s.nextReceipt}</b></div>
               <div className="kv"><span>Active staff</span><b>{s.staffCount}</b></div>
               <div className="kv"><span>School Admin</span><b>{s.schoolAdmins || <span className="pill bad">None yet</span>}</b></div>
-              {can('schools', 'f') && <div><button className="btn sm" onClick={() => setEdit(s)}><Icon name="edit" /> Edit</button></div>}
+              {!s.active && <div><span className="pill sm">Switched off</span></div>}
+              {can('schools', 'f') && <div className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => setEdit(s)}><Icon name="edit" /> Edit</button>
+                <button className={`btn sm${s.active ? ' danger' : ''}`} onClick={async () => {
+                  try { await api.patch(`/schools/${s.id}`, { active: !s.active }); reload(); toast(`${s.shortName} switched ${s.active ? 'off' : 'on'}`); }
+                  catch (e) { toast(e.message); }
+                }}>{s.active ? 'Switch off' : 'Switch on'}</button></div>}
             </div>
           </section>
         ))}

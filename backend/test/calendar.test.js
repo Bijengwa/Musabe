@@ -393,3 +393,14 @@ test('the Assistant Director comments on a day, a month and the year; the school
   const bell = await as('head', 'GET', '/api/notifications');
   assert.match(JSON.stringify(bell.json), /Comment on the school calendar/);
 });
+
+test('the Super Admin can choose a strong temporary password; the person must change it', { skip }, async () => {
+  assert.equal((await as('head', 'POST', `/api/users/${P.teacher.id}/reset-password`, { password: 'Chosen-Pass-2027-kw' })).status, 403);
+  assert.equal((await as('super', 'POST', `/api/users/${P.teacher.id}/reset-password`, { password: 'short' })).status, 400);
+  const r = await as('super', 'POST', `/api/users/${P.teacher.id}/reset-password`, { password: 'Chosen-Pass-2027-kw' });
+  assert.deepEqual([r.status, r.json.tempPassword], [200, null], 'the password is not sent back');
+  const u = await db('users').where({ id: P.teacher.id }).first('username', 'must_change_password', 'temp_password_expires_at');
+  assert.ok(u.must_change_password && u.temp_password_expires_at);
+  const login = await request({ port, method: 'POST', path: '/api/auth/login', body: { username: u.username, password: 'Chosen-Pass-2027-kw' } });
+  assert.deepEqual([login.status, login.json.mustChangePassword], [200, true]);
+});

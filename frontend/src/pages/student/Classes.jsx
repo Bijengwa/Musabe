@@ -1,7 +1,7 @@
 // Classes of the school (2026-11-20): the class names are built into the system (BABY CLASS … PRIMARY SEVEN,
 // FORM ONE … FORM FOUR). The Academic Master picks a class, adds its streams and sets the curriculum.
 // Everyone else with the Students page only looks.
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
@@ -18,6 +18,7 @@ export default function Classes() {
   const { classes, levels, curricula, error, reload } = useClasses(school);
   const [modal, setModal] = useState(null);
   const [clean, setClean] = useState(false);
+  const [teaching, setTeaching] = useState(false);
   const navigate = useNavigate();
   const openClass = (c) => navigate(`/students/classes/${c.id}`);
   const toggle = async (c) => {
@@ -31,6 +32,7 @@ export default function Classes() {
   return (
     <>
       <PageHead title="Classes" sub={edit ? 'BABY CLASS to FORM FOUR is fixed. Open a class to create its streams (two or more).' : 'Fixed classes and streams. The Academic Master creates streams inside a class.'}>
+        <button className="btn" onClick={() => setTeaching(true)}><Icon name="excel" /> Who teaches what</button>
         {edit && hasStreams && <button className="btn danger" onClick={() => setClean(true)}>Remove all streams</button>}
         {edit && <button className="btn p" onClick={() => setModal({})}><Icon name="plus" /> Add class</button>}
       </PageHead>
@@ -63,10 +65,62 @@ export default function Classes() {
         Click a class to see its subjects, subject teachers and syllabus. Classes are in school order (lowest first). A class with students cannot be switched off: move them first.
         {!edit && user.role === 'sadmin' && ' To add a stream, ask the Academic Master.'}
       </p>
+      {teaching && <WhoTeaches school={school} onClose={() => setTeaching(false)} />}
       {clean && <RemoveStreams school={school} onClose={() => setClean(false)} onDone={(m) => { toast(m); setClean(false); reload(); }} />}
       {modal && <ClassForm cls={modal.id ? modal : null} classes={classes || []} levels={levels} curricula={curricula} school={school}
         onClose={() => setModal(null)} onSaved={(msg) => { toast(msg); reload(); setModal(null); }} />}
     </>
+  );
+}
+
+// Who teaches what: every class and subject with its teacher, on Excel. Download, correct, upload. Every change is shown
+// before it is saved.
+function WhoTeaches({ school, onClose }) {
+  const toast = useToast();
+  const [d, setD] = useState(null);
+  const [file, setFile] = useState(null);
+  const [check, setCheck] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = useCallback(() => api.get(`/class-subjects/allocation?school=${school}`).then(setD).catch((e) => setError(e.message)), [school]);
+  useEffect(() => { load(); }, [load]);
+  const send = async (f, dry) => {
+    setBusy(true); setError('');
+    try {
+      const r = await fetch(`/api/class-subjects/allocation?school=${school}${dry ? '&dry=1' : ''}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.error || 'The upload failed.');
+      if (dry) setCheck(out);
+      else { toast(`${out.saved} subjects changed`); setCheck(null); setFile(null); await load(); }
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  return (
+    <Modal wide title="Who teaches what" onClose={onClose} footer={<>
+      <button className="btn" onClick={onClose}>Close</button>
+      {check && !check.problems.length && check.changes.length > 0 && <button className="btn p" disabled={busy} onClick={() => send(file, false)}>Save {check.changes.length} changes</button>}</>}>
+      <ErrorNote error={error} />
+      {!d ? <Loading /> : (
+        <div className="stack">
+          <p style={{ margin: 0 }}><b>{d.withTeacher}</b> of <b>{d.total}</b> class subjects have a teacher.</p>
+          <p style={{ margin: 0 }}><a className="btn" href={`/api/class-subjects/allocation.xlsx?school=${school}`}><Icon name="excel" /> Download Excel</a></p>
+          {d.canEdit ? (
+            <div className="fg">
+              <label htmlFor="wt-file">Upload the corrected file</label>
+              <input id="wt-file" type="file" accept=".xlsx" disabled={busy} onChange={(e) => { const f = e.target.files?.[0] || null; setFile(f); setCheck(null); if (f) send(f, true); }} />
+            </div>
+          ) : <p className="muted small" style={{ margin: 0 }}>The Academic Master uploads the corrected file.</p>}
+          {check && check.problems.length > 0 && (
+            <div className="warnnote"><Icon name="alert" /><div><b>Fix these rows in Excel, then upload again.</b>
+              <ul>{check.problems.slice(0, 20).map((x) => <li key={x}>{x}</li>)}</ul></div></div>)}
+          {check && !check.problems.length && !check.changes.length && <p className="muted">Nothing is different from what is saved.</p>}
+          {check && !check.problems.length && check.changes.length > 0 && (
+            <div className="tw" style={{ maxHeight: 320, overflow: 'auto' }}><table>
+              <thead><tr><th>Class</th><th>Subject</th><th>Now</th><th>After saving</th></tr></thead>
+              <tbody>{check.changes.map((c) => <tr key={`${c.classId}-${c.subjectId}`}><td>{c.class}</td><td>{c.subject}</td><td>{c.from || <span className="muted">no teacher</span>}</td><td><b>{c.to || 'no teacher'}</b></td></tr>)}</tbody>
+            </table></div>)}
+        </div>)}
+    </Modal>
   );
 }
 

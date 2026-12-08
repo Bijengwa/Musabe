@@ -5,7 +5,7 @@ const db = require('../db');
 const { publish } = require('../realtime');
 const { sendExcel, readRows } = require('../lib/excel');
 const { uploadLimit } = require('../lib/guard');
-const { HttpError, tempPassword, tzPhone, suggestUsername, audit } = require('../lib/util');
+const { HttpError, tempPassword, tzPhone, suggestUsername, checkPassword, audit } = require('../lib/util');
 const { requireAuth, requirePage, endAllSessions } = require('../auth/session');
 const { ROLES, CREATES, isAdminRole, isSchoolRole, canManage, clash, roleLabelFor, NON_TEACHING } = require('../auth/roles');
 
@@ -334,7 +334,15 @@ router.post('/:id/refuse-reset', requirePage('staff', 'f'), async (req, res) => 
 
 router.post('/:id/reset-password', requirePage('staff', 'f'), async (req, res) => {
   const t = await loadTarget(req);
-  const temp = tempPassword();
+  // The Super Admin may choose the temporary password (2026-12-08, for example one for a group of teachers). It must be as
+  // strong as any password, it ends after the same hours, and the person must choose their own at the first sign-in.
+  const chosen = req.body?.password ? String(req.body.password) : '';
+  if (chosen) {
+    if (req.user.role !== 'super') throw new HttpError(403, 'Only the Super Admin chooses a temporary password.');
+    const problem = checkPassword(chosen, { username: t.username, fullName: t.full_name });
+    if (problem) throw new HttpError(400, problem);
+  }
+  const temp = chosen || tempPassword();
   await db.transaction(async (trx) => {
     await trx('users').where({ id: t.id }).update({
       password_hash: await bcrypt.hash(temp, 12), must_change_password: true, temp_password_expires_at: tempExpiry(),
@@ -343,7 +351,7 @@ router.post('/:id/reset-password', requirePage('staff', 'f'), async (req, res) =
     await endAllSessions(t.id, trx);
     await audit(req, 'user.reset_password', `Gave a temporary password to ${t.full_name}`, { schoolId: t.school_id, detail: { userId: t.id } }, trx);
   });
-  res.json({ ok: true, username: t.username, tempPassword: temp });
+  res.json({ ok: true, username: t.username, tempPassword: chosen ? null : temp });
 });
 
 // ---- One person, many roles (2026-11-20) ----

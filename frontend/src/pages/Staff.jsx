@@ -50,10 +50,12 @@ export default function Staff() {
       setModal(null); load();
     } catch (e) { toast(e.message); }
   };
+  const [chosenPw, setChosenPw] = useState('');
   const reset = async (u) => {
     try {
-      const r = await api.post(`/users/${u.id}/reset-password`);
-      setModal({ kind: 'creds', data: { fullName: u.fullName, username: r.username, password: r.tempPassword, reset: true } });
+      const r = await api.post(`/users/${u.id}/reset-password`, chosenPw ? { password: chosenPw } : {});
+      setModal({ kind: 'creds', data: { fullName: u.fullName, username: r.username, password: r.tempPassword || 'The password you typed', reset: true } });
+      setChosenPw('');
       load();
     } catch (e) { toast(e.message); }
   };
@@ -129,6 +131,11 @@ export default function Staff() {
         <Modal title="Give a temporary password?" onClose={() => setModal(null)}
           footer={<><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn p" onClick={() => reset(modal.user)}>Give temporary password</button></>}>
           <p><b>{modal.user.fullName}</b> will be signed out everywhere. You will see a temporary password to hand over in person. They must choose their own password when they sign in.</p>
+          {user.role === 'super' && (
+            <div className="fg">
+              <label htmlFor="chosen-pw">Temporary password (leave empty and the system makes one)</label>
+              <input id="chosen-pw" type="password" autoComplete="new-password" minLength={12} value={chosenPw} onChange={(e) => setChosenPw(e.target.value)} />
+            </div>)}
         </Modal>
       )}
       {modal?.kind === 'creds' && (
