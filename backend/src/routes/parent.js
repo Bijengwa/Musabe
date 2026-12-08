@@ -295,6 +295,20 @@ router.get('/children/:id/issued', async (req, res) => {
     comesBack: !!r.copy_id, returned: r.returned, returnedAt: r.returned_at })) });
 });
 
+// ---------- School fees (2026-12-09) ----------
+// The fees of the year that apply to the child, scholarships / discounts, payments, refunds and the balance.
+// ?year= one of `years` (the years with approved fees or payments for the child); the current year by default.
+router.get('/children/:id/fees', async (req, res) => {
+  const s = await myChild(req);
+  const st = await db('students as st').leftJoin('classes as c', 'c.id', 'st.class_id').where('st.id', s.id).first('st.id', 'st.school_id', 'st.residence', 'c.level');
+  const now = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }).slice(0, 4));
+  const years = [...new Set([now, ...(await db('fee_payments').where({ student_id: s.id }).distinct('year').pluck('year')),
+    ...(await db('fee_lines').where({ school_id: s.school_id, status: 'approved' }).distinct('year').pluck('year'))])].filter((y) => y <= now + 1).sort((a, b) => b - a);
+  const year = Number(req.query.year) || now;
+  if (!years.includes(year)) throw fail(req, 404, 'notFound');
+  res.json({ years, ...(await require('./fees').parentStatement(st, year)) });
+});
+
 // ---------- Holiday work (2026-12-08) ----------
 // The holiday packages given out for the child's class: each subject's work (typed, or a file to download), the day it
 // comes back, and when the teacher has marked it, whether it came back and the mark.

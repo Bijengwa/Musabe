@@ -540,4 +540,23 @@ ${row('Paid out', r.status === 'paid' ? `${r.paid_on_t} by ${r.paid_name}${r.pay
 <div class="sig"><div>Accountant</div><div>Parent who received the money</div><div>Date</div></div></body></html>`);
 });
 
+// The fees of one child for a year, for the parents app (2026-12-09): the lines that apply, approved scholarships /
+// discounts, payments (recorded or confirmed), refunds paid out or waiting, and the balance. Same sums as the Finance Office.
+async function parentStatement(st, year) {
+  const lines = (await dueFor(db, st.school_id, year)).filter((l) => applies(l, st));
+  const [pays, ex, awards, refunds] = await Promise.all([
+    db('fee_payments').where({ student_id: st.id, year }).orderBy('paid_on').orderBy('id').select('id', 'number', 'amount', 'method', 'reference', 'term', 'status', db.raw('paid_on::text as paid_on_t')),
+    extrasFor(db, st.school_id, year, st.id),
+    db('fee_awards').where({ student_id: st.id, year, status: 'approved' }).orderBy('id'),
+    db('fee_refunds').where({ student_id: st.id, year }).whereIn('status', ['approved', 'paid']).orderBy('id').select('id', 'number', 'amount', 'status'),
+  ]);
+  const f = figures(lines, st, pays.reduce((s, p) => s + p.amount, 0), ex);
+  return { year, ...f, residence: st.residence || null,
+    lines: lines.map((l) => ({ id: l.id, name: l.name, term: l.term, amount: l.amount })),
+    awards: awards.map((w) => ({ id: w.id, kind: w.kind, feeName: w.fee_name, percent: w.percent_bp ? w.percent_bp / 100 : null, amount: w.percent_bp ? null : w.amount, off: awardOff(lines, st, w), sponsor: w.sponsor || null })),
+    payments: pays.map((p) => ({ id: p.id, number: p.number, amount: p.amount, method: p.method, reference: p.reference, term: p.term, paidOn: p.paid_on_t, confirmed: p.status === 'confirmed' })),
+    refunds: refunds.map((r) => ({ id: r.id, number: r.number, amount: r.amount, paid: r.status === 'paid' })) };
+}
+
 module.exports = router;
+module.exports.parentStatement = parentStatement;
