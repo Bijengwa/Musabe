@@ -123,6 +123,92 @@ router.post('/', requirePage('marks'), async (req, res) => {
   res.status(201).json(out);
 });
 
+// ---------- Weekly tests of the candidate classes (migration 086) ----------
+// The Academic Master (or the Head Master) sets, once a year, which classes sit a weekly test (for example P4, P7, F2,
+// F4), on which day of the week, and from which day (June) to which day. Each week the system opens an exam set named
+// "Weekly test 18 Jun" for those classes, with a paper for every subject and its subject teacher. The teachers set the
+// questions and type the marks as for any exam; the Head Master releases them.
+const WEEKDAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const todayTz = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }).format(new Date());
+const addDays = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const mondayOf = (d) => { const dow = new Date(`${d}T12:00:00Z`).getUTCDay() || 7; return addDays(d, 1 - dow); };
+const ymd = (v) => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : String(v).slice(0, 10));
+const planOut = (p) => p && ({ id: p.id, schoolId: p.school_id, year: p.year, name: p.name, levels: p.levels, weekday: p.weekday, weekdayName: WEEKDAYS[p.weekday],
+  startsOn: ymd(p.starts_on), endsOn: ymd(p.ends_on), active: p.active });
+
+// Open the set of the week of `day` for one plan, if it is due and not made yet. Returns the new set id, or null.
+async function weeklyFor(plan, day = todayTz()) {
+  const monday = mondayOf(day);
+  const testDay = addDays(monday, plan.weekday - 1);
+  if (!plan.active || testDay < ymd(plan.starts_on) || testDay > ymd(plan.ends_on) || Number(testDay.slice(0, 4)) !== plan.year) return null;
+  if (await db('exam_sets').where({ weekly_plan_id: plan.id, week_of: monday }).first('id')) return null;
+  const classes = await db('classes').where({ school_id: plan.school_id, active: true }).whereIn('level', plan.levels).pluck('id');
+  if (!classes.length) return null;
+  // The term the test day is in; in a holiday (the June program) the term that came before it.
+  const t = await db('school_terms').where({ school_id: plan.school_id, year: plan.year }).where('opens_on', '<=', testDay).orderBy('opens_on', 'desc').first('term');
+  const term = t?.term === 2 ? 2 : (t ? 1 : (Number(testDay.slice(5, 7)) >= 7 ? 2 : 1));
+  const name = `${plan.name} ${Number(testDay.slice(8, 10))} ${MONTHS[Number(testDay.slice(5, 7)) - 1]}`;
+  const by = plan.updated_by || plan.created_by;
+  return db.transaction(async (trx) => {
+    if (await trx('exam_sets').where({ school_id: plan.school_id, year: plan.year, term }).whereRaw('lower(name) = lower(?)', [name]).first('id')) return null;
+    const [set] = await trx('exam_sets').insert({ school_id: plan.school_id, year: plan.year, term, name, starts_on: testDay, ends_on: testDay, created_by: by,
+      weekly_plan_id: plan.id, week_of: monday }).returning('*');
+    const r = await makePapers(trx, set, classes, by);
+    await audit({ user: { id: by }, ip: null }, 'examset.weekly', `${name} opened by the system: ${r.made} papers for ${classes.length} classes`,
+      { schoolId: plan.school_id, userId: by, detail: { examSetId: set.id, userIds: r.teachers } }, trx);
+    return set.id;
+  });
+}
+// Every hour (see server.js): open this week's weekly test of every active plan.
+async function runWeekly(day = todayTz()) {
+  const plans = await db('weekly_test_plans').where({ active: true, year: Number(day.slice(0, 4)) });
+  let made = 0;
+  for (const p of plans) {
+    try { if (await weeklyFor(p, day)) made += 1; } catch (e) { console.error(`Weekly test of school ${p.school_id}:`, e.message); }
+  }
+  return made;
+}
+
+// GET /weekly?school=&year= — the plan of the year, the class levels of the school and the weekly tests made.
+router.get('/weekly', requirePage('marks'), async (req, res) => {
+  const schoolId = await schoolOf(req, req.query.school);
+  const year = intOf(req.query.year || new Date().getFullYear(), 'Year', 2000, 2100);
+  const plan = await db('weekly_test_plans').where({ school_id: schoolId, year }).first();
+  const levels = (await db('classes').where({ school_id: schoolId, active: true }).distinct('level').pluck('level')).sort((a, b) => rankOf(a) - rankOf(b));
+  const weeks = plan ? await db('exam_sets').where({ weekly_plan_id: plan.id }).orderBy('week_of', 'desc').select(setCols) : [];
+  res.json({ year, plan: planOut(plan) || null, levels, weekdays: WEEKDAYS.slice(1), canMake: MAKERS.includes(req.user.role), weeks: weeks.map(setOut) });
+});
+
+// PUT /weekly { schoolId, year, levels, weekday, startsOn, endsOn, active } — set the weekly tests of the year.
+router.put('/weekly', requirePage('marks'), async (req, res) => {
+  if (!MAKERS.includes(req.user.role)) throw new HttpError(403, 'The Academic Master or the Head Master sets the weekly tests.');
+  const schoolId = await schoolOf(req, req.body.schoolId);
+  const year = intOf(req.body.year, 'Year', 2000, 2100);
+  const have = new Set(await db('classes').where({ school_id: schoolId, active: true }).distinct('level').pluck('level'));
+  const levels = [...new Set((Array.isArray(req.body.levels) ? req.body.levels : []).map((x) => clean(x, 10)))];
+  if (!levels.length) throw new HttpError(400, 'Choose the classes that sit the weekly test (for example P4, P7, F2, F4).');
+  const missing = levels.filter((l) => !have.has(l));
+  if (missing.length) throw new HttpError(400, `This school has no class ${missing.join(', ')}.`);
+  const weekday = intOf(req.body.weekday ?? 5, 'The day of the week', 1, 6);
+  const startsOn = dateOf(req.body.startsOn, 'The first week'); const endsOn = dateOf(req.body.endsOn, 'The last week');
+  if (!startsOn || !endsOn) throw new HttpError(400, 'Choose the first and the last week of the weekly tests.');
+  if (endsOn < startsOn) throw new HttpError(400, 'The last week is before the first week.');
+  if (Number(startsOn.slice(0, 4)) !== year || Number(endsOn.slice(0, 4)) !== year) throw new HttpError(400, `The weeks must be in ${year}.`);
+  const active = req.body.active !== false;
+  const name = clean(req.body.name, 40) || 'Weekly test';
+  const row = { levels, weekday, starts_on: startsOn, ends_on: endsOn, active, name };
+  const old = await db('weekly_test_plans').where({ school_id: schoolId, year }).first();
+  const plan = old
+    ? (await db('weekly_test_plans').where({ id: old.id }).update({ ...row, updated_by: req.user.id, updated_at: db.fn.now() }).returning('*'))[0]
+    : (await db('weekly_test_plans').insert({ ...row, school_id: schoolId, year, created_by: req.user.id }).returning('*'))[0];
+  await audit(req, 'examset.weekly_plan', `Weekly tests ${year}: ${levels.join(', ')} every ${WEEKDAYS[weekday]}, ${startsOn} to ${endsOn}${active ? '' : ' (stopped)'}`,
+    { schoolId, detail: { planId: plan.id } });
+  let made = null;
+  try { made = await weeklyFor(plan); } catch (e) { made = null; console.error('Weekly test now:', e.message); }
+  res.json({ plan: planOut(plan), madeThisWeek: Boolean(made) });
+});
+
 // POST /:id/classes { classIds } — more classes sit an open exam.
 router.post('/:id/classes', requirePage('marks'), async (req, res) => {
   if (!MAKERS.includes(req.user.role)) throw new HttpError(403, 'The Academic Master or the Head Master changes an exam.');
@@ -269,3 +355,5 @@ sup{color:#a00}@media print{body{background:#fff}.sheet{margin:0;padding:0;max-w
 });
 
 module.exports = router;
+module.exports.runWeekly = runWeekly;
+module.exports.weeklyFor = weeklyFor;

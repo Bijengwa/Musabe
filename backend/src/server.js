@@ -135,7 +135,7 @@ app.use((err, _req, res, _next) => {
 
 // Warn at start when the database is behind the code (migrations not run).
 async function checkTables() {
-  const need = ['receipts', 'students', 'deliveries', 'bills', 'money_checks', 'alerts_sent', 'issues', 'purchases', 'stock_counts', 'id_cards', 'requisitions', 'parents'];
+  const need = ['receipts', 'students', 'deliveries', 'bills', 'money_checks', 'alerts_sent', 'issues', 'purchases', 'stock_counts', 'id_cards', 'requisitions', 'parents', 'fee_charges', 'weekly_test_plans'];
   try {
     const { rows } = await db.raw(`SELECT t FROM unnest(?::text[]) t WHERE to_regclass('public.' || t) IS NULL`, [need]);
     if (rows.length) console.error(`\n*** DATABASE NOT UP TO DATE: missing ${rows.map((r) => r.t).join(', ')}. In backend run "npm run migrate", then db/provision-roles.sql, then restart. ***\n`);
@@ -168,6 +168,10 @@ async function start(defaultPort = 3001) {
   const push = () => require('./lib/push').run().catch((e) => console.error('Phone alerts:', e.message));
   setTimeout(push, 15000).unref();
   setInterval(push, 30 * 1000).unref();
+  // Candidate classes: this week's weekly test is opened (see routes/exam-sets.js).
+  const weekly = () => require('./routes/exam-sets').runWeekly().catch((e) => console.error('Weekly tests:', e.message));
+  setTimeout(weekly, 45000).unref();
+  setInterval(weekly, 60 * 60 * 1000).unref();
   setInterval(() => cleanSessions().catch((e) => console.error('Session cleanup:', e.message)), 60 * 60 * 1000).unref();
   const port = Number(process.env.PORT) || defaultPort;
   console.log(`Trusted proxy for client IP: ${trustProxy === false ? 'none' : trustProxy.join(', ')}`);

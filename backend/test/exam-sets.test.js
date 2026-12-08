@@ -112,3 +112,28 @@ test('exam sets: papers for many classes, questions, absent pupils, release toge
   assert.equal((await as('acad', 'POST', `/api/exam-sets/${setId}/classes`, { classIds: [F.id] })).status, 409);
   await assert.rejects(db('exam_sets').where({ id: setId }).del(), /never deleted/);
 });
+
+test('weekly tests: the candidate classes get an exam set every week from the first week', { skip }, async () => {
+  const { weeklyFor } = require('../src/routes/exam-sets');
+  const body = { schoolId: school.id, year: 2027, levels: ['F2'], weekday: 5, startsOn: '2027-06-01', endsOn: '2027-11-30' };
+  assert.equal((await as('teacher', 'PUT', '/api/exam-sets/weekly', body)).status, 403, 'a teacher does not set the weekly tests');
+  assert.equal((await as('acad', 'PUT', '/api/exam-sets/weekly', { ...body, levels: ['P9'] })).status, 400, 'a class the school does not have');
+  assert.equal((await as('acad', 'PUT', '/api/exam-sets/weekly', { ...body, endsOn: '2027-05-01' })).status, 400);
+  let r = await as('acad', 'PUT', '/api/exam-sets/weekly', body);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual([r.json.plan.levels, r.json.plan.weekdayName, r.json.plan.startsOn], [['F2'], 'Friday', '2027-06-01']);
+  const plan = await db('weekly_test_plans').where({ id: r.json.plan.id }).first();
+  assert.equal(await weeklyFor(plan, '2027-05-24'), null, 'before the first week: nothing');
+  const id = await weeklyFor(plan, '2027-06-14');
+  assert.ok(id, 'a set for the week of 14 June');
+  assert.equal(await weeklyFor(plan, '2027-06-17'), null, 'one set a week');
+  const set = await db('exam_sets').where({ id }).first();
+  assert.equal(set.name, 'Weekly test 18 Jun');
+  const papers = await db('academic_exam_papers').where({ exam_set_id: id }).select('class_id', 'teacher_id');
+  assert.equal(papers.length, 3, 'every subject of F2, none of P5');
+  assert.ok(papers.every((p) => p.class_id === F.id && p.teacher_id === P.teacher2.id));
+  r = await as('head', 'GET', '/api/exam-sets/weekly?year=2027');
+  assert.deepEqual([r.json.weeks.map((w) => w.name), r.json.levels.includes('P5')], [['Weekly test 18 Jun'], true]);
+  r = await as('acad', 'PUT', '/api/exam-sets/weekly', { ...body, active: false });
+  assert.equal(await weeklyFor((await db('weekly_test_plans').where({ id: plan.id }).first()), '2027-06-21'), null, 'stopped: no more sets');
+});

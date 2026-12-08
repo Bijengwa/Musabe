@@ -52,6 +52,7 @@ function SetList({ onOpen }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [making, setMaking] = useState(false);
+  const [weekly, setWeekly] = useState(false);
   const key = `${school}|${pick.year}|${pick.term}`;
   const load = useCallback(() => (school ? api.get(`/exam-sets?school=${school}&year=${pick.year}&term=${pick.term}`)
     .then((x) => { setD({ ...x, key }); setError(''); }).catch((e) => setError(e.message)) : Promise.resolve()), [school, pick.year, pick.term, key]);
@@ -63,7 +64,8 @@ function SetList({ onOpen }) {
       <div className="filters">
         <select aria-label="Term" value={pick.term} onChange={(e) => setPick((p) => ({ ...p, term: Number(e.target.value) }))}><option value="1">Term 1</option><option value="2">Term 2</option></select>
         <input aria-label="Year" type="number" min="2000" max="2100" value={pick.year} style={{ width: 96 }} onChange={(e) => setPick((p) => ({ ...p, year: Number(e.target.value) || nowTerm().year }))} />
-        {data?.canMake && <button className="btn p" style={{ marginLeft: 'auto' }} onClick={() => setMaking(true)}><Icon name="plus" /> New exam</button>}
+        <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => setWeekly(true)}>Weekly tests</button>
+        {data?.canMake && <button className="btn p" onClick={() => setMaking(true)}><Icon name="plus" /> New exam</button>}
       </div>
       <ErrorNote error={error} />
       <Panel flush>
@@ -86,8 +88,69 @@ function SetList({ onOpen }) {
             </table>
           </div>)}
       </Panel>
+      {weekly && school && <WeeklyTests school={school} year={pick.year} onClose={() => setWeekly(false)} onOpen={(id) => { setWeekly(false); onOpen(id); }} />}
       {making && data && <NewExam school={school} pick={pick} data={data} onClose={() => setMaking(false)} onMade={(id) => { setMaking(false); onOpen(id); }} />}
     </>
+  );
+}
+
+// The candidate classes sit a test every week (for example P4, P7, F2, F4 from June). The system opens the exam set of
+// each week by itself, with a paper for every subject and its teacher.
+function WeeklyTests({ school, year, onClose, onOpen }) {
+  const toast = useToast();
+  const [d, setD] = useState(null);
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = useCallback(() => api.get(`/exam-sets/weekly?school=${school}&year=${year}`).then((x) => {
+    setD(x); setError('');
+    setF((old) => old || (x.plan ? { levels: x.plan.levels, weekday: x.plan.weekday, startsOn: x.plan.startsOn, endsOn: x.plan.endsOn, active: x.plan.active }
+      : { levels: x.levels.filter((l) => ['P4', 'P7', 'F2', 'F4'].includes(l)), weekday: 5, startsOn: `${year}-06-01`, endsOn: `${year}-11-30`, active: true }));
+  }).catch((e) => setError(e.message)), [school, year]);
+  useEffect(() => { load(); }, [load]);
+  useLive(['examset'], load);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      const r = await api.put('/exam-sets/weekly', { schoolId: Number(school), year, ...f });
+      toast.success(r.madeThisWeek ? 'Saved. The test of this week is open.' : 'Saved. Each week its test opens by itself.');
+      await load();
+    } catch (x) { setError(x.message); }
+    setBusy(false);
+  };
+  const toggle = (l) => setF((x) => ({ ...x, levels: x.levels.includes(l) ? x.levels.filter((y) => y !== l) : [...x.levels, l] }));
+  return (
+    <Modal wide title={`Weekly tests ${year}`} onClose={onClose} footer={<>
+      <button className="btn" onClick={onClose}>Close</button>
+      {d?.canMake && f && <Btn className="p" busy={busy} type="submit" form="weekly-form" disabled={!f.levels.length}>Save</Btn>}</>}>
+      <ErrorNote error={error} />
+      {!d || !f ? <SkeletonTable rows={3} columns={3} /> : (
+        <div className="stack">
+          <p className="muted small" style={{ margin: 0 }}>Every week the system opens an exam for these classes, with a paper for each subject and its teacher. Teachers set the questions and type the marks; the Head Master releases them.</p>
+          <form id="weekly-form" className="stack" onSubmit={save}>
+            <fieldset disabled={!d.canMake} style={{ border: 0, padding: 0, margin: 0 }} className="stack">
+              <div className="fg"><span className="small" style={{ fontWeight: 600 }}>Classes that sit the test</span>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  {d.levels.map((l) => <label key={l} className="checkline" style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '4px 8px' }}><input type="checkbox" checked={f.levels.includes(l)} onChange={() => toggle(l)} />{l}</label>)}
+                </div></div>
+              <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+                <div className="fg"><label htmlFor="wk-day">Day of the test</label>
+                  <select id="wk-day" value={f.weekday} onChange={(e) => setF({ ...f, weekday: Number(e.target.value) })}>{d.weekdays.map((w, i) => <option key={w} value={i + 1}>{w}</option>)}</select></div>
+                <div className="fg"><label htmlFor="wk-from">From</label><input id="wk-from" type="date" required value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /></div>
+                <div className="fg"><label htmlFor="wk-to">To</label><input id="wk-to" type="date" required value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
+              </div>
+              <label className="checkline"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Weekly tests are on</label>
+            </fieldset>
+            {!d.canMake && <p className="muted small">The Academic Master or the Head Master sets the weekly tests.</p>}
+          </form>
+          <h4 style={{ margin: '8px 0 0' }}>Tests made</h4>
+          {!d.weeks.length ? <Empty title="No weekly test yet" steps={['The first one opens in the week of the first day above.']} /> : (
+            <div className="tw"><table>
+              <thead><tr><th>Test</th><th>Day</th><th>Term</th><th /></tr></thead>
+              <tbody>{d.weeks.map((w) => <tr key={w.id}><td>{w.name}</td><td>{fmtDay(w.startsOn)}</td><td>{w.term}</td><td><button className="btn sm" onClick={() => onOpen(w.id)}>Open</button></td></tr>)}</tbody>
+            </table></div>)}
+        </div>)}
+    </Modal>
   );
 }
 
