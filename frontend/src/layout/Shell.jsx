@@ -8,6 +8,7 @@ import { useSchools, useScope } from './scope';
 import { useLiveStatus } from '../live';
 import Bell from './Bell';
 import Shortcuts from '../components/shortcuts';
+import Suggest from '../components/Suggest';
 
 const PHONE = 900;
 const isPhone = () => window.innerWidth <= PHONE;
@@ -20,6 +21,7 @@ export default function Shell() {
   usePinnedLayout(contentRef, pathname);
   const [open, setOpen] = useState(false);     // phone drawer
   const [mini, setMini] = useState(readMini);  // desktop icon rail
+  const [suggest, setSuggest] = useState(false);
   const schools = useSchools();
   const [scope, setScope] = useScope();
   const oneSchool = pathname.startsWith('/school-year');   // a calendar belongs to one school, so "All schools" is not offered there
@@ -78,6 +80,7 @@ export default function Shell() {
         })}
         </nav>
         <div className="sidefoot">
+          <button type="button" title="Toa maoni · Suggest" onClick={() => { setOpen(false); setSuggest(true); }}><Icon name="chat" /><span>Toa maoni</span></button>
           <NavLink to="/settings" title="Settings" onClick={() => setOpen(false)} className={({ isActive }) => `nav${isActive ? ' on' : ''}`}><Icon name="gear" /><span>Settings</span></NavLink>
         </div>
       </aside>
@@ -102,7 +105,7 @@ export default function Shell() {
               <SchoolPill code={user.school?.code} name={user.school?.shortName} />
             )}
             <Bell />
-            <UserMenu />
+            <UserMenu onSuggest={() => setSuggest(true)} />
           </div>
         </header>
         <main className="content" ref={contentRef}>
@@ -111,6 +114,7 @@ export default function Shell() {
         </main>
         <Shortcuts />
       </div>
+      {suggest && <Suggest screen={current ? `${current.label} · ${pathname}` : pathname} onClose={() => setSuggest(false)} />}
     </div>
   );
 }
@@ -139,7 +143,7 @@ function RoleSwitch({ onDone }) {
 
 // Top-right: the person's initials. Opens a small menu with profile and settings.
 // Sign out and Light/Dark are only on the Settings page.
-function UserMenu() {
+function UserMenu({ onSuggest }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const box = useRef(null);
@@ -163,6 +167,7 @@ function UserMenu() {
           <Link role="menuitem" to="/profile" onClick={() => setOpen(false)}><Icon name="user" /> My profile</Link>
           <Link role="menuitem" to="/settings" onClick={() => setOpen(false)}><Icon name="gear" /> Settings</Link>
           <Link role="menuitem" to="/guide" onClick={() => setOpen(false)}><Icon name="book" /> My guide book</Link>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onSuggest(); }}><Icon name="chat" /> Toa maoni</button>
         </div>
       )}
     </div>

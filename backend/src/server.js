@@ -108,6 +108,7 @@ app.use('/api/idcards', require('./routes/idcards'));
 app.use('/api/requisitions', require('./routes/requisitions'));
 app.use('/api/orders', require('./routes/orders'));
 app.use('/api/help', require('./routes/help'));
+app.use('/api/feedback', require('./routes/feedback'));
 app.use('/api/store-books', require('./routes/storebooks'));
 app.use('/api/parent-requests', require('./routes/parent-requests'));
 app.use('/api/verify', require('./routes/verify'));

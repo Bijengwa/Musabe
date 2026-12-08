@@ -88,6 +88,7 @@ export const NAV = [
   { group: 'System', items: [
     { key: 'reports', label: 'Reports', icon: 'file', path: '/reports', ready: true },
     { key: 'audit', label: 'Activity', icon: 'list', path: '/audit', ready: true },
+    { key: 'feedback', label: 'Suggestions', icon: 'chat', path: '/feedback', ready: true },
   ] },
 ];
 
