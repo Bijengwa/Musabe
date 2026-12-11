@@ -163,6 +163,35 @@ test('Weekly check of food is the main store; the accountant confirms; ledger', 
   assert.deepEqual([row.received, row.issued, row.corrected, row.closing, row.counted], [500, 60, -5, 435, 435]);
 });
 
+test('School staff cannot open the main store counts with school=main', { skip }, async () => {
+  const mainCount = await db('stock_counts').whereNull('school_id').orderBy('id', 'desc').first();
+  assert.ok(mainCount, 'the test before made a main store check');
+  // The list: ?school=main is ignored for school staff; only their own school's checks come back.
+  let r = await as('librarian', 'GET', '/api/counts?school=main');
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.ok(r.json.counts.every((c) => c.schoolId === em.id), 'no main store checks for the librarian');
+  // One check by id: the main store check is not found for school staff.
+  assert.equal((await as('librarian', 'GET', `/api/counts/${mainCount.id}`)).status, 404);
+  // The weekly ledger shows the librarian's own school, not the main store.
+  r = await as('librarian', 'GET', '/api/counts/ledger?school=main&category=food');
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.notEqual(r.json.store, 'Main store');
+  assert.equal(r.json.store, em.short_name);
+  r = await as('boysLib', 'GET', '/api/counts/ledger?school=main');
+  assert.equal(r.json.store, boys.short_name, 'another school keeps its own store too');
+  // The Excel ledger too.
+  const x = await fetch(`http://127.0.0.1:${port}/api/counts/ledger.xlsx?school=main&category=food`, { headers: { Cookie: people.librarian.cookie } });
+  assert.equal(x.status, 200);
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await x.arrayBuffer()));
+  const title = String(wb.worksheets[0].getCell('A1').value);
+  assert.ok(!/Main store/.test(title) && title.includes(em.short_name), title);
+  // Administration still sees the main store.
+  r = await as('acc', 'GET', '/api/counts?school=main');
+  assert.ok(r.json.counts.some((c) => c.id === mainCount.id), 'the accountant office sees the main store check');
+  assert.equal((await as('acc', 'GET', '/api/counts/ledger?school=main&category=food')).json.store, 'Main store');
+});
+
 test('Items to issue from Excel; ID photo', { skip }, async () => {
   const ExcelJS = require('exceljs');
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Items');

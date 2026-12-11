@@ -31,7 +31,9 @@ function monday(d) {
 }
 const addDays = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 // "main" is the administration food store (school_id null). A school id is that school's store.
-const viewStore = (user, wanted) => (wanted === 'main' ? null : storeOf(user, wanted));
+// Only administration may pick the main store. School staff always stay on their own school (storeOf),
+// so ?school=main from a librarian, school store-keeper or Head shows their own school, never the main store.
+const viewStore = (user, wanted) => (wanted === 'main' && allSchools(user) ? null : storeOf(user, wanted));
 const countStore = (user) => (user.role === FOOD_ISSUER ? null : storeOf(user));
 
 function list(user, f = {}) {
