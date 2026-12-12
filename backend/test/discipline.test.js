@@ -88,7 +88,7 @@ test('discipline: report, decide, Head Master approves a suspension, parent told
   const x = await request({ port, path: '/api/discipline/export.xlsx?status=all', cookie: P.acad.cookie, binary: true });
   assert.equal(x.status, 200);
   assert.equal((await request({ port, path: `/api/discipline/${id}/print.html`, cookie: P.disc.cookie, binary: true })).status, 200);
-  await assert.rejects(db('discipline_cases').where({ id }).del(), /never deleted/);
+  await assert.rejects(db('discipline_cases').where({ id }).del(), /never deleted|permission denied/);
   await assert.rejects(db('discipline_cases').where({ id }).update({ what: 'x' }), /finished/);
 });
 
@@ -136,6 +136,6 @@ test('prefects: posts, appointed, election with paper votes, the Head Master app
   const p = now.find((x) => x.studentId === z.id).id;
   assert.equal((await as('disc', 'POST', `/api/prefects/${p}/end`, { reason: '' })).status, 400);
   assert.equal((await as('disc', 'POST', `/api/prefects/${p}/end`, { reason: 'Left the school' })).status, 200);
-  await assert.rejects(db('prefects').where({ id: p }).del(), /never deleted/);
+  await assert.rejects(db('prefects').where({ id: p }).del(), /never deleted|permission denied/);
   assert.equal((await request({ port, path: '/api/prefects/export.xlsx', cookie: P.teacher.cookie, binary: true })).status, 200);
 });

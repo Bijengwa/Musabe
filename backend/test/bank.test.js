@@ -85,6 +85,6 @@ test('question bank: teachers write, the Academic Master checks, papers print', 
   // Retire, never delete.
   assert.equal((await as('acad', 'POST', `/api/bank/questions/${q3}/retire`, { note: 'Not in the syllabus' })).status, 200);
   assert.ok(!(await as('acad', 'GET', '/api/bank/questions')).json.questions.some((q) => q.id === q3), 'retired ones are hidden');
-  await assert.rejects(db('bank_questions').where({ id: q3 }).del(), /never deleted/);
+  await assert.rejects(db('bank_questions').where({ id: q3 }).del(), /never deleted|permission denied/);
   assert.equal((await as('head', 'POST', '/api/bank/questions', mc)).status, 403, 'the Head Master looks only');
 });

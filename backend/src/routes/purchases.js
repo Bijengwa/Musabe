@@ -62,10 +62,10 @@ async function withLines(rows, user) {
     waitingGoods: p.ordered && p.status === 'pending',
     delivery: p.delivery_id ? { id: p.delivery_id, number: p.delivery_no, status: p.delivery_status } : null,
     id: p.id, number: p.number, supplier: p.supplier, supplierId: p.supplier_id, invoiceNo: p.invoice_no, boughtOn: p.bought, note: p.note, total: Number(p.total), status: p.status,
-    statusLabel: stageOf(p) ? STAGE[stageOf(p)] : p.ordered && p.status === 'pending' ? STATUS.ordered : p.status === 'confirmed' && p.school_id && !p.delivery_id ? STATUS.tosend : STATUS[p.status],
+    statusLabel: stageOf(p) ? STAGE[stageOf(p)] : p.ordered && p.status === 'pending' ? STATUS.ordered : p.status === 'confirmed' && p.school_id && !p.delivery_id && !p.sent_by ? STATUS.tosend : STATUS[p.status],
     lpo: p.lpo_id ? { id: p.lpo_id, number: p.lpo_no } : null, onCredit: p.on_credit, noReceipt: p.no_receipt ? { reason: p.no_receipt_reason } : null,
-    sentBy: p.sent_by_name, toSend: p.status === 'confirmed' && !!p.school_id && !p.delivery_id,
-    canSend: p.status === 'confirmed' && !!p.school_id && !p.delivery_id && user.role === 'storekeeper',
+    sentBy: p.sent_by_name, toSend: p.status === 'confirmed' && !!p.school_id && !p.delivery_id && !p.sent_by,
+    canSend: p.status === 'confirmed' && !!p.school_id && !p.delivery_id && !p.sent_by && user.role === 'storekeeper',
     by: p.by_name, createdAt: p.created_at, decidedBy: p.decided_by_name, decidedAt: p.decided_at, decisionNote: p.decision_note,
     checkedBy: p.checked_by_name, checkedAt: p.checked_at, checkNote: p.check_note,
     requisition: p.requisition_id ? { id: p.requisition_id, number: p.requisition_no, school: p.requisition_school } : null,
@@ -415,11 +415,21 @@ router.post('/:id/send', requirePage('purchases', 'f'), async (req, res) => {
     const lines = await trx('purchase_lines').where({ purchase_id: p.id }).orderBy('id');
     const send = lines.filter((l) => (l.confirmed_qty ?? l.qty) > 0).map((l) => ({ item_id: l.item_id, item_name: l.item_name, qty: l.confirmed_qty ?? l.qty }));
     if (!send.length) throw new HttpError(409, `${p.number}: nothing came, nothing to send.`);
+    const cats = await trx('items').whereIn('id', send.map((l) => l.item_id)).select('id', 'category');
+    const foodIds = new Set(cats.filter((i) => i.category === 'food').map((i) => i.id));
+    const food = send.filter((l) => foodIds.has(l.item_id));
+    const rest = send.filter((l) => !foodIds.has(l.item_id));
+    // Food stays in the main store. The administration store-keeper issues it to the kitchen. It is not sent to a school library.
+    for (const l of food) await stock.move(trx, { schoolId: null, itemId: l.item_id, itemName: l.item_name, change: l.qty, kind: 'buy', ref: p.number, refId: p.id, note: 'Kept in the main store for the kitchen', by: req.user.id });
     const school = await trx('schools').where({ id: p.school_id }).first();
     const rqn = p.requisition_id ? await trx('requisitions').where({ id: p.requisition_id }).forUpdate().first() : null;
-    const d = await require('./stock').makeDelivery(trx, req, { school, lines: send, note: `From ${p.number} (${p.supplier})`, sentBy: req.user.id,
-      rqn: rqn && ['arrived', 'buying'].includes(rqn.status) ? rqn : null, purchase: p });
-    await trx('purchases').where({ id: p.id }).update({ delivery_id: d.id, sent_by: req.user.id });
+    const d = rest.length ? await require('./stock').makeDelivery(trx, req, { school, lines: rest, note: `From ${p.number} (${p.supplier})`, sentBy: req.user.id,
+      rqn: rqn && ['arrived', 'buying'].includes(rqn.status) ? rqn : null, purchase: p }) : null;
+    if (!rest.length && rqn && ['arrived', 'buying'].includes(rqn.status)) {
+      await trx('requisitions').where({ id: rqn.id }).update({ status: 'sent' });
+    }
+    await trx('purchases').where({ id: p.id }).update({ delivery_id: d?.id ?? null, sent_by: req.user.id });
+    if (food.length) await audit(req, 'store.food', `${p.number}: ${food.map((l) => `${l.qty} × ${l.item_name}`).join(', ')} kept in the main store. The store-keeper issues it to the kitchen.`, { detail: { purchaseId: p.id } }, trx);
   });
   res.json({ purchase: await one(req.params.id, req.user) });
 });

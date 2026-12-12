@@ -162,15 +162,21 @@ test('control number: bursar makes it, payment writes the receipt', { skip }, as
   assert.equal(validControl(wrong), false);
   const before = (await db('schools').where({ id: em.id }).first()).last_receipt_no;
   assert.equal((await as('acc', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'FT26111' + tag, controlNo: wrong })).status, 400);
-  assert.equal((await as('aacc', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'FT26111' + tag })).status, 403);
+  assert.equal((await as('aacc', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'FT26111' + tag })).status, 400, 'the slip number is required');
+  assert.equal((await as('bursar', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'FT26111' + tag, controlNo: bill.controlSpaced })).status, 403, 'the bursar does not confirm their own control number');
   const paid = await as('acc', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'FT26111' + tag, controlNo: bill.controlSpaced });
   assert.equal(paid.status, 200, JSON.stringify(paid.json));
   assert.equal(paid.json.bill.status, 'paid');
   assert.equal(paid.json.receipt.method, 'control');
   assert.equal(paid.json.receipt.no, before + 1);
   assert.equal(paid.json.receipt.total, 10000);
-  assert.equal((await as('bursar', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'AGAIN123' })).status, 403, 'the bursar does not confirm payments');
-  assert.equal((await as('acc', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'AGAIN123' })).status, 409, 'already paid');
+  assert.equal((await as('bursar', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'AGAIN123', controlNo: bill.controlNo })).status, 403, 'the bursar cannot confirm a control-number payment');
+  assert.equal((await as('acc', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'AGAIN123', controlNo: bill.controlNo })).status, 409, 'already paid');
+  const b2 = await as('bursar', 'POST', '/api/bills', { studentName: 'Assistant Check', studentClass: 'STD 3', lines: [{ itemId: socks.id, qty: 1 }] });
+  assert.equal(b2.status, 201, JSON.stringify(b2.json));
+  const byAacc = await as('aacc', 'POST', `/api/bills/${b2.json.bill.id}/paid`, { paidRef: `AA${tag}`, controlNo: b2.json.bill.controlNo });
+  assert.equal(byAacc.status, 200, JSON.stringify(byAacc.json));
+  assert.equal(byAacc.json.bill.status, 'paid');
   assert.equal((await as('bursar', 'POST', `/api/bills/${bill.id}/cancel`, { reason: 'test' })).status, 409);
   await assert.rejects(db('bills').where({ id: bill.id }).update({ total: 1 }), /paid control number|permission denied/);
   // the library now sees it like any receipt

@@ -85,15 +85,23 @@ function checkStudent(b) {
 // Classes come from the levels built into the system (lib/levels.js). The Academic Master of the school (and the
 // Super Admin) adds a level with its stream(s) and sets the curriculum; nobody types class names (2026-11-20).
 // Old classes typed by hand before this keep working; if their level was not found, the Academic Master picks it.
-const { levelsFor, levelOf, CURRICULA } = require('../lib/levels');
+const { levelOf, CURRICULA } = require('../lib/levels');
+const { levelsForYear } = require('../lib/curriculum');
+const { currentYearNumber } = require('../lib/academic-year');
 const classOut = (c) => ({ id: c.id, schoolId: c.school_id, name: c.name, shortName: c.short_name, stream: c.stream, label: classLabel(c), fullName: classFull(c), active: c.active,
   level: c.level, curriculum: c.curriculum || levelOf(c.level)?.curriculum || null,
   curriculumLabel: CURRICULA[c.curriculum || levelOf(c.level)?.curriculum] || null,
   students: Number(c.students || 0), boys: Number(c.boys || 0), girls: Number(c.girls || 0), boarders: Number(c.boarders || 0), dayScholars: Number(c.day_scholars || 0) });
 
 const schoolCode = async (schoolId) => (await db('schools').where({ id: schoolId }).first('code'))?.code;
+async function offeredLevels(schoolId) {
+  const code = await schoolCode(schoolId);
+  let year = null;
+  try { year = await currentYearNumber(db, schoolId); } catch { year = null; }
+  return levelsForYear(code, year);
+}
 async function classList(schoolId) {
-  const order = levelsFor(await schoolCode(schoolId)).map((l) => l.key);
+  const order = (await offeredLevels(schoolId)).map((l) => l.key);
   const rank = (c) => (order.indexOf(c.level) < 0 ? 999 : order.indexOf(c.level));
   const rows = await db('classes as c').where('c.school_id', schoolId)
     .leftJoin('students as s', (j) => j.on('s.class_id', 'c.id').andOn(db.raw("s.status = 'active'")))
@@ -106,14 +114,18 @@ async function classList(schoolId) {
 router.get('/classes', requirePage('students'), async (req, res) => {
   const schoolId = await schoolOf(req);
   res.json({ classes: await classList(schoolId),
-    levels: levelsFor(await schoolCode(schoolId)).map((l) => ({ key: l.key, name: l.name, shortName: l.short, curriculum: l.curriculum })),
+    levels: (await offeredLevels(schoolId)).map((l) => ({ key: l.key, name: l.name, shortName: l.short, curriculum: l.curriculum })),
     curricula: CURRICULA });
 });
 
 const keep = (v) => up(v).replace(/[^A-Z0-9' .()/-]/g, '').replace(/\s+/g, ' ').trim();
 async function readLevel(schoolId, key) {
   const l = levelOf(String(key || '').toUpperCase());
-  if (!l || !levelsFor(await schoolCode(schoolId)).includes(l)) throw new HttpError(400, 'Choose the class from the list.');
+  const offered = await offeredLevels(schoolId);
+  if (!l || !offered.includes(l)) {
+    if (l?.key === 'P7') throw new HttpError(400, 'Standard Seven is not opened from 2028. Standard Six is the last primary class.');
+    throw new HttpError(400, 'Choose the class from the list.');
+  }
   return l;
 }
 function readCurriculum(v, level) {

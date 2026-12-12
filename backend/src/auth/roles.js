@@ -38,6 +38,13 @@ const CREATES = {
   sadmin: ['head', 'second', 'acad', 'disc', 'teacher', 'bursar', 'librarian', 'sstore', 'patron'],
 };
 
+// Money and goods stay with different people (2026-11-28):
+// - Finance office (Finance Manager, Assistant): prices, fee structure, approving money. They do not issue food.
+// - Accountant office (Accountant, Assistant Accountant): confirm control numbers, fee payments, purchases and weekly counts. They do not sell and they do not write the slip they confirm.
+// - Administration store-keeper: buys, keeps food in the main store, and issues it to a place (the kitchen).
+// - School store-keeper: stationery, things students buy, and school-use books in that school.
+// - Bursar: takes payment and writes receipts and control numbers. Does not confirm them.
+// - Librarian: gives sold items and library books. Does not issue food.
 // Page access: 'f' = full, 'v' = view only, missing = hidden.
 const parse = (s) =>
   Object.fromEntries(s.trim().split(/\s+/).map((x) => { const [k, v] = x.split(':'); return [k, v || 'f']; }));
@@ -91,7 +98,7 @@ const ACCESS = {
 // - Super Admin: views students and the reports of the class lists uploaded (no uploading).
 // Pages: useitems = the list of things the schools use (not sold), with the Excel import; issue = scan out / return; labels = QR labels and ID cards; purchases; counts = weekly check and ledger.
 // No selling prices for the store-keeper (no Items &prices page), no main store, no issuing: the librarian gives out.
-ACCESS.storekeeper = parse('home books orders requisitions purchases useitems items:v stock:v labels stockin requests audit:v');
+ACCESS.storekeeper = parse('home books orders requisitions purchases useitems items:v stock:v labels stockin requests issue counts audit:v');
 // Cashier and Mapokezi (new roles, agreed 2026-11-17): the Money going out module they belong to is not built yet,
 // so this is a minimal starting access — add the real pages here once that module exists (see the Gaps doc).
 // - Cashier: pays out money the Manager has signed, on a Requested Cash Payout Voucher; records how a float was used
@@ -105,7 +112,7 @@ ACCESS.cashier = parse('home payments requisitions:v purchases audit:v');   // s
 ACCESS.mapokezi = parse('home requisitions:v purchases audit:v');
 // School Store-keeper (agreed 2026-11-18): writes requisitions for staff who have no account (patron, cleaners...) and signs the
 // general ones first. Sees the requisitions of his school only.
-ACCESS.sstore = parse('home orders');
+ACCESS.sstore = parse('home orders issue counts');
 // Patron / Matron (2026-11-20): asks for what the dormitories need with the Order Book.
 ACCESS.patron = parse('home orders');
 // Office buying (2026-11-21): suppliers + price lists + debts (suppliers), LPOs (lpo), work agreements (contracts), vehicles.
@@ -182,10 +189,20 @@ ACCESS.acc.intaudit = 'f';
 for (const r of ['aacc', 'director', 'adirector', 'manager', 'super']) ACCESS[r].intaudit = 'v';
 // School calendar (2026-11-24): the Head Master writes terms and the holiday program; others in the school look.
 ACCESS.head.calendar = 'f';
+ACCESS.head.acyear = 'f';
+ACCESS.super.acyear = 'f';
+ACCESS.acad.acyear = 'f';
+ACCESS.teacher.acyear = 'f';
+for (const r of ['sadmin', 'director', 'second', 'disc']) if (ACCESS[r]) ACCESS[r].acyear = 'v';
 for (const r of ['sadmin']) ACCESS[r].calendar = 'f';
 for (const r of ['second', 'acad', 'teacher', 'bursar', 'librarian', 'sstore', 'patron', 'super', 'director', 'adirector', 'manager']) if (ACCESS[r]) ACCESS[r].calendar = 'v';
 
-const ISSUERS = ['librarian'];                           // gives out and takes back by scanning, counts the library (no main store)
+// Who gives things out by scanning, and who counts.
+// - Administration store-keeper: food only, from the main store, to a place (the kitchen). Not the librarian.
+// - School store-keeper: stationery, things students buy (uniforms), and school-use books, in that school.
+// - Librarian: library books and pieces that come back. Not food.
+const ISSUERS = ['librarian', 'sstore', 'storekeeper'];
+const FOOD_ISSUER = 'storekeeper';
 const PURCHASE_CONFIRMERS = ['aacc'];             // confirm purchases and weekly checks
 const STORE_ITEM_MAKERS = ['storekeeper', 'amanager'];               // add things the school uses but does not sell (not the Finance Manager); for things that ARE sold, the store-keeper only picks from the Finance Manager's existing list and records how many came in — never creates a new sellable item
 // ID cards (2026-11-16): the School Admin records that a card was handed over (own school, students and staff);
@@ -297,4 +314,4 @@ for (const r of ['teacher', 'acad', 'disc', 'second', 'head', 'super', 'director
 // Sending a suggestion does not use this page. Any signed-in staff member, and any parent, can send one.
 ACCESS.super.feedback = 'f';
 
-module.exports = { TEACHING_ROLES, NON_TEACHING, ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };
+module.exports = { TEACHING_ROLES, NON_TEACHING, ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, FOOD_ISSUER, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };

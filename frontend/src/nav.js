@@ -33,6 +33,7 @@ export const NAV = [
   ] },
   { id: 'school', group: 'School life', items: [
     { key: 'schoolyear', label: 'School year & calendar', icon: 'file', path: '/school-year', ready: true },
+    { key: 'acyear', label: 'Academic year', icon: 'grid', path: '/academic-year', ready: true },
     { key: 'promotion', label: 'Promotion', icon: 'check', path: '/promotion', ready: true },
     { key: 'rollcall', label: 'Roll call', icon: 'check', path: '/rollcall', ready: true },
     { key: 'duty', label: 'Teacher on Duty', icon: 'shield', path: '/duty', ready: true },

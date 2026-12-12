@@ -10,7 +10,7 @@ import { fmtDate } from '@/lib/i18n';
 import { routeOf } from '@/lib/push';
 import { useSession } from '@/lib/session';
 
-const KIND_ICON: Record<Notice['kind'], IconName> = { given: 'hand', issued: 'box', returned: 'check', receipt: 'receipt', calendar: 'calendar',
+const KIND_ICON: Record<Notice['kind'], IconName> = { given: 'hand', issued: 'box', returned: 'check', receipt: 'receipt', calendar: 'calendar', announce: 'bell',
   report: 'sparkle', support: 'user', discipline: 'alert', holiday: 'clock', absence: 'calendar', message: 'bell' };
 
 export default function Notices() {
@@ -38,7 +38,7 @@ export default function Notices() {
   }, [load]));
   const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
   const KIND: Record<Notice['kind'], string> = { given: t('k_given'), issued: t('k_issued'), returned: t('k_returned'), receipt: t('k_receipt'), calendar: t('calendar'),
-    report: t('k_report'), support: t('k_support'), discipline: t('k_discipline'), holiday: t('k_holiday'), absence: t('k_absence'), message: t('k_message') };
+    report: t('k_report'), support: t('k_support'), discipline: t('k_discipline'), holiday: t('k_holiday'), absence: t('k_absence'), message: t('k_message'), announce: t('k_announce') };
 
   return (
     <Screen title={t('notices')} back={false} menu>

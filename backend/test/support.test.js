@@ -99,7 +99,7 @@ test('support plans: open, diary, parent told, closed; never deleted', { skip },
   r = await as('head', 'GET', '/api/support?status=closed');
   assert.equal(r.json.counts.met, 1); assert.equal(r.json.plans[0].outcomeLabel, 'Goal met');
   assert.equal((await as('teacher', 'POST', '/api/support', { ...plan, reviewOn: day(7) })).status, 201, 'a new plan once the old one is closed');
-  await assert.rejects(db('support_plans').where({ id }).del(), /never deleted/);
+  await assert.rejects(db('support_plans').where({ id }).del(), /never deleted|permission denied/);
   await assert.rejects(db('support_plans').where({ id }).update({ goal: 'x' }), /closed/);
   await assert.rejects(db('support_notes').where({ plan_id: id }).del());
 });

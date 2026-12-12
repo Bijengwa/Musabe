@@ -274,7 +274,7 @@ router.get('/year', requirePage('year'), async (req, res) => {
     .groupByRaw('extract(month from r.day)').select(db.raw('extract(month from r.day)::int as m'), db.raw('count(*)::int as n'), db.raw("count(*) FILTER (WHERE k.status IN ('P','L'))::int as here")).orderBy('m') : [];
   const cov = await coverageByClass(ids);
   const ct = [...cov.values()].reduce((a, x) => a + x.total, 0); const cd = [...cov.values()].reduce((a, x) => a + x.done, 0);
-  const sy = await db('school_years').where({ school_id: schoolId, year }).first();
+  const sy = await db('academic_years').where({ school_id: schoolId, year }).first();
   res.json({ year, schoolYear: sy ? { status: sy.status } : null, now: { year: now.year, term: now.term }, pupils: pupils.length, classes: classes.length, terms,
     months: months.map((m) => ({ month: m.m, pct: m.n ? Math.round((m.here / m.n) * 100) : null, n: m.n })), coverage: ct ? Math.round((cd / ct) * 100) : null, topics: ct, topicsDone: cd });
 });

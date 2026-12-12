@@ -49,7 +49,7 @@ test.after(async () => { if (URL) { server.close(); await db.destroy(); } });
 test('Academic Master adds classes from the built-in list with streams; the School Admin only looks', { skip }, async () => {
   let r = await as('sadmin', 'GET', '/api/students/classes');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json.levels.map((l) => l.key), ['F1', 'F2', 'F3', 'F4'], 'secondary school: Form I-IV');
+  assert.deepEqual(r.json.levels.map((l) => l.key), ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'], 'secondary school: Form I-IV, and Form V-VI when the school adds those classes');
   assert.equal((await as('sadmin', 'POST', '/api/students/classes', { level: 'F1', streams: ['A'] })).status, 403, 'School Admin cannot add classes now');
   assert.equal((await as('acad', 'POST', '/api/students/classes', { level: 'P1', streams: ['A'] })).status, 400, 'P 1 is not a class of a secondary school');
   const st = `${tag}`.slice(-4).toUpperCase();

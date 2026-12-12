@@ -64,17 +64,20 @@ app.use('/api/items', require('./routes/items'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/receipts', require('./routes/receipts'));
 app.use('/api/students', require('./routes/students'));
+app.use('/api/bsmart', require('./routes/bsmart'));
 app.use('/api/interviews', require('./routes/interviews'));
 app.use('/api/academic', require('./routes/academic'));
 app.use('/api/secondary-cards', require('./routes/secondary-cards'));
 app.use('/api/exam-sets', require('./routes/exam-sets'));
+app.use('/api/learn', require('./routes/learn'));
+app.use('/api/academic-years', require('./routes/academic-years'));
+app.use('/api/curriculum', require('./routes/curriculum'));
 app.use('/api/class-subjects', require('./routes/class-subjects'));
 app.use('/api/class-streams', require('./routes/class-streams'));
 app.use('/api/duty', require('./routes/duty'));
 app.use('/api/notes', require('./routes/notes'));
 app.use('/api/grns', require('./routes/grn'));
 app.use('/api/fees', require('./routes/fees'));
-app.use('/api/bsmart', require('./routes/bsmart'));
 app.use('/api/intaudit', require('./routes/intaudit'));
 app.use('/api/calendar', require('./routes/calendar'));
 app.use('/api/teaching', require('./routes/teaching'));
@@ -123,7 +126,8 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 // Errors: known ones go to the user, unknown ones are logged.
 // eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {
-  if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
+  // 503 is a planned answer (SMS not set up, code could not be sent), not an unexpected crash.
+  if (err.status && (err.status < 500 || err.status === 503)) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' });
   // Values the database cannot read (letters where a number belongs, a number too big, a broken date or character)
   // and objects sent where text belongs: a wrong request, not a server fault.

@@ -11,6 +11,7 @@ const { WRITERS, APPROVER, clean, isDate, isTime, allSchools, schoolOf, writer, 
 const { checkXlsx } = require('../lib/excel');
 const { uploadLimit } = require('../lib/guard');
 const { buildTemplate, readCalendar } = require('../lib/calendar-excel');
+const { yearOrCurrent } = require('../lib/academic-year');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -21,9 +22,9 @@ router.use(require('./calendar-comments')); // the Assistant Director's comments
 
 router.get('/', requirePage('calendar'), async (req, res) => {
   const school = schoolOf(req.user, req.query.school);
-  const year = Number(req.query.year) || new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0);
+  const year = await yearOrCurrent(db, school, req.query.year);
   const terms = await db('school_terms').where({ school_id: school, year }).orderBy('term')
-    .select('id', 'term', D('opens_on', 'opensOn'), D('closes_on', 'closesOn'), D('break_from', 'breakFrom'), D('break_to', 'breakTo'), 'study_days as studyDays');
+    .select('id', 'term', D('opens_on', 'opensOn'), D('closes_on', 'closesOn'), D('break_from', 'breakFrom'), D('break_to', 'breakTo'), 'study_days as studyDays', 'source_note as sourceNote', 'verified');
   const holidays = await db('school_holidays as h').leftJoin('holiday_programs as p', 'p.holiday_id', 'h.id').where({ 'h.school_id': school, 'h.year': year }).orderBy('h.from_date')
     .select('h.id', 'h.name', D('h.from_date', 'fromDate'), D('h.to_date', 'toDate'), 'p.id as programId', 'p.status as programStatus', 'p.title as programTitle');
   const classes = await db('holiday_program_classes as pc').join('classes as c', 'c.id', 'pc.class_id').whereIn('pc.program_id', holidays.map((h) => h.programId).filter(Boolean)).select('pc.program_id', 'c.short_name', 'c.stream');
@@ -124,7 +125,7 @@ router.post('/terms', requirePage('calendar', 'f'), async (req, res) => {
   if (studyDays != null && (!Number.isInteger(studyDays) || studyDays < 1 || studyDays > 300)) throw new HttpError(400, 'Study days must be a whole number.');
   await db.transaction(async (trx) => {
     const old = await trx('school_terms').where({ school_id: school, year, term }).first();
-    const row = { school_id: school, year, term, opens_on: b.opensOn, closes_on: b.closesOn, break_from: hasBreak ? b.breakFrom : null, break_to: hasBreak ? b.breakTo : null, study_days: studyDays, set_by: req.user.id, set_at: trx.fn.now() };
+    const row = { school_id: school, year, term, opens_on: b.opensOn, closes_on: b.closesOn, break_from: hasBreak ? b.breakFrom : null, break_to: hasBreak ? b.breakTo : null, study_days: studyDays, set_by: req.user.id, set_at: trx.fn.now(), verified: true, source_note: null };
     const other = await trx('school_terms').where({ school_id: school, year }).whereNot({ term }).select('term', D('opens_on', 'o'), D('closes_on', 'c'));
     for (const o of other) if (b.opensOn <= o.c && b.closesOn >= o.o) throw new HttpError(409, `This overlaps term ${o.term}.`);
     if (old) await trx('school_terms').where({ id: old.id }).update(row); else await trx('school_terms').insert(row);
@@ -264,7 +265,7 @@ router.post('/holidays/:id/publish', requirePage('calendar', 'f'), async (req, r
 // check saves it. Uploading again changes the same terms and holidays; it never makes copies.
 router.get('/template.xlsx', requirePage('calendar'), async (req, res) => {
   const school = schoolOf(req.user, req.query.school);
-  const year = Number(req.query.year) || new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0);
+  const year = await yearOrCurrent(db, school, req.query.year);
   const terms = await db('school_terms').where({ school_id: school, year }).orderBy('term')
     .select('year', 'term', D('opens_on', 'opens'), D('closes_on', 'closes'), D('break_from', 'breakFrom'), D('break_to', 'breakTo'), 'study_days as studyDays');
   const hol = await db('school_holidays as h').leftJoin('holiday_programs as p', 'p.holiday_id', 'h.id').where({ 'h.school_id': school, 'h.year': year }).orderBy('h.from_date')

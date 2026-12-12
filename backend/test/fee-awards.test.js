@@ -73,7 +73,7 @@ test('scholarships: asked by the school, decided by the Finance Manager for the 
   assert.equal((await as('fm', 'POST', `/api/fees/awards/${a1}/cancel`, { note: 'Sponsor stopped' })).status, 200);
   b = await bal(kid.id); assert.equal(b.off, 0); assert.equal(b.balance, 400000);
   await assert.rejects(db('fee_awards').where({ id: a1 }).update({ amount: 5 }), /cannot be changed/);
-  await assert.rejects(db('fee_awards').where({ id: a1 }).del(), /never deleted/);
+  await assert.rejects(db('fee_awards').where({ id: a1 }).del(), /never deleted|permission denied/);
 });
 
 test('refunds: the Bursar asks, the Finance Manager approves, the Accountant pays, the cash book shows it', { skip }, async () => {

@@ -19,7 +19,9 @@ const { requireAuth } = require('../auth/session');
 const { ROLES, pageAccess } = require('../auth/roles');
 const { publish } = require('../realtime');
 const D = require('../lib/duty');
-const { nextLevel } = require('../lib/levels');
+const { nextLevel, levelsFor } = require('../lib/levels');
+const { destination } = require('../lib/academic-year');
+const { terminalOf } = require('../lib/curriculum');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -43,7 +45,7 @@ async function schoolOf(req) {
 const schoolCode = async (schoolId) => (await db('schools').where({ id: schoolId }).first('code'))?.code || null;
 
 async function yearRow(schoolId, year) {
-  const r = await db('school_years').where({ school_id: schoolId, year }).first();
+  const r = await db('academic_years').where({ school_id: schoolId, year }).first();
   if (!r) throw new HttpError(404, `The year ${year} has not been opened.`);
   return r;
 }
@@ -51,14 +53,14 @@ async function yearRow(schoolId, year) {
 // GET /api/years?school= — the years of a school and where each stands.
 router.get('/', async (req, res) => {
   const schoolId = await schoolOf(req);
-  const rows = await db('school_years as y').leftJoin('users as o', 'o.id', 'y.opened_by').leftJoin('users as c', 'c.id', 'y.closed_by').where('y.school_id', schoolId).orderBy('y.year', 'desc')
+  const rows = await db('academic_years as y').leftJoin('users as o', 'o.id', 'y.opened_by').leftJoin('users as c', 'c.id', 'y.closed_by').where('y.school_id', schoolId).orderBy('y.year', 'desc')
     .select('y.year', 'y.status', 'y.opened_at', 'y.closed_at', 'o.full_name as openedBy', 'c.full_name as closedBy');
   const today = D.today();
   // The year the school will probably open next: the calendar year, or the next one from November.
   const latest = rows.length ? rows[0].year : null;
   const guess = Number(today.slice(0, 4)) + (Number(today.slice(5, 7)) >= 11 ? 1 : 0);
   const suggest = latest && latest >= guess ? latest + 1 : guess;
-  const open = rows.find((r) => r.status === 'open') || null;
+  const open = rows.find((r) => r.status === 'current') || null;
   let progress = null;
   if (open) {
     const [{ n: total }] = await db('students').where({ school_id: schoolId, status: 'active' }).whereNotNull('class_id').count('* as n');
@@ -80,12 +82,12 @@ router.post('/', async (req, res) => {
   const made = [];
   await db.transaction(async (trx) => {
     for (const sc of schools) {
-      if (await trx('school_years').where({ school_id: sc.id, year }).first('id')) continue;
-      const later = await trx('school_years').where({ school_id: sc.id }).where('year', '>', year).first('year');
+      if (await trx('academic_years').where({ school_id: sc.id, year }).first('id')) continue;
+      const later = await trx('academic_years').where({ school_id: sc.id }).where('year', '>', year).first('year');
       if (later) throw new HttpError(409, `${sc.short_name} already has the year ${later.year}. Create years in order.`);
-      const open = await trx('school_years').where({ school_id: sc.id, status: 'open' }).first('year');
-      const status = open ? 'planned' : 'open';
-      await trx('school_years').insert({ school_id: sc.id, year, status, opened_by: req.user.id });
+      const open = await trx('academic_years').where({ school_id: sc.id, status: 'current' }).first('year');
+      const status = open ? 'planned' : 'current';
+      await trx('academic_years').insert({ school_id: sc.id, year, status, opened_by: req.user.id });
       await trx('school_year_log').insert({ school_id: sc.id, year, action: 'create', by: req.user.id });
       await audit(req, 'year.create', `The school year ${year} was created (${status})`, { schoolId: sc.id, detail: { year, status } }, trx);
       made.push({ school: sc.short_name, status });
@@ -117,7 +119,7 @@ router.get('/:year/decisions', async (req, res) => {
   const levels = [...groups.values()].sort((a, b) => a.level.localeCompare(b.level, undefined, { numeric: true })).map((g) => ({
     ...g, counts: { promote: g.students.filter((x) => x.decision === 'promote').length, repeat: g.students.filter((x) => x.decision === 'repeat').length,
       graduate: g.students.filter((x) => x.decision === 'graduate').length, pending: g.students.filter((x) => !x.decision).length } }));
-  res.json({ year, status: y.status, canWrite: isDecider(req.user) && y.status === 'open', canClose: isCloser(req.user) && y.status === 'open', noLevel, levels });
+  res.json({ year, status: y.status, canWrite: isDecider(req.user) && y.status === 'current', canClose: isCloser(req.user) && y.status === 'current', noLevel, levels });
 });
 
 // PUT /api/years/:year/decisions { decisions: [{ studentId, decision: 'promote'|'repeat'|'graduate'|null }] }
@@ -126,7 +128,7 @@ router.put('/:year/decisions', async (req, res) => {
   const schoolId = await schoolOf(req);
   const year = yearOf(req.params.year);
   const y = await yearRow(schoolId, year);
-  if (y.status !== 'open') throw new HttpError(409, `The year ${year} is closed.`);
+  if (y.status !== 'current') throw new HttpError(409, `The year ${year} is closed.`);
   const list = Array.isArray(req.body?.decisions) ? req.body.decisions : [];
   if (!list.length) throw new HttpError(400, 'Nothing to save.');
   if (list.length > 3000) throw new HttpError(400, 'Too many students at once.');
@@ -141,8 +143,9 @@ router.put('/:year/decisions', async (req, res) => {
     if (x.decision == null || x.decision === '') { clear.push(s.id); continue; }
     if (!DECISIONS[x.decision]) throw new HttpError(400, 'Choose promote, repeat or graduate.');
     const next = nextLevel(code, s.level);
-    if (x.decision === 'promote' && !next) throw new HttpError(400, `${s.level} is the last class of this school: students graduate, they are not promoted.`);
-    if (x.decision === 'graduate' && next) throw new HttpError(400, `${s.level} is not the last class: students are promoted or repeat.`);
+    const last = !!terminalOf(code, year, s.level) || !next;
+    if (x.decision === 'promote' && last) throw new HttpError(400, `${s.level} is the last class of this year: students graduate, they are not promoted.`);
+    if (x.decision === 'graduate' && !last) throw new HttpError(400, `${s.level} is not the last class: students are promoted or repeat.`);
     rows.push({ school_id: schoolId, year, student_id: s.id, from_class_id: s.class_id, decision: x.decision, set_by: req.user.id, set_at: db.fn.now() });
   }
   await db.transaction(async (trx) => {
@@ -160,40 +163,39 @@ router.post('/:year/close', async (req, res) => {
   const schoolId = await schoolOf(req);
   const year = yearOf(req.params.year);
   const y = await yearRow(schoolId, year);
-  if (y.status !== 'open') throw new HttpError(409, `The year ${year} is already closed.`);
+  if (y.status !== 'current') throw new HttpError(409, `The year ${year} is already closed.`);
   const code = await schoolCode(schoolId);
   const studs = await db('students as s').join('classes as c', 'c.id', 's.class_id').where({ 's.school_id': schoolId, 's.status': 'active' })
     .leftJoin('year_decisions as d', function j() { this.on('d.student_id', 's.id').andOn(db.raw('d.year = ?', [year])).andOn('d.from_class_id', 's.class_id'); })
-    .select('s.id', 's.full_name', 'c.level', 'c.stream', 'd.decision');
+    .select('s.id', 's.full_name', 's.class_id', 'c.level', 'c.stream', 'd.decision');
   if (studs.some((s) => !s.level)) throw new HttpError(409, 'Some classes have no level. The Academic Master sets the level of each class (Students → Classes) first.');
   const missing = studs.filter((s) => !s.decision);
   if (missing.length) throw new HttpError(409, `${missing.length} student${missing.length === 1 ? ' has' : 's have'} no decision yet (for example ${missing.slice(0, 3).map((m) => m.full_name).join(', ')}). The Academic Master decides each one first.`);
   // The class each promoted student goes to: same stream in the next level when it exists, else the first class of that level.
-  const classes = await db('classes').where({ school_id: schoolId, active: true }).whereNotNull('level').orderBy('stream').orderBy('id').select('id', 'level', 'stream', 'short_name', 'name');
-  const target = (level, stream) => {
-    const nx = nextLevel(code, level);
-    const pool = classes.filter((c) => c.level === nx);
-    return { nx, cls: pool.find((c) => String(c.stream || '').toLowerCase() === String(stream || '').toLowerCase()) || pool[0] || null };
-  };
-  const moves = new Map(); const leaving = [];
+  const classes = await db('classes').where({ school_id: schoolId, active: true }).whereNotNull('level').orderBy('stream').orderBy('id').select('id', 'level', 'stream', 'short_name', 'name', 'active');
+  const levels = levelsFor(code);
+  const moves = new Map(); const leaving = []; const enrol = [];
   for (const s of studs) {
-    if (s.decision === 'promote') {
-      const t = target(s.level, s.stream);
-      if (!t.cls) throw new HttpError(409, `There is no class for ${t.nx} yet. Make it first (Students → Classes), then close the year.`);
-      if (!moves.has(t.cls.id)) moves.set(t.cls.id, []);
-      moves.get(t.cls.id).push(s.id);
-    } else if (s.decision === 'graduate') leaving.push(s.id);
+    if (s.decision === 'repeat') { enrol.push({ student_id: s.id, class_id: s.class_id, result: 'repeated' }); continue; }
+    const dest = destination(levels, classes, { level: s.level, stream: s.stream }, { schoolCode: code, year });
+    const graduate = s.decision === 'graduate' || dest.decision === 'graduate';
+    if (graduate) { leaving.push(s.id); enrol.push({ student_id: s.id, class_id: s.class_id, result: 'graduated' }); continue; }
+    if (!dest.toClassId) throw new HttpError(409, `${s.full_name} is marked to move up but there is no class ${dest.missing || 'for the next level'}. Make it first, then close the year.`);
+    if (!moves.has(dest.toClassId)) moves.set(dest.toClassId, []);
+    moves.get(dest.toClassId).push(s.id);
+    enrol.push({ student_id: s.id, class_id: s.class_id, result: 'promoted' });
   }
   const counts = { promote: studs.filter((s) => s.decision === 'promote').length, repeat: studs.filter((s) => s.decision === 'repeat').length, graduate: leaving.length };
   await db.transaction(async (trx) => {
     for (const [classId, ids] of moves) await trx('students').whereIn('id', ids).update({ class_id: classId, updated_by: req.user.id, updated_at: trx.fn.now() });
     if (leaving.length) await trx('students').whereIn('id', leaving).update({ status: 'left', note: `Graduated ${year}`, updated_by: req.user.id, updated_at: trx.fn.now() });
-    await trx('school_years').where({ id: y.id }).update({ status: 'closed', closed_by: req.user.id, closed_at: trx.fn.now() });
+    if (enrol.length) await trx('student_enrolments').insert(enrol.map((e) => ({ ...e, school_id: schoolId, academic_year_id: y.id }))).onConflict(['student_id', 'academic_year_id']).ignore();
+    await trx('academic_years').where({ id: y.id }).update({ status: 'closed', closed_by: req.user.id, closed_at: trx.fn.now() });
     await trx('school_year_log').insert({ school_id: schoolId, year, action: 'close', by: req.user.id });
     // The next year, made early by the Super Admin, now becomes the open year of this school.
-    const next = await trx('school_years').where({ school_id: schoolId, status: 'planned' }).orderBy('year').first();
+    const next = await trx('academic_years').where({ school_id: schoolId, status: 'planned' }).where('year', '>', year).orderBy('year').first();
     if (next) {
-      await trx('school_years').where({ id: next.id }).update({ status: 'open', opened_at: trx.fn.now() });
+      await trx('academic_years').where({ id: next.id }).update({ status: 'current', opened_at: trx.fn.now() });
       await trx('school_year_log').insert({ school_id: schoolId, year: next.year, action: 'open', by: req.user.id });
     }
     await audit(req, 'year.close', `The school year ${year} was closed: ${counts.promote} promoted, ${counts.repeat} repeat, ${counts.graduate} graduated`, { schoolId, detail: { year, ...counts } }, trx);
@@ -211,10 +213,10 @@ router.post('/:year/reopen', async (req, res) => {
   if (y.status !== 'closed') throw new HttpError(409, `The year ${year} is not closed.`);
   const reason = String(req.body?.reason || '').trim().replace(/\s+/g, ' ').slice(0, 300);
   if (reason.length < 10) throw new HttpError(400, 'Write why the year is reopened (at least 10 letters).');
-  const open = await db('school_years').where({ school_id: schoolId, status: 'open' }).first('year');
-  if (open) throw new HttpError(409, `The year ${open.year} is open. Close it first.`);
+  const open = await db('academic_years').where({ school_id: schoolId, status: 'current' }).first('year');
+  if (open) throw new HttpError(409, `The year ${open.year} is the current year. Close it first.`);
   await db.transaction(async (trx) => {
-    await trx('school_years').where({ id: y.id }).update({ status: 'open', closed_by: null, closed_at: null });
+    await trx('academic_years').where({ id: y.id }).update({ status: 'current', closed_by: null, closed_at: null });
     await trx('school_year_log').insert({ school_id: schoolId, year, action: 'reopen', reason, by: req.user.id });
     await audit(req, 'year.reopen', `The school year ${year} was reopened: ${reason}`, { schoolId, detail: { year } }, trx);
   });

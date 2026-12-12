@@ -40,7 +40,8 @@ function luhn(digits) {
   }
   return String((10 - (sum % 10)) % 10);
 }
-const controlNo = (schoolId, n) => { const body = `${PREFIX}${String(schoolId).padStart(2, '0')}${String(n).padStart(7, '0')}`; return body + luhn(body); };
+// 12 digits: a 2-digit school mark (the last two digits of the school id), 7-digit bill number, check digit.
+const controlNo = (schoolId, n) => { const body = `${PREFIX}${String(schoolId % 100).padStart(2, '0')}${String(n).padStart(7, '0')}`; return body + luhn(body); };
 const validControl = (c) => /^\d{12}$/.test(c) && luhn(c.slice(0, 11)) === c[11];
 // 881200000017 -> "8812 0000 0017" (easy to read out on the phone)
 const spaced = (c) => c.replace(/(\d{4})(?=\d)/g, '$1 ');
@@ -181,7 +182,8 @@ async function lockBill(trx, req) {
 }
 
 // Paid: write the receipt now (gap-free number), with the prices on the control number.
-router.post('/:id/paid', requirePage('bills', 'f'), async (req, res) => {
+router.post('/:id/paid', requirePage('bills'), async (req, res) => {
+  // The bursar writes the number. Only the Accountant office confirms the money was seen (never the bursar's own slip).
   if (!['acc', 'aacc'].includes(req.user.role)) throw new HttpError(403, 'Only the Accountant or Assistant Accountant confirms a control-number payment.');
   const paidRef = clean(req.body?.paidRef, 60).toUpperCase();
   if (paidRef.length < 4) throw new HttpError(400, 'Type the bank or mobile money transaction number of this payment.');
@@ -189,11 +191,19 @@ router.post('/:id/paid', requirePage('bills', 'f'), async (req, res) => {
     const typed = String(req.body.controlNo).replace(/\s/g, '');
     if (!validControl(typed)) throw new HttpError(400, 'This control number is not correct. Check the 12 digits again.');
   }
-  const receiptId = await db.transaction(async (trx) => {
+  let receiptId;
+  try {
+    receiptId = await db.transaction(async (trx) => {
     const b = await lockBill(trx, req);
     if (req.body?.controlNo != null && String(req.body.controlNo).replace(/\s/g, '') !== b.control_no)
       throw new HttpError(400, 'The control number typed does not match this one.');
     if (new Date(b.expires_at) < new Date()) throw new HttpError(409, `${spaced(b.control_no)} has expired. The bursar must renew it first (check with the parent).`);
+    const typed = req.body?.controlNo == null ? '' : String(req.body.controlNo).replace(/\s/g, '');
+    if (!validControl(typed)) throw new HttpError(400, 'Type the 12-digit control number from the slip before confirming the payment.');
+    if (typed !== b.control_no) throw new HttpError(400, 'The control number typed does not match this one.');
+    // One bank / mobile reference pays one control number. Lock it before the check so two
+    // confirms of different numbers cannot both pass and both write a receipt.
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`billref:${b.school_id}:${paidRef}`]);
     const used = await trx('bills').where({ paid_ref: paidRef, school_id: b.school_id }).first('control_no');
     if (used) throw new HttpError(409, `Transaction ${paidRef} was already used for ${spaced(used.control_no)}.`);
     const lines = await trx('bill_lines').where({ bill_id: b.id }).orderBy('id');
@@ -204,7 +214,13 @@ router.post('/:id/paid', requirePage('bills', 'f'), async (req, res) => {
     await audit(req, 'bill.paid', `Control number ${spaced(b.control_no)} paid (${paidRef}): ${money(b.total)} for ${b.student_name}. Receipt ${r.number} written`,
       { schoolId: b.school_id, detail: { billId: b.id, receiptId: r.id } }, trx);
     return r.id;
-  });
+    });
+  } catch (e) {
+    if (e.code === '23505' && e.constraint === 'bills_paid_ref_uq') {
+      throw new HttpError(409, `Transaction ${paidRef} was already used for another control number.`);
+    }
+    throw e;
+  }
   res.json({ bill: await one(req.user, req.params.id), receipt: await receiptOne(req.user, receiptId) });
 });
 

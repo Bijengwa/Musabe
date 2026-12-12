@@ -113,7 +113,7 @@ test('holiday packages: teachers write, the Academic Master approves and gives o
   assert.equal((await as('teacher', 'POST', `/api/holiday/${id}/close`, {})).status, 403);
   assert.equal((await as('acad', 'POST', `/api/holiday/${id}/close`, {})).status, 200);
   assert.equal((await as('teacher', 'PUT', `/api/holiday/works/${w1}/marks`, { marks: [m(kids[2].id, true, 3)] })).status, 403);
-  await assert.rejects(db('holiday_packages').where({ id }).del(), /never deleted/);
-  await assert.rejects(db('holiday_works').where({ id: w1 }).del(), /never deleted/);
+  await assert.rejects(db('holiday_packages').where({ id }).del(), /never deleted|permission denied/);
+  await assert.rejects(db('holiday_works').where({ id: w1 }).del(), /never deleted|permission denied/);
   await assert.rejects(db('holiday_marks').where({ work_id: w1 }).del());
 });

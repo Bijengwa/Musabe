@@ -38,7 +38,7 @@ test('B-SMART pupils are registered with the parent as guardian, then compare as
   const ws = wb.addWorksheet('Report');
   ws.addRow(['Admission No.', 'Student Name', 'Class', 'Stream Combination', 'Academic Year', 'Parent', 'Parent Mobile', 'Gender']);
   ws.addRow([`${tag}-1`, 'ASHA JUMA KOMBO', 'PRIMARY THREE', 'BLUE', '2026-2027', 'JUMA KOMBO', '0712345678', 'Female']);
-  ws.addRow([`${tag}-2`, 'BARAKA ALLY SAID', 'PRIMARY THREE', 'PINK', '2026-2027', 'ALLY', '0755000111', 'Male']);
+  ws.addRow([`${tag}-2`, 'BARAKA ALLY SAID', 'PRIMARY THREE', 'PINK', '2026-2027', 'ALLY SAID', '0755000111', 'Male']);
   const body = Buffer.from(await wb.xlsx.writeBuffer());
   let r = await request({ port, method: 'POST', path: `/api/bsmart/files?school=${school.id}&year=2027`, rawBody: body, cookie: P.bursar.cookie });
   assert.equal(r.status, 201, JSON.stringify(r.json));

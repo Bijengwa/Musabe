@@ -208,11 +208,11 @@ async function closeYear() {
 async function prepare() {
   // The website only creates later years, and 2027 was created first: put 2026 before it, here only.
   for (const s of await db('schools').where({ active: true }).select('id')) {
-    if (await db('school_years').where({ school_id: s.id, year: YEAR }).first('id')) continue;
-    const open = await db('school_years').where({ school_id: s.id, status: 'open' }).first();
+    if (await db('academic_years').where({ school_id: s.id, year: YEAR }).first('id')) continue;
+    const open = await db('academic_years').where({ school_id: s.id, status: 'current' }).first();
     await db.transaction(async (trx) => {
-      if (open) await trx('school_years').where({ id: open.id }).update({ status: 'planned' });
-      await trx('school_years').insert({ school_id: s.id, year: YEAR, status: 'open', opened_by: open?.opened_by });
+      if (open) await trx('academic_years').where({ id: open.id }).update({ status: 'planned' });
+      await trx('academic_years').insert({ school_id: s.id, year: YEAR, status: 'current', opened_by: open?.opened_by });
     });
   }
   // The pupils were typed in this December: count them in their class from January, so their progress shows.

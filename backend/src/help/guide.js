@@ -13,7 +13,7 @@ const GROUPS = [
   ['Library and sales stock', ['items', 'itemsupload', 'give', 'incoming', 'requests', 'stock', 'damage', 'grn', 'notes']],
   ['Store and buying', ['orders', 'requisitions', 'suppliers', 'lpo', 'purchases', 'stockin', 'useitems', 'issue', 'labels', 'counts', 'books']],
   ['Duty', ['rollcall', 'duty', 'discipline', 'prefects']],
-  ['Academic', ['teaching', 'acadprogress', 'calendar', 'schoolyear', 'promotion', 'academics', 'year', 'watch', 'classes', 'marks', 'bank', 'support', 'holiday']],
+  ['Academic', ['teaching', 'acadprogress', 'calendar', 'schoolyear', 'acyear', 'promotion', 'academics', 'year', 'watch', 'classes', 'marks', 'bank', 'support', 'holiday']],
   ['System', ['reports', 'audit', 'feedback']],
 ];
 
@@ -136,6 +136,10 @@ const pages = {
   schoolyear: { title: 'School year & calendar', what: 'The school year at a glance: terms, holidays and public holidays.',
     steps: ['See the year as a calendar. Add the public holidays of Tanzania.', 'Download the calendar as a PDF or print the view.'],
     tips: ['The Super Admin creates each year for all schools; the Head Master closes it after the end-of-year exams.'] },
+  acyear: { title: 'Academic year', what: 'The current year of the school, and the class-by-class promotion the Head applies when the year closes.',
+    steps: ['The Head Master or Super Admin plans the next year and sets which year is current. The date never does this.', 'A class teacher saves the promotion list. The Academic Master checks it. The Head Master approves it.', 'Look at the close-year preview, then close the year. Closing 2027 graduates both Standard Six and Standard Seven. From 2028 there is no Standard Seven.'] },
+  pupils: { title: 'Pupil progress', what: 'One pupil\'s marks through the year.',
+    steps: ['Open a pupil to see each subject and exam, the average, and how it changed.', 'A subject teacher sees only the classes and subjects he or she teaches.'] },
   promotion: { title: 'Promotion', what: 'At the end of the year: who goes to the next class and who repeats.',
     steps: ['After the end-of-year exams, mark each student: promote, repeat or graduate.', 'Check the list, then the Head Master closes the year. Students move to their new classes.'] },
   academics: { title: 'Teaching & Academics', what: 'Subjects and teachers, syllabus, teaching plans and logs, quizzes, the exam timetable, exam marks and the primary and secondary report cards.',
