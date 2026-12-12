@@ -26,7 +26,22 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
 const schoolOf = (u, wanted) => (allSchools(u) ? (Number(wanted) || null) : u.school_id);
 const METHODS = { cash: 'Cash', bank: 'Bank', mobile: 'Mobile money' };
-const TERM = (t) => (t === 0 ? 'Whole year' : `Term ${t}`);
+// When a fee is paid (2026-12-10): the parts of the year on the opening-payment letters. Some classes pay in 3 parts
+// (January, April, July), some in 4 (and September). 0 = once for the whole year, paid with the first part.
+const PARTS = ['Whole year', 'January', 'April', 'July', 'September'];
+const PART_MONTH = [1, 1, 4, 7, 9];
+const TERM = (t) => PARTS[t] ?? `Part ${t}`;
+const partOf = (v) => {
+  const t = v === undefined || v === null || v === '' ? 0 : Number(v);
+  if (!Number.isInteger(t) || t < 0 || t > 4) throw new HttpError(400, 'Choose when it is paid: whole year, January, April, July or September.');
+  return t;
+};
+const CHARGERS = ['acc', 'aacc', 'fm'];
+// Health insurance (NHIF) as on the January fee letters. Not every child pays it through the school, so it is not a fee
+// line of the class: it is added to the child who pays it, and the fee structure shows each class with and without it.
+const NHIF_AMOUNT = { 2027: 50400 };
+const nhifOf = (year) => (NHIF_AMOUNT[year] ? { name: 'BIMA (NHIF)', amount: NHIF_AMOUNT[year], term: 1 } : null);
+const isNhif = (name) => /NHIF|BIMA/i.test(name);
 const yearOf = (schoolId, v) => yearOrCurrent(db, schoolId, v);
 
 const lineOut = (l) => ({ id: l.id, schoolId: l.school_id, school: l.school, year: l.year, term: l.term, termLabel: TERM(l.term), level: l.level, levelName: l.level ? levelOf(l.level)?.name || l.level : 'All classes',
@@ -42,7 +57,7 @@ router.get('/structure', requirePage('fees'), async (req, res) => {
   if (schoolId) q.where('l.school_id', schoolId);
   const rows = (await q).map(lineOut);
   const school = schoolId ? await db('schools').where({ id: schoolId }).first('code') : null;
-  res.json({ year, lines: rows, drafts: rows.filter((r) => r.status === 'draft').length, levels: school ? levelsFor(school.code).map((l) => ({ key: l.key, name: l.name })) : [],
+  res.json({ year, lines: rows, nhif: nhifOf(year), drafts: rows.filter((r) => r.status === 'draft').length, levels: school ? levelsFor(school.code).map((l) => ({ key: l.key, name: l.name })) : [],
     canWrite: req.user.role === 'fm', canApprove: ['manager', 'director'].includes(req.user.role) });
 });
 
@@ -52,8 +67,7 @@ router.post('/structure', requirePage('fees', 'f'), async (req, res) => {
   const school = await db('schools').where({ id: Number(b.schoolId) || 0, active: true }).first();
   if (!school) throw new HttpError(400, 'Choose a school.');
   const year = await yearOf(school.id, b.year);
-  const term = Number.isInteger(Number(b.term)) ? Number(b.term) : 0;
-  if (term < 0 || term > 2) throw new HttpError(400, 'Term is 0 (whole year), 1 or 2.');
+  const term = partOf(b.term);
   const level = b.level ? String(b.level) : null;
   if (level && !levelsFor(school.code).some((l) => l.key === level)) throw new HttpError(400, 'This class level is not in this school.');
   const residence = ['all', 'day', 'boarding'].includes(b.residence) ? b.residence : 'all';
@@ -101,11 +115,50 @@ router.post('/structure/approve', requirePage('fees', 'f'), async (req, res) => 
 });
 
 // ---------- What is due ----------
+// What is paid in each part of the year (fee lines and this child's charges).
+function partsOf(lines, charges) {
+  const out = PARTS.map((label, term) => ({ term, label, month: PART_MONTH[term], amount: 0 }));
+  for (const x of [...lines, ...charges]) out[x.term].amount += x.amount;
+  return out.filter((p) => p.amount > 0);
+}
+const chargeOut = (x) => ({ id: x.id, name: x.name, amount: x.amount, term: x.term, termLabel: TERM(x.term), note: x.note, status: x.status, by: x.by,
+  at: x.created_at, removedBy: x.removed_name || null, removedReason: x.removed_reason || null });
 async function dueFor(trx, schoolId, year) {
   return trx('fee_lines').where({ school_id: schoolId, year, status: 'approved' });
 }
 const applies = (line, st) => (!line.level || line.level === st.level) && (line.residence === 'all' || line.residence === st.residence);
 const dueOf = (lines, st) => lines.filter((l) => applies(l, st)).reduce((s, l) => s + l.amount, 0);
+
+// Approved scholarships / discounts and refunds of one school-year (or of one child), by student.
+async function extrasFor(trx, schoolId, year, studentId) {
+  const a = trx('fee_awards').where({ school_id: schoolId, year, status: 'approved' });
+  const r = trx('fee_refunds').where({ school_id: schoolId, year }).whereIn('status', ['asked', 'approved', 'paid']).groupBy('student_id', 'status').select('student_id', 'status', trx.raw('sum(amount)::int as s'));
+  if (studentId) { a.where({ student_id: studentId }); r.where({ student_id: studentId }); }
+  const c = trx('fee_charges').where({ school_id: schoolId, year, status: 'active' });
+  if (studentId) c.where({ student_id: studentId });
+  const [awards, refunds, charges] = await Promise.all([a, r, c]);
+  const A = {}; for (const w of awards) (A[w.student_id] ||= []).push(w);
+  const C = {}; for (const x of charges) (C[x.student_id] ||= []).push(x);
+  const R = {}; for (const x of refunds) { const o = (R[x.student_id] ||= { paid: 0, held: 0 }); if (x.status === 'paid') o.paid += x.s; else o.held += x.s; }
+  return { A, R, C };
+}
+// What one award takes off: a part of the fees it covers (all the fees, or one fee by name), or a fixed amount (never more than those fees).
+const awardOff = (lines, st, w) => {
+  const mine = lines.filter((l) => applies(l, st) && (!w.fee_name || l.name === w.fee_name));
+  const base = mine.reduce((s, l) => s + l.amount, 0);
+  return w.percent_bp ? Math.round((base * w.percent_bp) / 10000) : Math.min(w.amount, base);
+};
+// due = the fees; off = scholarships and discounts; net = what the parent must pay; paid = payments less refunds paid out;
+// balance < 0 = the school holds money of the parent (credit); held = refunds asked or approved, not yet paid.
+// charges = amounts for this child only (a debt from last year, NHIF ...), counted in "due".
+function figures(lines, st, paidGross, ex) {
+  const charges = (ex.C?.[st.id] || []).reduce((s, x) => s + x.amount, 0);
+  const due = dueOf(lines, st) + charges;
+  const off = Math.min(due, (ex.A[st.id] || []).reduce((s, w) => s + awardOff(lines, st, w), 0));
+  const ref = ex.R[st.id] || { paid: 0, held: 0 };
+  const paid = paidGross - ref.paid;
+  return { due, charges, off, net: due - off, paid, refunded: ref.paid, held: ref.held, balance: due - off - paid };
+}
 
 async function studentsOf(user, schoolId, f = {}) {
   const q = db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where('s.school_id', schoolId).where('s.status', 'active')
@@ -119,26 +172,29 @@ router.get('/balances', requirePage('fees'), async (req, res) => {
   const schoolId = schoolOf(req.user, req.query.school);
   if (!schoolId) throw new HttpError(400, 'Choose a school.');
   const year = await yearOf(schoolId, req.query.year);
-  const [lines, sts, paid] = await Promise.all([dueFor(db, schoolId, year), studentsOf(req.user, schoolId, req.query),
-    db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid'))]);
+  const [lines, sts, paid, ex] = await Promise.all([dueFor(db, schoolId, year), studentsOf(req.user, schoolId, req.query),
+    db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid')), extrasFor(db, schoolId, year)]);
   const P = Object.fromEntries(paid.map((p) => [p.student_id, p.paid]));
-  let rows = sts.map((s) => { const due = dueOf(lines, s); const p = P[s.id] || 0; return { id: s.id, admissionNo: s.admission_no, name: s.full_name, class: s.class_name ? `${s.class_name}${s.stream ? ` ${s.stream}` : ''}` : '', residence: s.residence, due, paid: p, balance: due - p }; });
+  let rows = sts.map((s) => ({ id: s.id, admissionNo: s.admission_no, name: s.full_name, class: s.class_name ? `${s.class_name}${s.stream ? ` ${s.stream}` : ''}` : '', residence: s.residence, ...figures(lines, s, P[s.id] || 0, ex) }));
   if (req.query.owing) rows = rows.filter((r) => r.balance > 0);
-  res.json({ year, rows: rows.slice(0, 2000), totals: { due: rows.reduce((s, r) => s + r.due, 0), paid: rows.reduce((s, r) => s + r.paid, 0), balance: rows.reduce((s, r) => s + r.balance, 0), owing: rows.filter((r) => r.balance > 0).length },
-    approved: lines.length });
+  if (req.query.credit) rows = rows.filter((r) => r.balance < 0);
+  const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+  res.json({ year, rows: rows.slice(0, 2000), totals: { due: sum('due'), off: sum('off'), net: sum('net'), paid: sum('paid'), balance: sum('balance'), owing: rows.filter((r) => r.balance > 0).length,
+    credit: rows.filter((r) => r.balance < 0).length }, approved: lines.length });
 });
 
 router.get('/balances/export.xlsx', requirePage('fees'), async (req, res) => {
   const schoolId = schoolOf(req.user, req.query.school);
   if (!schoolId) throw new HttpError(400, 'Choose a school.');
   const year = await yearOf(schoolId, req.query.year);
-  const [lines, sts, paid] = await Promise.all([dueFor(db, schoolId, year), studentsOf(req.user, schoolId, req.query),
-    db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid'))]);
+  const [lines, sts, paid, ex] = await Promise.all([dueFor(db, schoolId, year), studentsOf(req.user, schoolId, req.query),
+    db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid')), extrasFor(db, schoolId, year)]);
   const P = Object.fromEntries(paid.map((p) => [p.student_id, p.paid]));
   await sendExcel(res, `musabe-fee-balances-${year}`, [{ name: 'Balances', title: `Musabe Schools: fee balances ${year} (TSh)`, columns: [
     { header: 'Adm. no', key: 'adm', width: 12 }, { header: 'Student', key: 'name', width: 30 }, { header: 'Class', key: 'cls', width: 18 }, { header: 'Day / boarding', key: 'res', width: 12 },
-    { header: 'Due', key: 'due', type: 'money', width: 14 }, { header: 'Paid', key: 'paid', type: 'money', width: 14 }, { header: 'Balance', key: 'bal', type: 'money', width: 14 }],
-  rows: sts.map((s) => { const due = dueOf(lines, s), p = P[s.id] || 0; return { adm: s.admission_no, name: s.full_name, cls: s.class_name ? `${s.class_name} ${s.stream || ''}`.trim() : '', res: s.residence || '', due, paid: p, bal: due - p }; }) }]);
+    { header: 'Fees', key: 'due', type: 'money', width: 14 }, { header: 'Scholarship / discount', key: 'off', type: 'money', width: 14 }, { header: 'To pay', key: 'net', type: 'money', width: 14 },
+    { header: 'Paid (less refunds)', key: 'paid', type: 'money', width: 14 }, { header: 'Balance', key: 'balance', type: 'money', width: 14 }],
+  rows: sts.map((s) => ({ adm: s.admission_no, name: s.full_name, cls: s.class_name ? `${s.class_name} ${s.stream || ''}`.trim() : '', res: s.residence || '', ...figures(lines, s, P[s.id] || 0, ex) })) }]);
 });
 
 // One child: what is due by fee line, what was paid, the balance.
@@ -150,11 +206,111 @@ router.get('/student/:id', requirePage('fees'), async (req, res) => {
   const lines = (await dueFor(db, st.school_id, year)).filter((l) => applies(l, st));
   const pays = await db('fee_payments as p').join('users as u', 'u.id', 'p.received_by').where({ 'p.student_id': st.id, 'p.year': year }).orderBy('p.paid_on').orderBy('p.id')
     .select('p.*', 'u.full_name as by', db.raw('p.paid_on::text as paid_on_t'));
-  const due = lines.reduce((s, l) => s + l.amount, 0), paid = pays.reduce((s, p) => s + p.amount, 0);
-  res.json({ student: { id: st.id, name: st.full_name, admissionNo: st.admission_no, class: st.class_name ? `${st.class_name} ${st.stream || ''}`.trim() : '', residence: st.residence },
-    year, lines: lines.map((l) => ({ id: l.id, name: l.name, termLabel: TERM(l.term), amount: l.amount })), due, paid, balance: due - paid,
+  const ex = await extrasFor(db, st.school_id, year, st.id);
+  const f = figures(lines, st, pays.reduce((s, p) => s + p.amount, 0), ex);
+  const [awards, refunds] = await Promise.all([db('fee_awards').where({ student_id: st.id, year }).orderBy('id'), db('fee_refunds').where({ student_id: st.id, year }).orderBy('id')]);
+  res.json({ nhif: nhifOf(year), student: { id: st.id, name: st.full_name, admissionNo: st.admission_no, class: st.class_name ? `${st.class_name} ${st.stream || ''}`.trim() : '', residence: st.residence, schoolId: st.school_id },
+    year, lines: lines.map((l) => ({ id: l.id, name: l.name, term: l.term, termLabel: TERM(l.term), amount: l.amount })), ...f,
+    parts: partsOf(lines, ex.C?.[st.id] || []), canCharge: CHARGERS.includes(req.user.role),
+    chargeList: (await db('fee_charges as x').join('users as u', 'u.id', 'x.created_by').leftJoin('users as r', 'r.id', 'x.removed_by').where({ 'x.student_id': st.id, 'x.year': year }).orderBy('x.id')
+      .select('x.*', 'u.full_name as by', 'r.full_name as removed_name')).map(chargeOut),
+    awards: awards.map((w) => ({ id: w.id, kind: w.kind, what: awardWhat(w), status: w.status, off: w.status === 'approved' ? awardOff(lines, st, w) : null, reason: w.reason })),
+    refunds: refunds.map((r) => ({ id: r.id, number: r.number, amount: r.amount, status: r.status, reason: r.reason })),
     payments: pays.map((p) => ({ id: p.id, number: p.number, amount: p.amount, method: METHODS[p.method], reference: p.reference, paidOn: p.paid_on_t, term: TERM(p.term), status: p.status, by: p.by, payer: p.payer })),
     warning: st.residence ? null : 'Day or boarding is not set for this child: only the fees for everyone are counted.' });
+});
+
+// ---------- Amounts for one child (2026-12-10) ----------
+// The Accountant, the Assistant Accountant or the Finance Manager adds an amount only this child pays: a debt brought
+// from last year, NHIF paid through the school, a replacement item. A wrong one is taken off with a reason (never deleted).
+router.post('/charges', requirePage('fees', 'f'), async (req, res) => {
+  if (!CHARGERS.includes(req.user.role)) throw new HttpError(403, 'The Accountant or the Finance Manager adds an amount for one child.');
+  const b = req.body || {};
+  const st = await db('students').where({ id: Number(b.studentId) || 0 }).first('id', 'school_id', 'full_name', 'status');
+  if (!st) throw new HttpError(404, 'Student not found.');
+  const year = await yearOf(st.school_id, b.year);
+  const term = partOf(b.term);
+  const name = clean(b.name, 60).toUpperCase();
+  if (name.length < 3) throw new HttpError(400, 'Write what it is for, for example DENI 2026 or NHIF.');
+  const amount = Number(b.amount);
+  if (!Number.isInteger(amount) || amount < 1 || amount > 100000000) throw new HttpError(400, 'Write the amount in whole shillings.');
+  const note = clean(b.note, 200) || null;
+  if (isNhif(name)) {
+    const had = await db('fee_charges').where({ student_id: st.id, year, status: 'active' }).select('name');
+    if (had.some((x) => isNhif(x.name))) throw new HttpError(409, `This child already has NHIF for ${year}.`);
+  }
+  const id = await db.transaction(async (trx) => {
+    const [row] = await trx('fee_charges').insert({ school_id: st.school_id, student_id: st.id, year, term, name, amount, note, created_by: req.user.id }).returning('id');
+    await audit(req, 'fee.charge', `${name} TSh ${fmt(amount)} (${TERM(term).toLowerCase()} ${year}) added for ${st.full_name}${note ? `: ${note}` : ''}`, { schoolId: st.school_id, detail: { chargeId: row.id, studentId: st.id } }, trx);
+    return row.id;
+  });
+  publish({ topics: ['fees'], schoolId: st.school_id });
+  res.status(201).json({ id });
+});
+
+router.post('/charges/:id/remove', requirePage('fees', 'f'), async (req, res) => {
+  if (!CHARGERS.includes(req.user.role)) throw new HttpError(403, 'The Accountant or the Finance Manager takes off an amount.');
+  const x = await db('fee_charges as x').join('students as s', 's.id', 'x.student_id').where('x.id', Number(req.params.id) || 0).first('x.*', 's.full_name');
+  if (!x) throw new HttpError(404, 'Not found.');
+  if (x.status !== 'active') throw new HttpError(409, 'This amount was already taken off.');
+  const reason = clean(req.body?.reason, 200);
+  if (reason.length < 5) throw new HttpError(400, 'Write why it is taken off.');
+  await db.transaction(async (trx) => {
+    await trx('fee_charges').where({ id: x.id }).update({ status: 'removed', removed_by: req.user.id, removed_at: trx.fn.now(), removed_reason: reason });
+    await audit(req, 'fee.charge_remove', `${x.name} TSh ${fmt(x.amount)} (${x.year}) taken off for ${x.full_name}: ${reason}`, { schoolId: x.school_id, detail: { chargeId: x.id, studentId: x.student_id } }, trx);
+  });
+  publish({ topics: ['fees'], schoolId: x.school_id });
+  res.json({ ok: true });
+});
+
+// The opening-payment letter of one child for a year (like the school's "Malipo ya kufungua shule" letter): old debts,
+// each fee by part of the year, the total of each part, the control number. Printed and given to the parent.
+router.get('/student/:id/letter.html', requirePage('fees'), async (req, res) => {
+  const st = await db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').join('schools as sc', 'sc.id', 's.school_id').where('s.id', Number(req.params.id) || 0)
+    .select('s.id', 's.school_id', 's.admission_no', 's.full_name', 's.residence', 'c.level', 'c.name as class_name', 'c.stream', 'sc.name as school_name').first();
+  if (!st || (!allSchools(req.user) && st.school_id !== req.user.school_id)) throw new HttpError(404, 'Student not found.');
+  const year = await yearOf(st.school_id, req.query.year);
+  const lines = (await dueFor(db, st.school_id, year)).filter((l) => applies(l, st));
+  const ex = await extrasFor(db, st.school_id, year, st.id);
+  const charges = ex.C[st.id] || [];
+  const bill = await db('bsmart_bills').where({ student_id: st.id }).orderBy('year', 'desc').first('control_no');
+  const used = PARTS.map((_, t) => t).filter((t) => t > 0 && [...lines, ...charges].some((x) => x.term === t || (t === 1 && x.term === 0)));
+  const cols = used.length ? used : [1];
+  const byName = new Map();
+  for (const x of [...lines, ...charges.filter((c) => !/^DENI/.test(c.name))]) {
+    const o = byName.get(x.name) || { name: x.name, parts: {}, total: 0 };
+    const t = x.term === 0 ? 1 : x.term;
+    o.parts[t] = (o.parts[t] || 0) + x.amount; o.total += x.amount; byName.set(x.name, o);
+  }
+  const rows = [...byName.values()];
+  const debts = charges.filter((c) => /^DENI/.test(c.name));
+  const colTotal = (t) => rows.reduce((s, r) => s + (r.parts[t] || 0), 0);
+  const all = rows.reduce((s, r) => s + r.total, 0);
+  const debt = debts.reduce((s, d) => s + d.amount, 0);
+  const f = figures(lines, st, (await db('fee_payments').where({ student_id: st.id, year }).sum('amount as s').first()).s || 0, ex);
+  const e = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const cls = `${st.class_name || ''}${st.stream ? ` ${st.stream}` : ''}${st.residence ? ` (${st.residence === 'boarding' ? 'BWENI' : 'KUTWA'})` : ''}`;
+  const mon = { 1: 'JANUARI', 2: 'APRILI', 3: 'JULAI', 4: 'SEPTEMBA' };
+  const firstDue = colTotal(cols[0]) + debt;
+  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'").set('X-Content-Type-Options', 'nosniff').type('html').send(`<!doctype html><html lang="sw"><head><meta charset="utf-8"><title>${e(st.full_name)} ${year}</title>
+<style>body{font:13px/1.45 Arial,sans-serif;color:#111;max-width:760px;margin:20px auto;padding:0 16px}h1{font-size:17px;margin:0;text-align:center}h2{font-size:14px;margin:6px 0 14px;text-align:center}h3{font-size:13px;margin:16px 0 6px}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:5px 7px;text-align:left}td.n,th.n{text-align:right;white-space:nowrap}th{background:#f1f1f1}tr.t td{font-weight:bold;background:#fafafa}
+.box{border:1.5px solid #111;padding:8px 10px;margin-top:12px;font-weight:bold}.sig{display:flex;gap:40px;margin-top:44px}.sig div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}ol{padding-left:18px}@media print{body{margin:0}}</style></head><body>
+<h1>${e(st.school_name)}</h1><h2>MALIPO YA KUFUNGUA SHULE JANUARI ${year}</h2>
+<p><b>JINA LA MWANAFUNZI:</b> ${e(st.full_name)} &nbsp; <b>NAMBA:</b> ${e(st.admission_no)} &nbsp; <b>DARASA:</b> ${e(cls)}</p>
+<h3>1. MADENI YA ${year - 1}</h3><table><tr><th>Aina ya deni</th><th class="n">Kiasi (TSh)</th></tr>
+${debts.length ? debts.map((d) => `<tr><td>${e(d.name)}${d.note ? ` <span style="color:#555">(${e(d.note)})</span>` : ''}</td><td class="n">${fmt(d.amount)}</td></tr>`).join('') : '<tr><td>Hakuna deni</td><td class="n">0</td></tr>'}
+<tr class="t"><td>JUMLA</td><td class="n">${fmt(debt)}</td></tr></table>
+<h3>2. MCHANGANUO WA ADA NA MALIPO MENGINEYO ${year}</h3><table><tr><th>Malipo</th>${cols.map((t) => `<th class="n">${mon[t]}</th>`).join('')}<th class="n">JUMLA</th></tr>
+${rows.map((r) => `<tr><td>${e(r.name)}</td>${cols.map((t) => `<td class="n">${r.parts[t] ? fmt(r.parts[t]) : ''}</td>`).join('')}<td class="n">${fmt(r.total)}</td></tr>`).join('')}
+<tr class="t"><td>JUMLA</td>${cols.map((t) => `<td class="n">${fmt(colTotal(t))}</td>`).join('')}<td class="n">${fmt(all)}</td></tr></table>
+<div class="box">JUMLA YA MALIPO YANAYOHITAJIKA ${mon[cols[0]]} ${year} (pamoja na deni): TSh ${fmt(firstDue)}</div>
+${f.off ? `<p>Punguzo / ufadhili ulioidhinishwa: TSh ${fmt(f.off)}.</p>` : ''}${f.paid ? `<p>Kilicholipwa tayari kwa ${year}: TSh ${fmt(f.paid)}. Salio la mwaka: TSh ${fmt(f.balance)}.</p>` : ''}
+<div class="box">LIPA KUTUMIA CONTROL NUMBER YA MWANAFUNZI: ${bill ? e(bill.control_no) : '________________'}</div>
+<h3>3. UKUMBUSHO</h3><ol><li>Malipo yote yafanyike kupitia benki ya CRDB, CRDB Wakala na mitandao yote ya simu. Hakikisha unalipa kupitia control number ya mwanafunzi na kuleta nakala ya malipo shuleni.</li>
+<li>Tunza control number hii: itatumika kwa malipo ya ada ya mwanao kwa mwaka mzima.</li><li>Usitume pesa kwenye namba ya mwalimu au mfanyakazi wa shule kwa malipo yanayohusu shule.</li>
+<li>Mwanao hatapokelewa kama hatakamilisha malipo ya awamu husika.</li></ol>
+<div class="sig"><div>MHASIBU</div><div>MENEJA</div></div></body></html>`);
 });
 
 router.post('/student/:id/residence', requirePage('fees', 'f'), async (req, res) => {
@@ -200,8 +356,7 @@ router.post('/payments', requirePage('fees', 'f'), async (req, res) => {
   if (req.user.role !== 'bursar') throw new HttpError(403, 'The Bursar records fee payments.');
   const b = req.body || {};
   const year = await yearOf(req.user.school_id, b.year);
-  const term = Number.isInteger(Number(b.term)) ? Number(b.term) : 0;
-  if (term < 0 || term > 2) throw new HttpError(400, 'Term is 0 (whole year), 1 or 2.');
+  const term = partOf(b.term);
   const amount = Number(b.amount);
   if (!Number.isInteger(amount) || amount < 1 || amount > 100000000) throw new HttpError(400, 'Write the amount in whole shillings.');
   const method = METHODS[b.method] ? b.method : null;
@@ -218,10 +373,11 @@ router.post('/payments', requirePage('fees', 'f'), async (req, res) => {
       .select('s.id', 's.full_name', 's.residence', 'c.level').first();
     if (!st) throw new HttpError(404, 'Student not found in your school.');
     const lines = await dueFor(trx, req.user.school_id, year);
-    const due = dueOf(lines, st);
-    if (!due) throw new HttpError(409, `No approved fees for this child in ${year}. The Finance Manager writes them and the Manager approves them first${st.residence ? '' : ' (and day or boarding must be set)'}.`);
+    if (!dueOf(lines, st)) throw new HttpError(409, `No approved fees for this child in ${year}. The Finance Manager writes them and the Manager approves them first${st.residence ? '' : ' (and day or boarding must be set)'}.`);
     const [{ paid }] = await trx('fee_payments').where({ student_id: st.id, year }).sum('amount as paid');
-    if ((Number(paid) || 0) + amount > due) throw new HttpError(409, `This is more than the child owes for ${year}: due TSh ${due.toLocaleString('en-GB')}, paid TSh ${(Number(paid) || 0).toLocaleString('en-GB')}, balance TSh ${(due - (Number(paid) || 0)).toLocaleString('en-GB')}.`);
+    const f = figures(lines, st, Number(paid) || 0, await extrasFor(trx, req.user.school_id, year, st.id));
+    if (amount > f.balance) throw new HttpError(409, `This is more than the child owes for ${year}: to pay TSh ${f.net.toLocaleString('en-GB')}${f.off ? ` (after a scholarship or discount of TSh ${f.off.toLocaleString('en-GB')})` : ''}, paid TSh ${f.paid.toLocaleString('en-GB')}, balance TSh ${Math.max(0, f.balance).toLocaleString('en-GB')}.`);
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`fee_payments:${req.user.school_id}`]);
     const [{ n }] = await trx('fee_payments').where({ school_id: req.user.school_id }).max('seq as n');
     const seq = (Number(n) || 0) + 1;
     const school = await trx('schools').where({ id: req.user.school_id }).first('receipt_prefix');
@@ -256,4 +412,278 @@ router.post('/payments/:id/confirm', requirePage('fees', 'f'), async (req, res) 
   res.json({ ok: true });
 });
 
+// ---------- Scholarships and discounts ----------
+// The Bursar or the Head (own school) or the Finance Manager asks. The Finance Manager decides in the Director's name;
+// the Director, the Manager and the others only look. An approved award is cancelled (with a reason), never changed.
+const KINDS = { scholarship: 'Scholarship', discount: 'Discount' };
+const ASKERS = ['bursar', 'head', 'fm'];
+const fmt = (n) => Number(n).toLocaleString('en-GB');
+const awardWhat = (w) => `${w.percent_bp ? `${w.percent_bp % 100 ? (w.percent_bp / 100).toFixed(2) : w.percent_bp / 100}%` : `TSh ${fmt(w.amount)}`} of ${w.fee_name || 'all the fees'}`;
+const noteOf = (v) => clean(v, 300);
+const mySchool = (user, schoolId) => allSchools(user) || user.school_id === schoolId;
+
+async function studentFor(user, id, trx = db) {
+  const st = await trx('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where('s.id', Number(id) || 0)
+    .select('s.id', 's.school_id', 's.full_name', 's.residence', 's.status', 'c.level').first();
+  if (!st || !mySchool(user, st.school_id)) throw new HttpError(404, 'Student not found.');
+  return st;
+}
+
+const awardQuery = (user, f = {}) => {
+  const q = db('fee_awards as w').join('schools as s', 's.id', 'w.school_id').join('users as a', 'a.id', 'w.asked_by').leftJoin('users as d', 'd.id', 'w.decided_by').leftJoin('users as x', 'x.id', 'w.cancelled_by')
+    .leftJoin('students as st', 'st.id', 'w.student_id')
+    .select('w.*', 's.short_name as school', 'a.full_name as asked_name', 'd.full_name as decided_name', 'x.full_name as cancelled_name', 'st.admission_no');
+  const school = schoolOf(user, f.school);
+  if (school) q.where('w.school_id', school);
+  if (f.year) { const y = Number(f.year); if (Number.isInteger(y)) q.where('w.year', y); }
+  if (['asked', 'approved', 'rejected', 'cancelled'].includes(f.status)) q.where('w.status', f.status);
+  if (f.q) { const t = `%${clean(f.q, 60)}%`; q.where((w) => w.whereILike('w.student_name', t).orWhereILike('w.sponsor', t)); }
+  return q;
+};
+const awardOut = (w, user) => ({ id: w.id, school: w.school, schoolId: w.school_id, studentId: w.student_id, student: w.student_name, admissionNo: w.admission_no, year: w.year, kind: w.kind, kindLabel: KINDS[w.kind],
+  feeName: w.fee_name, percent: w.percent_bp ? w.percent_bp / 100 : null, amount: w.amount, what: awardWhat(w), sponsor: w.sponsor, reason: w.reason, status: w.status,
+  askedBy: w.asked_name, askedAt: w.asked_at, decidedBy: w.decided_name, decidedAt: w.decided_at, decideNote: w.decide_note, cancelledBy: w.cancelled_name, cancelNote: w.cancel_note,
+  mine: w.asked_by === user.id });
+
+router.get('/awards', requirePage('fees'), async (req, res) => {
+  const rows = await awardQuery(req.user, req.query).orderByRaw("CASE w.status WHEN 'asked' THEN 0 ELSE 1 END").orderBy('w.id', 'desc').limit(500);
+  const out = rows.map((w) => awardOut(w, req.user));
+  // What each approved award takes off this year's fees.
+  const ids = [...new Set(rows.filter((w) => w.status === 'approved').map((w) => w.student_id))];
+  if (ids.length) {
+    const sts = await db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').whereIn('s.id', ids).select('s.id', 's.school_id', 's.residence', 'c.level');
+    const L = {};
+    for (const st of sts) for (const w of rows.filter((x) => x.student_id === st.id && x.status === 'approved')) {
+      const k = `${st.school_id}:${w.year}`; L[k] ||= await dueFor(db, st.school_id, w.year);
+      out.find((o) => o.id === w.id).off = awardOff(L[k], st, w);
+    }
+  }
+  res.json({ awards: out, waiting: out.filter((w) => w.status === 'asked').length, totalOff: out.reduce((s, w) => s + (w.off || 0), 0),
+    canAsk: ASKERS.includes(req.user.role), canDecide: req.user.role === 'fm' });
+});
+
+router.post('/awards', requirePage('fees'), async (req, res) => {
+  if (!ASKERS.includes(req.user.role)) throw new HttpError(403, 'The Bursar, the Head or the Finance Manager asks for a scholarship or a discount.');
+  const b = req.body || {};
+  const st = await studentFor(req.user, b.studentId);
+  if (st.status !== 'active') throw new HttpError(409, 'This student is not in school now.');
+  const year = await yearOf(st.school_id, b.year);
+  const kind = KINDS[b.kind] ? b.kind : null;
+  if (!kind) throw new HttpError(400, 'Choose scholarship or discount.');
+  const feeName = clean(b.feeName, 60).toUpperCase() || null;
+  if (feeName && !(await db('fee_lines').where({ school_id: st.school_id, year, name: feeName }).whereIn('status', ['draft', 'approved']).first())) throw new HttpError(400, `There is no fee called ${feeName} in ${year} for this school.`);
+  let percentBp = null, amount = null;
+  if (b.percent !== undefined && b.percent !== null && b.percent !== '') {
+    const pc = Number(String(b.percent).replace(',', '.'));
+    if (!Number.isFinite(pc) || pc <= 0 || pc > 100 || Math.round(pc * 100) !== pc * 100) throw new HttpError(400, 'Write a part from 0.01 to 100 percent.');
+    percentBp = Math.round(pc * 100);
+  } else {
+    amount = Number(String(b.amount ?? '').replace(/[,\s]/g, ''));
+    if (!Number.isInteger(amount) || amount < 1 || amount > 100000000) throw new HttpError(400, 'Write a percent, or an amount in whole shillings.');
+  }
+  const reason = noteOf(b.reason);
+  if (reason.length < 5) throw new HttpError(400, 'Write why this child gets it.');
+  const sponsor = clean(b.sponsor, 120) || null;
+  let id;
+  try {
+    [{ id }] = await db('fee_awards').insert({ school_id: st.school_id, student_id: st.id, student_name: st.full_name, year, kind, fee_name: feeName, percent_bp: percentBp, amount, sponsor, reason, asked_by: req.user.id }).returning('id');
+  } catch (e) {
+    if (e.code === '23505') throw new HttpError(409, `${st.full_name} already has a ${feeName || 'whole-year'} scholarship or discount for ${year} (asked or approved). Cancel it first.`);
+    throw e;
+  }
+  const w = { percent_bp: percentBp, amount, fee_name: feeName };
+  await audit(req, 'fee.award.ask', `${KINDS[kind]} asked for ${st.full_name} ${year}: ${awardWhat(w)}`, { schoolId: st.school_id, detail: { feeAwardId: id } });
+  publish({ topics: ['fees'], schoolId: st.school_id }, db);
+  res.status(201).json({ id });
+});
+
+router.post('/awards/:id/decide', requirePage('fees'), async (req, res) => {
+  if (req.user.role !== 'fm') throw new HttpError(403, "The Finance Manager decides scholarships and discounts in the Director's name.");
+  const approve = req.body?.approve === true;
+  const note = noteOf(req.body?.note) || null;
+  if (!approve && (!note || note.length < 3)) throw new HttpError(400, 'Write why it is refused.');
+  const w = await db.transaction(async (trx) => {
+    const x = await trx('fee_awards').where({ id: Number(req.params.id) || 0 }).forUpdate().first();
+    if (!x) throw new HttpError(404, 'Not found.');
+    if (x.status !== 'asked') throw new HttpError(409, 'This one is already decided.');
+    await trx('fee_awards').where({ id: x.id }).update({ status: approve ? 'approved' : 'rejected', decided_by: req.user.id, decided_at: trx.fn.now(), decide_note: note });
+    await audit(req, approve ? 'fee.award.approve' : 'fee.award.reject', `${KINDS[x.kind]} for ${x.student_name} ${x.year} (${awardWhat(x)}) ${approve ? "approved in the Director's name" : `refused: ${note}`}`, { schoolId: x.school_id, detail: { feeAwardId: x.id } }, trx);
+    return x;
+  });
+  publish({ topics: ['fees'], schoolId: w.school_id }, db);
+  res.json({ ok: true });
+});
+
+router.post('/awards/:id/cancel', requirePage('fees'), async (req, res) => {
+  const note = noteOf(req.body?.note);
+  if (note.length < 3) throw new HttpError(400, 'Write why it is cancelled.');
+  const w = await db.transaction(async (trx) => {
+    const x = await trx('fee_awards').where({ id: Number(req.params.id) || 0 }).forUpdate().first();
+    if (!x || !mySchool(req.user, x.school_id)) throw new HttpError(404, 'Not found.');
+    const own = x.asked_by === req.user.id && x.status === 'asked';
+    if (!(req.user.role === 'fm' && ['asked', 'approved'].includes(x.status)) && !own) throw new HttpError(403, 'Only the Finance Manager cancels an approved one; the person who asked may take back a request.');
+    await trx('fee_awards').where({ id: x.id }).update({ status: 'cancelled', cancelled_by: req.user.id, cancelled_at: trx.fn.now(), cancel_note: note });
+    await audit(req, 'fee.award.cancel', `${KINDS[x.kind]} for ${x.student_name} ${x.year} (${awardWhat(x)}) cancelled: ${note}`, { schoolId: x.school_id, detail: { feeAwardId: x.id } }, trx);
+    return x;
+  });
+  publish({ topics: ['fees'], schoolId: w.school_id }, db);
+  res.json({ ok: true });
+});
+
+router.get('/awards/export.xlsx', requirePage('fees'), async (req, res) => {
+  const rows = (await awardQuery(req.user, req.query).orderBy('w.school_id').orderBy('w.student_name')).map((w) => awardOut(w, req.user));
+  await sendExcel(res, 'musabe-scholarships', [{ name: 'Scholarships', title: 'Musabe Schools: scholarships and discounts', columns: [
+    { header: 'School', key: 'school', width: 14 }, { header: 'Student', key: 'student', width: 30 }, { header: 'Adm. no', key: 'admissionNo', width: 12 }, { header: 'Year', key: 'year', width: 7 },
+    { header: 'Kind', key: 'kindLabel', width: 12 }, { header: 'What', key: 'what', width: 28 }, { header: 'Sponsor', key: 'sponsor', width: 22 }, { header: 'Reason', key: 'reason', width: 40 },
+    { header: 'Status', key: 'status', width: 11 }, { header: 'Asked by', key: 'askedBy', width: 22 }, { header: 'Decided by', key: 'decidedBy', width: 22 }], rows }]);
+});
+
+// ---------- Refunds ----------
+// The Bursar (own school) or the Finance Manager asks; the Finance Manager decides; the Accountant pays it out.
+// A refund can never be more than what the parent paid for that year less the refunds already asked or paid.
+const RSTAT = ['asked', 'approved', 'rejected', 'paid', 'cancelled'];
+const refundQuery = (user, f = {}) => {
+  const q = db('fee_refunds as r').join('schools as s', 's.id', 'r.school_id').join('users as a', 'a.id', 'r.asked_by').leftJoin('users as d', 'd.id', 'r.decided_by').leftJoin('users as p', 'p.id', 'r.paid_by')
+    .leftJoin('students as st', 'st.id', 'r.student_id')
+    .select('r.*', 's.short_name as school', 'a.full_name as asked_name', 'd.full_name as decided_name', 'p.full_name as paid_name', 'st.admission_no', db.raw('r.paid_on::text as paid_on_t'));
+  const school = schoolOf(user, f.school);
+  if (school) q.where('r.school_id', school);
+  if (RSTAT.includes(f.status)) q.where('r.status', f.status);
+  if (f.q) { const t = `%${clean(f.q, 60)}%`; q.where((w) => w.whereILike('r.student_name', t).orWhereILike('r.number', t)); }
+  return q;
+};
+const refundOut = (r, user) => ({ id: r.id, number: r.number, school: r.school, schoolId: r.school_id, studentId: r.student_id, student: r.student_name, admissionNo: r.admission_no, year: r.year, amount: r.amount,
+  reason: r.reason, payTo: r.pay_to, method: r.method, methodLabel: METHODS[r.method], payAccount: r.pay_account, status: r.status, askedBy: r.asked_name, askedAt: r.asked_at,
+  decidedBy: r.decided_name, decideNote: r.decide_note, paidBy: r.paid_name, paidOn: r.paid_on_t, payRef: r.pay_ref, mine: r.asked_by === user.id });
+
+router.get('/refunds', requirePage('fees'), async (req, res) => {
+  const rows = await refundQuery(req.user, req.query).orderByRaw("CASE r.status WHEN 'asked' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END").orderBy('r.id', 'desc').limit(500);
+  const out = rows.map((r) => refundOut(r, req.user));
+  res.json({ refunds: out, waiting: out.filter((r) => r.status === 'asked').length, toPay: out.filter((r) => r.status === 'approved').reduce((s, r) => s + r.amount, 0),
+    canAsk: ['bursar', 'fm'].includes(req.user.role), canDecide: req.user.role === 'fm', canPay: ['acc', 'aacc'].includes(req.user.role) });
+});
+
+router.post('/refunds', requirePage('fees'), async (req, res) => {
+  if (!['bursar', 'fm'].includes(req.user.role)) throw new HttpError(403, 'The Bursar or the Finance Manager asks for a refund.');
+  const b = req.body || {};
+  const st0 = await studentFor(req.user, b.studentId);
+  const year = await yearOf(st0.school_id, b.year);
+  const amount = Number(String(b.amount ?? '').replace(/[,\s]/g, ''));
+  if (!Number.isInteger(amount) || amount < 1 || amount > 100000000) throw new HttpError(400, 'Write the amount in whole shillings.');
+  const reason = noteOf(b.reason);
+  if (reason.length < 5) throw new HttpError(400, 'Write why the money goes back.');
+  const payTo = clean(b.payTo, 120).toUpperCase();
+  if (payTo.length < 3) throw new HttpError(400, 'Write the name of the parent who gets the money.');
+  const method = METHODS[b.method] ? b.method : null;
+  if (!method) throw new HttpError(400, 'Choose cash, bank or mobile money.');
+  const payAccount = clean(b.payAccount, 60) || null;
+  if (method !== 'cash' && (!payAccount || payAccount.length < 6)) throw new HttpError(400, 'Write the bank account or the phone number for the money.');
+  const out = await db.transaction(async (trx) => {
+    const st = await studentFor(req.user, b.studentId, trx);
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`fee_refunds:${st.school_id}`]);
+    const [{ paid }] = await trx('fee_payments').where({ student_id: st.id, year }).sum('amount as paid');
+    const f = figures(await dueFor(trx, st.school_id, year), st, Number(paid) || 0, await extrasFor(trx, st.school_id, year, st.id));
+    const room = f.paid - f.held;
+    if (amount > room) throw new HttpError(409, `This is more than can go back for ${year}: paid TSh ${fmt(f.paid)}${f.held ? `, refunds already asked TSh ${fmt(f.held)}` : ''}. At most TSh ${fmt(Math.max(0, room))}.`);
+    const [{ n }] = await trx('fee_refunds').where({ school_id: st.school_id }).max('seq as n');
+    const seq = (Number(n) || 0) + 1;
+    const school = await trx('schools').where({ id: st.school_id }).first('receipt_prefix');
+    const number = `${school.receipt_prefix}/REF.${String(seq).padStart(4, '0')}`;
+    const [{ id }] = await trx('fee_refunds').insert({ school_id: st.school_id, seq, number, student_id: st.id, student_name: st.full_name, year, amount, reason, pay_to: payTo, method, pay_account: payAccount, asked_by: req.user.id }).returning('id');
+    await audit(req, 'fee.refund.ask', `${number}: refund of TSh ${fmt(amount)} asked for ${st.full_name} ${year}${amount > -f.balance ? ` (more than the TSh ${fmt(Math.max(0, -f.balance))} paid over the fees)` : ''}`, { schoolId: st.school_id, detail: { feeRefundId: id } }, trx);
+    return { id, number, schoolId: st.school_id, overCredit: amount > -f.balance };
+  });
+  publish({ topics: ['fees'], schoolId: out.schoolId }, db);
+  res.status(201).json(out);
+});
+
+router.post('/refunds/:id/decide', requirePage('fees'), async (req, res) => {
+  if (req.user.role !== 'fm') throw new HttpError(403, "The Finance Manager decides refunds in the Director's name.");
+  const approve = req.body?.approve === true;
+  const note = noteOf(req.body?.note) || null;
+  if (!approve && (!note || note.length < 3)) throw new HttpError(400, 'Write why it is refused.');
+  const r = await db.transaction(async (trx) => {
+    const x = await trx('fee_refunds').where({ id: Number(req.params.id) || 0 }).forUpdate().first();
+    if (!x) throw new HttpError(404, 'Not found.');
+    if (x.status !== 'asked') throw new HttpError(409, 'This refund is already decided.');
+    await trx('fee_refunds').where({ id: x.id }).update({ status: approve ? 'approved' : 'rejected', decided_by: req.user.id, decided_at: trx.fn.now(), decide_note: note });
+    await audit(req, approve ? 'fee.refund.approve' : 'fee.refund.reject', `${x.number}: refund of TSh ${fmt(x.amount)} to ${x.pay_to} (${x.student_name}) ${approve ? 'approved' : `refused: ${note}`}`, { schoolId: x.school_id, detail: { feeRefundId: x.id } }, trx);
+    return x;
+  });
+  publish({ topics: ['fees'], schoolId: r.school_id }, db);
+  res.json({ ok: true });
+});
+
+router.post('/refunds/:id/pay', requirePage('fees'), async (req, res) => {
+  if (!['acc', 'aacc'].includes(req.user.role)) throw new HttpError(403, 'The Accountant or the Assistant Accountant pays out a refund.');
+  const b = req.body || {};
+  const paidOn = isDate(b.paidOn) ? b.paidOn : today();
+  if (paidOn > today()) throw new HttpError(400, 'The date cannot be in the future.');
+  const payRef = clean(b.payRef, 60).toUpperCase() || null;
+  const r = await db.transaction(async (trx) => {
+    const x = await trx('fee_refunds').where({ id: Number(req.params.id) || 0 }).forUpdate().first();
+    if (!x) throw new HttpError(404, 'Not found.');
+    if (x.status !== 'approved') throw new HttpError(409, x.status === 'paid' ? `${x.number} is already paid.` : 'Only an approved refund is paid out.');
+    if (x.method !== 'cash' && (!payRef || payRef.length < 4)) throw new HttpError(400, 'Write the bank or mobile money transaction number.');
+    if (paidOn < x.decided_at.toLocaleDateString('en-CA', { timeZone: TZ })) throw new HttpError(400, 'The money cannot go out before the refund was approved.');
+    await trx('fee_refunds').where({ id: x.id }).update({ status: 'paid', paid_by: req.user.id, paid_on: paidOn, pay_ref: payRef, paid_at: trx.fn.now() });
+    await audit(req, 'fee.refund.paid', `${x.number}: TSh ${fmt(x.amount)} paid back to ${x.pay_to} (${METHODS[x.method]}${payRef ? ` ${payRef}` : ''}) on ${paidOn}`, { schoolId: x.school_id, detail: { feeRefundId: x.id } }, trx);
+    return x;
+  });
+  publish({ topics: ['fees', 'cashbook'], schoolId: r.school_id }, db);
+  res.json({ ok: true });
+});
+
+router.post('/refunds/:id/cancel', requirePage('fees'), async (req, res) => {
+  const note = noteOf(req.body?.note);
+  if (note.length < 3) throw new HttpError(400, 'Write why it is cancelled.');
+  const r = await db.transaction(async (trx) => {
+    const x = await trx('fee_refunds').where({ id: Number(req.params.id) || 0 }).forUpdate().first();
+    if (!x || !mySchool(req.user, x.school_id)) throw new HttpError(404, 'Not found.');
+    const own = x.asked_by === req.user.id && x.status === 'asked';
+    if (!(req.user.role === 'fm' && ['asked', 'approved'].includes(x.status)) && !own) throw new HttpError(403, 'Only the Finance Manager cancels an approved refund; the person who asked may take back a request.');
+    await trx('fee_refunds').where({ id: x.id }).update({ status: 'cancelled', decide_note: note });
+    await audit(req, 'fee.refund.cancel', `${x.number}: refund of TSh ${fmt(x.amount)} cancelled: ${note}`, { schoolId: x.school_id, detail: { feeRefundId: x.id } }, trx);
+    return x;
+  });
+  publish({ topics: ['fees'], schoolId: r.school_id }, db);
+  res.json({ ok: true });
+});
+
+// A refund voucher to print and sign (the parent signs when the money is received).
+router.get('/refunds/:id/voucher.html', requirePage('fees'), async (req, res) => {
+  const r = await refundQuery(req.user, {}).where('r.id', Number(req.params.id) || 0).first();
+  if (!r || !mySchool(req.user, r.school_id)) throw new HttpError(404, 'Not found.');
+  const school = await db('schools').where({ id: r.school_id }).first('name');
+  const e = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const row = (k, v) => `<tr><th>${e(k)}</th><td>${e(v)}</td></tr>`;
+  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'").set('X-Content-Type-Options', 'nosniff').type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${e(r.number)}</title>
+<style>body{font:14px/1.45 Arial,sans-serif;color:#111;max-width:680px;margin:24px auto;padding:0 16px}h1{font-size:18px;margin:0}h2{font-size:15px;margin:4px 0 16px;font-weight:normal}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}th{width:34%;background:#f3f3f3}.sig{display:flex;gap:24px;margin-top:40px}.sig div{flex:1;border-top:1px solid #111;padding-top:4px;font-size:12px}@media print{body{margin:0}}</style></head><body>
+<h1>${e(school?.name)}</h1><h2>Fee refund voucher <b>${e(r.number)}</b></h2><table>
+${row('Student', `${r.student_name}${r.admission_no ? ` (${r.admission_no})` : ''}`)}${row('Fees of the year', r.year)}${row('Amount (TSh)', fmt(r.amount))}${row('Reason', r.reason)}
+${row('Paid to', r.pay_to)}${row('How', `${METHODS[r.method]}${r.pay_account ? `: ${r.pay_account}` : ''}`)}${row('Asked by', r.asked_name)}${row('Approved by', r.decided_name ? `${r.decided_name}, for the Director` : 'Not yet approved')}
+${row('Paid out', r.status === 'paid' ? `${r.paid_on_t} by ${r.paid_name}${r.pay_ref ? `, ref ${r.pay_ref}` : ''}` : 'Not yet paid')}</table>
+<div class="sig"><div>Accountant</div><div>Parent who received the money</div><div>Date</div></div></body></html>`);
+});
+
+// The fees of one child for a year, for the parents app (2026-12-09): the lines that apply, approved scholarships /
+// discounts, payments (recorded or confirmed), refunds paid out or waiting, and the balance. Same sums as the Finance Office.
+async function parentStatement(st, year) {
+  const lines = (await dueFor(db, st.school_id, year)).filter((l) => applies(l, st));
+  const [pays, ex, awards, refunds] = await Promise.all([
+    db('fee_payments').where({ student_id: st.id, year }).orderBy('paid_on').orderBy('id').select('id', 'number', 'amount', 'method', 'reference', 'term', 'status', db.raw('paid_on::text as paid_on_t')),
+    extrasFor(db, st.school_id, year, st.id),
+    db('fee_awards').where({ student_id: st.id, year, status: 'approved' }).orderBy('id'),
+    db('fee_refunds').where({ student_id: st.id, year }).whereIn('status', ['approved', 'paid']).orderBy('id').select('id', 'number', 'amount', 'status'),
+  ]);
+  const f = figures(lines, st, pays.reduce((s, p) => s + p.amount, 0), ex);
+  return { year, ...f, residence: st.residence || null,
+    lines: [...lines.map((l) => ({ id: l.id, name: l.name, term: l.term, amount: l.amount })),
+      ...(ex.C?.[st.id] || []).map((x) => ({ id: `c${x.id}`, name: x.name, term: x.term, amount: x.amount }))],
+    awards: awards.map((w) => ({ id: w.id, kind: w.kind, feeName: w.fee_name, percent: w.percent_bp ? w.percent_bp / 100 : null, amount: w.percent_bp ? null : w.amount, off: awardOff(lines, st, w), sponsor: w.sponsor || null })),
+    payments: pays.map((p) => ({ id: p.id, number: p.number, amount: p.amount, method: p.method, reference: p.reference, term: p.term, paidOn: p.paid_on_t, confirmed: p.status === 'confirmed' })),
+    refunds: refunds.map((r) => ({ id: r.id, number: r.number, amount: r.amount, paid: r.status === 'paid' })) };
+}
+
 module.exports = router;
+module.exports.parentStatement = parentStatement;

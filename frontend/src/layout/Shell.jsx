@@ -1,14 +1,14 @@
-import HelpChat from '../components/HelpChat';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
-import { NAV, ALL_PAGES, MY_PAGES, navAccess } from '../nav';
+import { ALL_PAGES, MY_PAGES, navAccess, navFor } from '../nav';
 import { Avatar, Icon, PageSkeleton, SchoolPill } from '../components/ui';
 import { useSchools, useScope } from './scope';
 import { useLiveStatus } from '../live';
 import Bell from './Bell';
 import Shortcuts from '../components/shortcuts';
+import Suggest from '../components/Suggest';
 
 const PHONE = 900;
 const isPhone = () => window.innerWidth <= PHONE;
@@ -21,8 +21,10 @@ export default function Shell() {
   usePinnedLayout(contentRef, pathname);
   const [open, setOpen] = useState(false);     // phone drawer
   const [mini, setMini] = useState(readMini);  // desktop icon rail
+  const [suggest, setSuggest] = useState(false);
   const schools = useSchools();
   const [scope, setScope] = useScope();
+  const oneSchool = pathname.startsWith('/school-year');   // a calendar belongs to one school, so "All schools" is not offered there
 
   // Close the drawer when a page is picked (see NavLink onClick), the screen grows, or Esc is pressed.
   useEffect(() => {
@@ -61,23 +63,10 @@ export default function Shell() {
         </NavLink>
         <RoleSwitch onDone={() => setOpen(false)} />
         <nav className="sidenav">
-        {NAV.map((g) => {
-          const items = g.items.filter((i) => navAccess(me.pages, i, me.role));
-          if (!items.length) return null;
-          return (
-            <div className="navg" key={g.group || 'main'}>
-              {g.group && <h4>{g.group}</h4>}
-              {items.map((i) => (
-                <NavLink key={i.key} to={i.path} end={i.path === '/'} title={i.label} onClick={() => setOpen(false)} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
-                  <Icon name={i.icon} /><span>{i.label}</span>
-                  {navAccess(me.pages, i, me.role) === 'v' && <span className="vo">view</span>}
-                </NavLink>
-              ))}
-            </div>
-          );
-        })}
+        <Menu pages={me.pages} role={user.role} activeKey={activeKey} onPick={() => setOpen(false)} />
         </nav>
         <div className="sidefoot">
+          <button type="button" title="Toa maoni · Suggest" onClick={() => { setOpen(false); setSuggest(true); }}><Icon name="chat" /><span>Toa maoni</span></button>
           <NavLink to="/settings" title="Settings" onClick={() => setOpen(false)} className={({ isActive }) => `nav${isActive ? ' on' : ''}`}><Icon name="gear" /><span>Settings</span></NavLink>
         </div>
       </aside>
@@ -90,11 +79,11 @@ export default function Shell() {
             {allScope ? (
               <>
                 <div className="seg" role="group" aria-label="School">
-                  <button className={scope === '' ? 'on' : ''} onClick={() => setScope('')}>All schools</button>
+                  {!oneSchool && <button className={scope === '' ? 'on' : ''} onClick={() => setScope('')}>All schools</button>}
                   {schools.map((s) => <button key={s.id} className={scope === String(s.id) ? 'on' : ''} onClick={() => setScope(String(s.id))}>{s.shortName}</button>)}
                 </div>
                 <select className="scope-sel" aria-label="School" value={scope} onChange={(e) => setScope(e.target.value)}>
-                  <option value="">All schools</option>
+                  <option value="" disabled={oneSchool}>{oneSchool ? 'Choose a school' : 'All schools'}</option>
                   {schools.map((s) => <option key={s.id} value={s.id}>{s.shortName}</option>)}
                 </select>
               </>
@@ -102,18 +91,42 @@ export default function Shell() {
               <SchoolPill code={user.school?.code} name={user.school?.shortName} />
             )}
             <Bell />
-            <UserMenu />
+            <UserMenu onSuggest={() => setSuggest(true)} />
           </div>
         </header>
         <main className="content" ref={contentRef}>
           {/* A page that is still downloading shows its skeleton here; the menu and top bar stay. */}
           <Suspense key={pathname.split('/')[1] || 'home'} fallback={<PageSkeleton kpis />}><Outlet /></Suspense>
         </main>
-        <HelpChat />
         <Shortcuts />
       </div>
+      {suggest && <Suggest screen={current ? `${current.label} · ${pathname}` : pathname} onClose={() => setSuggest(false)} />}
     </div>
   );
+}
+
+// The menu: groups that open and close, so a long list stays readable. The first two groups and the group of the page
+// on screen start open; what the person opens or closes is remembered on this device.
+function Menu({ pages, role, activeKey, onPick }) {
+  const key = `musabe-menu-${role}`;
+  const [choice, setChoice] = useState(() => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } });
+  const groups = navFor(role).map((g) => ({ ...g, items: g.items.filter((i) => navAccess(pages, i, role)) })).filter((g) => g.items.length);
+  const named = groups.filter((g) => g.group);
+  const isOpen = (g) => !g.group || (choice[g.id] ?? (named.indexOf(g) < 2 || g.items.some((i) => i.key === activeKey)));
+  const flip = (g) => setChoice((c) => { const n = { ...c, [g.id]: !isOpen(g) }; try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  return groups.map((g) => (
+    <div className={`navg${isOpen(g) ? '' : ' shut'}`} key={g.id}>
+      {g.group && <h4><button type="button" aria-expanded={isOpen(g)} onClick={() => flip(g)}><span>{g.group}</span><Icon name="chev" /></button></h4>}
+      <div className="navl">
+        {g.items.map((i) => (
+          <NavLink key={i.key} to={i.path} end={i.path === '/'} title={i.label} onClick={onPick} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
+            <Icon name={i.icon} /><span>{i.label}</span>
+            {navAccess(pages, i, role) === 'v' && <span className="vo">view</span>}
+          </NavLink>
+        ))}
+      </div>
+    </div>
+  ));
 }
 
 // One person, many roles (2026-11-20): "Working as" chooses which of my roles this device uses now.
@@ -140,7 +153,7 @@ function RoleSwitch({ onDone }) {
 
 // Top-right: the person's initials. Opens a small menu with profile and settings.
 // Sign out and Light/Dark are only on the Settings page.
-function UserMenu() {
+function UserMenu({ onSuggest }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const box = useRef(null);
@@ -163,6 +176,8 @@ function UserMenu() {
           <div className="uhead"><Avatar name={user.fullName} /><div><b>{user.fullName}</b><span>{user.roleLabel}</span><span>@{user.username}</span></div></div>
           <Link role="menuitem" to="/profile" onClick={() => setOpen(false)}><Icon name="user" /> My profile</Link>
           <Link role="menuitem" to="/settings" onClick={() => setOpen(false)}><Icon name="gear" /> Settings</Link>
+          <Link role="menuitem" to="/guide" onClick={() => setOpen(false)}><Icon name="book" /> My guide book</Link>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onSuggest(); }}><Icon name="chat" /> Toa maoni</button>
         </div>
       )}
     </div>

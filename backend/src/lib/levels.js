@@ -45,4 +45,11 @@ function guessLevel(c) {
   return (ALL.find((l) => norm(l.short) === short || norm(l.name) === name) || {}).key || null;
 }
 
-module.exports = { levelsFor, levelOf, guessLevel, CURRICULA, LEVEL_KEYS: ALL.map((l) => l.key) };
+// The level after this one in the same school (P6 -> P7). null = the last level of the school: its students graduate (2026-11-29).
+const nextLevel = (schoolCode, key) => {
+  const list = levelsFor(schoolCode);
+  const i = list.findIndex((l) => l.key === key);
+  return i >= 0 && i < list.length - 1 ? list[i + 1].key : null;
+};
+
+module.exports = { levelsFor, levelOf, guessLevel, nextLevel, CURRICULA, LEVEL_KEYS: ALL.map((l) => l.key) };

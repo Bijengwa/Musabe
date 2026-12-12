@@ -48,10 +48,34 @@ test('Help chat: only the how-to of the person\'s own pages, no data', { skip },
   assert.equal(r.status, 200); assert.match(r.json.reply, /Order Book/);
   const k = sent.pop();
   assert.match(k.system, /Store-keeper/); assert.match(k.system, /Order Book/); assert.match(k.system, /NO access to any data/);
-  assert.doesNotMatch(k.system, /Sell \(bursar\)/, 'no fees / selling pages for the store-keeper');
+  assert.doesNotMatch(k.system, /Sell: The Bursar sells/, 'no fees / selling pages for the store-keeper');
   assert.doesNotMatch(k.system, /Test bursar/, 'no names of other people');
   assert.equal(k.tools, undefined, 'the AI gets no tools');
   r = await as('bursar', 'POST', '/api/help/chat', { messages: [{ role: 'user', content: 'How do I sell?' }] });
   const b = sent.pop();
-  assert.match(b.system, /Sell \(bursar\)/); assert.doesNotMatch(b.system, /Purchases & orders: the buyer/, 'no store-keeper pages for the bursar');
+  assert.match(b.system, /Sell: The Bursar sells/); assert.doesNotMatch(b.system, /Purchases & orders: What was bought/, 'no store-keeper pages for the bursar');
+});
+
+// The guide book (2026-12-08)
+test('guide book: every page and role has its words', () => {
+  const G = require('../src/help/guide');
+  const { ACCESS, ROLES } = require('../src/auth/roles');
+  for (const role of Object.keys(ROLES)) {
+    assert.ok(G.roles[role]?.intro && G.roles[role].daily.length, `${role} has an intro and daily work`);
+    for (const k of Object.keys(ACCESS[role] || {})) if (k !== 'settings') assert.ok(G.pages[k]?.steps.length, `page ${k} has steps`);
+  }
+  for (const [, keys] of G.GROUPS) for (const k of keys) assert.ok(G.pages[k], `${k} in the menu order has a page`);
+});
+
+test('guide book: own role only, the right pages, view-only marked', { skip }, async () => {
+  let r = await as('bursar', 'GET', '/api/help/guide');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.role, 'bursar');
+  const keys = r.json.groups.flatMap((g) => g.pages.map((p) => p.key));
+  assert.ok(keys.includes('sell') && !keys.includes('stockin'), 'only the bursar\'s pages');
+  assert.equal(r.json.groups.flatMap((g) => g.pages).find((p) => p.key === 'students').viewOnly, true);
+  assert.deepEqual(r.json.roles, [], 'a bursar cannot choose another role');
+  assert.equal((await as('keeper', 'GET', '/api/help/guide?role=bursar')).status, 403);
+  assert.equal((await as('keeper', 'GET', '/api/help/guide?role=storekeeper')).status, 200);
+  assert.equal((await as('keeper', 'GET', '/api/help/guide?role=nobody')).status, 404);
 });

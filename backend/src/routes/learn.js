@@ -99,8 +99,8 @@ router.get('/support', requirePage('support'), async (req, res) => {
     .select('p.*', 's.full_name', 's.admission_no', 'c.short_name', 'c.stream');
   res.json({ canWrite: PLAN_WRITERS.includes(req.user.role), plans: rows.map((p) => ({
     id: p.id, studentId: p.student_id, name: p.full_name, admissionNo: p.admission_no,
-    className: [p.short_name, p.stream].filter(Boolean).join(' '), concern: p.concern, plan: p.plan,
-    reviewOn: p.review_on, status: p.status,
+    className: [p.short_name, p.stream].filter(Boolean).join(' '), concern: p.problem || p.concern, plan: p.goal || p.plan,
+    reviewOn: p.review_on, status: p.status === 'closed' ? 'done' : p.status,
   })) });
 });
 router.post('/support', requirePage('support', 'f'), async (req, res) => {
@@ -112,7 +112,12 @@ router.post('/support', requirePage('support', 'f'), async (req, res) => {
   const concern = clean(req.body?.concern, 200);
   const plan = clean(req.body?.plan, 2000);
   if (concern.length < 3 || plan.length < 3) throw new HttpError(400, 'Write what the concern is and what the school will do.');
-  const [row] = await db('support_plans').insert({ school_id: school, student_id: student.id, concern, plan, review_on: /^\d{4}-\d{2}-\d{2}$/.test(req.body?.reviewOn || '') ? req.body.reviewOn : null, created_by: req.user.id }).returning('id');
+  const review = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.reviewOn || '') ? req.body.reviewOn : new Date().toISOString().slice(0, 10);
+  const [row] = await db('support_plans').insert({
+    school_id: school, student_id: student.id, class_id: (await db('students').where({ id: student.id }).first('class_id'))?.class_id || null,
+    reasons: JSON.stringify(['other']), problem: concern, goal: plan, actions: plan, lead_id: req.user.id, helpers: JSON.stringify([]),
+    starts_on: new Date().toISOString().slice(0, 10), review_on: review, created_by: req.user.id,
+  }).returning('id');
   await audit(req, 'support.open', `Support plan for ${student.full_name}: ${concern}`, { schoolId: school, detail: { planId: row.id, studentId: student.id } });
   res.status(201).json({ id: row.id });
 });
@@ -121,7 +126,7 @@ router.post('/support/:id/close', requirePage('support', 'f'), async (req, res) 
   const school = allSchools(req.user) ? undefined : req.user.school_id;
   const q = db('support_plans').where({ id: Number(req.params.id) || 0, status: 'open' });
   if (school) q.where({ school_id: school });
-  const n = await q.update({ status: 'done', closed_at: db.fn.now() });
+  const n = await q.update({ status: 'closed', outcome: 'met', closed_by: req.user.id, closed_at: db.fn.now() });
   if (!n) throw new HttpError(404, 'Open support plan not found.');
   res.json({ ok: true });
 });

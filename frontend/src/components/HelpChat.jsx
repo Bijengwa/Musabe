@@ -2,6 +2,7 @@
 // It sees no data at all (the server gives it only how-to notes for this role), so it cannot tell anybody about fees, money or stock.
 // The chat lives only on this screen: nothing is saved.
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Icon } from './ui';
 import './helpchat.css';
@@ -34,7 +35,7 @@ export default function HelpChat() {
       </button>
       {open && (
         <div className="hc-panel" role="dialog" aria-label="Help chat">
-          <div className="hc-head"><b>Help · Msaada</b><span>Only how to use your own pages. It cannot see any data.</span></div>
+          <div className="hc-head"><b>Help · Msaada</b><span>Only how to use your own pages. It cannot see any data.</span><Link to="/guide" className="hc-guide" onClick={() => setOpen(false)}><Icon name="book" /> Open my guide book</Link></div>
           <div className="hc-body">
             <div className="hc-msg bot">{HELLO}</div>
             {msgs.map((m, i) => <div key={i} className={`hc-msg ${m.role === 'user' ? 'me' : 'bot'}`}>{m.content}</div>)}

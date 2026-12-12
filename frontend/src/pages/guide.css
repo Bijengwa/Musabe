@@ -1,0 +1,38 @@
+/* My guide book (2026-12-08): reads well on the screen, prints as a small A4 book. */
+.guide-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted) }
+.guide-pick select { min-width: 220px }
+.guide-book { max-width: 860px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r, 12px); padding: 28px 32px; color: var(--ink); line-height: 1.55 }
+.guide-cover { border-bottom: 2px solid var(--primary); padding-bottom: 16px; margin-bottom: 18px }
+.guide-kicker { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.guide-cover h1 { margin: 4px 0 6px; font-size: 28px }
+.guide-intro { font-size: 16px; margin: 0 0 6px }
+.guide-date { font-size: 12.5px; color: var(--muted); margin: 0 }
+.guide-toc h2, .guide-section h2 { font-size: 18px; margin: 22px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line) }
+.guide-toc ol { margin: 0; padding-left: 20px; font-size: 13.5px }
+.guide-toc li { margin: 3px 0 }
+.guide-toc a { font-weight: 600; color: var(--primary) }
+.guide-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 28px }
+.guide-cols h3 { font-size: 14.5px; margin: 4px 0 6px }
+.guide-ticks { margin: 0; padding-left: 0; list-style: none }
+.guide-ticks li { position: relative; padding-left: 24px; margin: 5px 0 }
+.guide-ticks li::before { content: ''; position: absolute; left: 2px; top: 5px; width: 12px; height: 12px; border: 1.5px solid var(--muted); border-radius: 3px }
+.guide-page { margin: 0 0 18px; break-inside: avoid }
+.guide-page h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15.5px; margin: 0 0 2px }
+.guide-n { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 999px; background: var(--soft); font-size: 12px; font-weight: 700 }
+.guide-what { margin: 0 0 6px; color: var(--muted) }
+.guide-steps { margin: 0; padding-left: 22px }
+.guide-steps li { margin: 3px 0 }
+.guide-tips { margin: 6px 0 0; padding: 8px 12px 8px 28px; background: var(--soft); border-radius: 8px; font-size: 13px }
+.guide-foot { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted) }
+@media (max-width: 700px) { .guide-book { padding: 18px 16px } .guide-cover h1 { font-size: 22px } }
+@media print {
+  .hc-fab, .hc-panel { display: none !important }
+  .guide-book { max-width: none; border: 0; padding: 0; background: #fff; color: #000; font-size: 11pt }
+  .guide-what, .guide-date, .guide-kicker, .guide-foot { color: #444 }
+  .guide-tips, .guide-n { background: #f1f1f1 }
+  .guide-cover { border-color: #000 }
+  .guide-section { break-before: auto }
+  .guide-section h2 { break-after: avoid }
+  .guide-toc a { color: #000 }
+  @page { size: A4; margin: 16mm 14mm }
+}

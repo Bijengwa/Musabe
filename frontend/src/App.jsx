@@ -39,23 +39,34 @@ const Interviews = lazy(() => import('./pages/Interviews'));
 const Suppliers = lazy(() => import('./pages/Suppliers'));
 const Lpo = lazy(() => import('./pages/Lpo'));
 const Contracts = lazy(() => import('./pages/Contracts'));
+const Payroll = lazy(() => import('./pages/Payroll'));
+const CashBook = lazy(() => import('./pages/CashBook'));
 const Vehicles = lazy(() => import('./pages/Vehicles'));
 const Academic = lazy(() => import('./pages/Academic'));
 const RollCall = lazy(() => import('./pages/RollCall'));
 const Duty = lazy(() => import('./pages/Duty'));
 const MyTeaching = lazy(() => import('./pages/MyTeaching'));
 const AcademicProgress = lazy(() => import('./pages/AcademicProgress'));
+const Bank = lazy(() => import('./pages/Bank'));
+const ExamSets = lazy(() => import('./pages/ExamSets'));
+const Support = lazy(() => import('./pages/Support'));
+const Discipline = lazy(() => import('./pages/Discipline'));
+const Prefects = lazy(() => import('./pages/Prefects'));
+const Holiday = lazy(() => import('./pages/Holiday'));
+const Messages = lazy(() => import('./pages/Messages'));
+const Guide = lazy(() => import('./pages/Guide'));
+const Feedback = lazy(() => import('./pages/Feedback'));
+const YearProgress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.YearProgress })));
+const PupilProgress = lazy(() => import('./pages/PupilProgress'));
+const ClassProgress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.ClassProgress })));
+const StudentsToWatch = lazy(() => import('./pages/Progress').then((m) => ({ default: m.StudentsToWatch })));
 const IssueNotes = lazy(() => import('./pages/IssueNotes'));
 const Grn = lazy(() => import('./pages/Grn'));
 const Fees = lazy(() => import('./pages/Fees'));
 const Calendar = lazy(() => import('./pages/Calendar'));
 const IntAudit = lazy(() => import('./pages/IntAudit'));
-const YearProgress = lazy(() => import('./pages/LearnPages').then((m) => ({ default: m.YearProgress })));
-const ClassProgress = lazy(() => import('./pages/LearnPages').then((m) => ({ default: m.ClassProgress })));
-const StudentsToWatch = lazy(() => import('./pages/LearnPages').then((m) => ({ default: m.StudentsToWatch })));
-const ExamMarks = lazy(() => import('./pages/LearnPages').then((m) => ({ default: m.ExamMarks })));
-const QuestionBank = lazy(() => import('./pages/LearnPages').then((m) => ({ default: m.QuestionBank })));
-const SupportPlans = lazy(() => import('./pages/LearnPages').then((m) => ({ default: m.SupportPlans })));
+const SchoolYear = lazy(() => import('./pages/SchoolYear'));
+const Promotion = lazy(() => import('./pages/Promotion'));
 const AcademicYear = lazy(() => import('./pages/AcademicYear'));
 import ComingSoon from './pages/ComingSoon';
 const Profile = lazy(() => import('./pages/Profile'));
@@ -64,8 +75,7 @@ import Splash from './splash/Splash';
 
 const SCREENS = { home: Home, staff: Staff, schools: Schools, audit: Audit, items: Items, sell: Sell, receipts: Receipts, give: Give, students: Students,
   stock: Stock, stockin: SendStock, incoming: Incoming, requests: Requests, damage: Damage, payments: Payments, bills: Bills, money: Money, salesdash: SalesDashboard, reports: Reports,
-  issue: Issue, labels: Labels, purchases: Purchases, useitems: Store, counts: Counts, requisitions: Requisitions, orders: Orders, books: StoreBooks, interviews: Interviews, suppliers: Suppliers, lpo: Lpo, contracts: Contracts, vehicles: Vehicles, academics: Academic, rollcall: RollCall, duty: Duty, notes: IssueNotes, grn: Grn, fees: Fees, intaudit: IntAudit, calendar: Calendar, teaching: MyTeaching, acadprogress: AcademicProgress,
-  year: YearProgress, watch: StudentsToWatch, classes: ClassProgress, marks: ExamMarks, bank: QuestionBank, support: SupportPlans, acyear: AcademicYear };
+  issue: Issue, labels: Labels, purchases: Purchases, useitems: Store, counts: Counts, requisitions: Requisitions, orders: Orders, books: StoreBooks, interviews: Interviews, suppliers: Suppliers, lpo: Lpo, contracts: Contracts, payroll: Payroll, cashbook: CashBook, vehicles: Vehicles, academics: Academic, rollcall: RollCall, duty: Duty, notes: IssueNotes, grn: Grn, fees: Fees, intaudit: IntAudit, calendar: Calendar, teaching: MyTeaching, acadprogress: AcademicProgress, year: YearProgress, bank: Bank, marks: ExamSets, support: Support, discipline: Discipline, prefects: Prefects, holiday: Holiday, messages: Messages, pupils: PupilProgress, classes: ClassProgress, watch: StudentsToWatch, schoolyear: SchoolYear, promotion: Promotion, feedback: Feedback, acyear: AcademicYear };
 
 export default function App() {
   return <><Splash /><Routed /></>;
@@ -93,9 +103,10 @@ function Routed() {
             const el = Screen ? <Screen /> : <ComingSoon page={p} />;
             return p.path === '/' ? <Route key={p.key} index element={el} /> : <Route key={p.key} path={`${p.path.slice(1)}/*`} element={el} />;
           })}
-          {/* Every role has these two. */}
+          {/* Every role has these. */}
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="guide" element={<Guide />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

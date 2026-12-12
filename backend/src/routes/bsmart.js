@@ -259,7 +259,7 @@ async function compareStudents(file) {
   const school = await db('schools').where({ id: file.school_id }).first('code');
   const levels = levelsFor(school.code).map((l) => l.key);
   const ours = await db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where('s.school_id', file.school_id).where('s.status', 'active')
-    .select('s.id', 's.admission_no', 's.bsmart_adm', 's.full_name', 's.sex', 's.parent_phone', 'c.level', 'c.short_name');
+    .select('s.id', 's.admission_no', 's.bsmart_adm', 's.full_name', 's.sex', 'c.level', 'c.short_name');
   const gs = await db('student_guardians').where({ school_id: file.school_id }).select('student_id', 'phone');
   const phonesOf = new Map();
   for (const g of gs) { const a = phonesOf.get(g.student_id) || new Set(); a.add(phoneKey(g.phone)); phonesOf.set(g.student_id, a); }
@@ -281,7 +281,7 @@ async function compareStudents(file) {
     else if (!o.level) why.push('Student has no class here');
     else if (bl !== o.level && levels.indexOf(bl) !== levels.indexOf(o.level) + 1) why.push(`Class: B-SMART ${b.cls}, here ${o.short_name}`);
     const bp = phoneKey(b.phone);
-    if (bp && ![phoneKey(o.parent_phone), ...(phonesOf.get(o.id) || [])].includes(bp)) why.push(`Parent phone ${b.phone} is not one of the phones here`);
+    if (bp && !phonesOf.get(o.id)?.has(bp)) why.push(`Parent phone ${b.phone} is not one of the phones here`);
     (why.length ? differ : same).push({ adm: b.adm, name: b.name, cls: b.cls, why });
   }
   const notInBsmart = ours.filter((s) => !seen.has(s.id)).map((s) => ({ adm: s.admission_no, name: s.full_name, cls: s.short_name || '' }));
@@ -342,11 +342,12 @@ async function registerStudents(f, user) {
         if (why) { left.push({ adm: r.adm, name: r.name, why }); }
         else {
           const ph = G.phoneOf(r.phone).phone;
-          [{ id }] = await trx('students').insert({ school_id: f.school_id, admission_no: String(r.adm).slice(0, 20), prem_no: r.prem && /^\d+$/.test(r.prem) ? r.prem.slice(0, 20) : null,
+          [{ id }] = await trx('students').insert({ school_id: f.school_id, admission_no: String(r.adm).slice(0, 20),
             first_name: nm.first.slice(0, 40), middle_name: nm.middle ? nm.middle.slice(0, 40) : null, last_name: nm.last.slice(0, 40), full_name: nm.full.slice(0, 130), sex,
-            class_id: classOf.get(level), parent_name: upper(r.parent).slice(0, 120) || null, parent_phone: ph, status: 'active', created_by: user.id }).returning('id');
+            class_id: classOf.get(level), status: 'active', created_by: user.id }).returning('id');
           const gn = G.nameOf(r.parent);
-          if (ph && !gn.problem) await trx('student_guardians').insert({ student_id: id, school_id: f.school_id, full_name: gn.name.slice(0, 120), phone: ph, relationship: 'guardian', created_by: user.id });
+          // The phone is kept even when the parent's name is not complete: it is how the school reaches the parent.
+          if (ph) await trx('student_guardians').insert({ student_id: id, school_id: f.school_id, full_name: (gn.name || 'NAME NOT GIVEN').slice(0, 120), phone: ph, relationship: 'guardian', created_by: user.id });
           added++;
         }
       }

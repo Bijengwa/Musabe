@@ -148,7 +148,11 @@ ACCESS.second = parse('home students:v duty rollcall reports audit:v');
 //   the Head Master and the administration offices look.
 // - Subject Teacher: no Students and no Classes pages (only own students, inside "My teaching").
 ACCESS.disc = parse('home students:v academics year watch marks bank support teaching reports audit:v');
-for (const r of ['teacher', 'acad', 'second']) ACCESS[r].teaching = 'f';
+// 2026-11-29: there is no "main role". Teaching is a subject given to a person, not a role: any staff member of a school can teach,
+// except the Head Master (and the School Admin and Bursar, who do other work). The administration block never teaches.
+const TEACHING_ROLES = ['teacher', 'acad', 'disc', 'second', 'librarian', 'sstore', 'patron'];
+const NON_TEACHING = ['head', 'sadmin', 'bursar', ...ADMIN_ROLES];   // becoming one of these ends a person's teaching
+for (const r of TEACHING_ROLES) ACCESS[r].teaching = 'f';
 ACCESS.disc.teaching = 'f';
 ACCESS.acad.acadprogress = 'f'; ACCESS.head.acadprogress = 'v';
 for (const r of ['director', 'adirector', 'manager', 'amanager', 'fm', 'super']) ACCESS[r].acadprogress = 'v';
@@ -174,6 +178,12 @@ for (const r of ['super', 'director', 'adirector', 'manager', 'fm', 'afm', 'acc'
 // Fees: the finance office, the accountants and the bursars work on it. School Admin and the others only look (2026-11-27).
 for (const r of ['fm', 'manager', 'director', 'bursar', 'acc', 'aacc']) ACCESS[r].fees = 'f';
 for (const r of ['afm', 'head', 'super', 'sadmin']) ACCESS[r].fees = 'v';
+// Payroll (2026-12-08): the Accountant's work only (not the Assistant Accountant). The leaders and HR look.
+ACCESS.acc.payroll = 'f';
+for (const r of ['super', 'director', 'manager', 'fm', 'hr']) ACCESS[r].payroll = 'v';
+// Cash book, cashier day book, bank reconciliation (2026-12-08): the accountant office and the Cashier work; leaders look.
+for (const r of ['acc', 'aacc', 'cashier']) ACCESS[r].cashbook = 'f';
+for (const r of ['super', 'director', 'manager', 'fm', 'afm']) ACCESS[r].cashbook = 'v';
 // Internal audit (2026-11-24): the Accountant works the findings; others only look.
 ACCESS.acc.intaudit = 'f';
 for (const r of ['aacc', 'director', 'adirector', 'manager', 'super']) ACCESS[r].intaudit = 'v';
@@ -275,4 +285,33 @@ function canManage(actor, target) {
   return true;
 }
 
-module.exports = { ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, FOOD_ISSUER, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };
+// School year (2026-11-29): every account can look at the years of its school (whether each is open or closed);
+// the Head Master opens and closes the year, the Academic Master decides who passes to the next class.
+for (const r of Object.keys(ACCESS)) ACCESS[r].schoolyear = 'v';
+for (const r of ['head', 'acad', 'super']) ACCESS[r].schoolyear = 'f';
+// Promotion (2026-12-03): the Academic Master and the Head Master decide who passes to the next class. Not the Super Admin.
+for (const r of ['head', 'acad']) ACCESS[r].promotion = 'f';
+
+// Discipline office and prefects (2026-12-08).
+// - discipline: the Discipline Master keeps the register; the Second Master and the Head Master also decide; a suspension
+//   or expulsion decided by someone else waits for the Head Master. Any teacher reports a case and sees the ones he/she
+//   reported. The Academic Master and the leaders look.
+// - prefects: posts, elections (votes typed from the paper count, the Head Master approves) and the prefects list.
+for (const r of ['disc', 'second', 'head']) Object.assign(ACCESS[r], { discipline: 'f', prefects: 'f' });
+ACCESS.teacher.discipline = 'f'; ACCESS.teacher.prefects = 'v';
+Object.assign(ACCESS.acad, { discipline: 'v', prefects: 'v' });
+for (const r of ['super', 'director', 'adirector', 'manager']) Object.assign(ACCESS[r], { discipline: 'v', prefects: 'v' });
+// Holiday packages (2026-12-08): every person who teaches writes the work of his/her own classes and subjects; the
+// Academic Master approves, gives the package out and closes it. The Head Master and the leaders look.
+for (const r of TEACHING_ROLES) ACCESS[r].holiday = 'f';
+for (const r of ['head', 'super', 'director', 'adirector', 'manager']) ACCESS[r].holiday = 'v';
+// Messages to parents, ready for WhatsApp (2026-12-08): the school offices, the bursar and the head office write and send them.
+for (const r of ['super', 'director', 'adirector', 'manager', 'fm', 'afm', 'acc', 'aacc', 'sadmin', 'head', 'second', 'acad', 'disc', 'bursar']) ACCESS[r].messages = 'f';
+// Pupil progress (2026-12-08): each pupil's marks through the year. A Subject Teacher sees only his/her own classes and
+// subjects (the server limits it); the Academic Master, the Head Master and the leaders see every subject.
+for (const r of ['teacher', 'acad', 'disc', 'second', 'head', 'super', 'director', 'adirector', 'manager']) ACCESS[r].pupils = 'v';
+// Suggestions: only the Super Admin opens the list, changes the status and downloads the PDF.
+// Sending a suggestion does not use this page. Any signed-in staff member, and any parent, can send one.
+ACCESS.super.feedback = 'f';
+
+module.exports = { TEACHING_ROLES, NON_TEACHING, ROLES, ADMIN_ROLES, SCHOOL_ROLES, CREATES, ACCESS, DAMAGE_APPROVERS, ISSUERS, FOOD_ISSUER, PURCHASE_CONFIRMERS, STORE_ITEM_MAKERS, CARD_ISSUERS, REQUISITION_MAKERS, MONEY_APPROVERS, REPORTS, canReport, BLOCKED_PAIRS, clash, roleLabelFor, titled, isAdminRole, isSchoolRole, pageAccess, canManage };

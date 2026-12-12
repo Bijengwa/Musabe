@@ -170,7 +170,22 @@ async function requireParent(req, _res, next) {
 
 router.post('/auth/logout', requireParent, async (req, res) => {
   await db('parent_sessions').where({ id: req.parent.sid }).del();
+  const push = require('../lib/push');
+  if (push.validToken(req.body?.pushToken)) await db('parent_push_tokens').where({ token: req.body.pushToken, parent_id: req.parent.id, active: true }).update({ active: false, off_at: db.fn.now(), off_reason: 'signed out' });
   res.json({ ok: true });
+});
+
+// A holiday-work file opened in the phone's browser (which cannot send the sign-in token): the app first asks for a
+// one-time link (below), good for 2 minutes and one download.
+const fileLinks = new Map();
+router.get('/file/:key', async (req, res) => {
+  const key = String(req.params.key || '');
+  const l = /^[a-f0-9]{48}$/.test(key) ? fileLinks.get(key) : null;
+  fileLinks.delete(key);
+  if (!l || l.until < Date.now()) throw fail(req, 404, 'notFound');
+  const f = await db('holiday_files').where({ id: l.fileId }).first('file_name', 'mime', 'data');
+  if (!f) throw fail(req, 404, 'notFound');
+  require('./holiday').sendFile(res, f);
 });
 
 router.use(requireParent);
@@ -217,13 +232,26 @@ async function summaries(ids, p) {
   return m;
 }
 
+// School fees still to pay this year, per child (0 when paid up or no fees set). A failure here never stops the home screen.
+async function feesDue(ids) {
+  const out = {};
+  if (!ids.length) return out;
+  const year = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }).slice(0, 4));
+  const kids = await db('students as st').leftJoin('classes as c', 'c.id', 'st.class_id').whereIn('st.id', ids).select('st.id', 'st.school_id', 'st.residence', 'c.level');
+  for (const k of kids) {
+    try { out[k.id] = Math.max(0, Number((await require('./fees').parentStatement(k, year)).balance) || 0); } catch { out[k.id] = 0; }
+  }
+  return out;
+}
+
 router.get('/me', async (req, res) => {
   const p = req.parent;
   const ids = await childIds(p);
   const rows = ids.length ? await SQ().whereIn('s.id', ids).orderByRaw("s.status = 'left', s.school_id, s.first_name") : [];
   const sum = await summaries(ids, p);
   const pending = await db('parent_requests').where({ parent_id: p.id, status: 'pending' }).count({ n: '*' }).first();
-  res.json({ parent: parentOut(p), children: rows.map((s) => ({ ...childOut(s), ...sum[s.id] })), requestsPending: Number(pending.n) });
+  const fees = await feesDue(rows.filter((s) => s.status !== 'left').map((s) => s.id));
+  res.json({ parent: parentOut(p), children: rows.map((s) => ({ ...childOut(s), ...sum[s.id], feesDue: fees[s.id] ?? 0 })), requestsPending: Number(pending.n) });
 });
 
 router.patch('/me', async (req, res) => {
@@ -317,44 +345,168 @@ router.get('/children/:id/issued', async (req, res) => {
     comesBack: !!r.copy_id, returned: r.returned, returnedAt: r.returned_at })) });
 });
 
-// Released subject results (primary and secondary) and released primary report cards.
-router.get('/children/:id/results', async (req, res) => {
-  const s = await myChild(req);
-  const papers = await db('academic_exam_marks as m').join('academic_exam_papers as p', 'p.id', 'm.paper_id')
-    .join('academic_subjects as sub', 'sub.id', 'p.subject_id')
-    .where({ 'm.student_id': s.id, 'p.status': 'released' })
-    .orderBy('p.year', 'desc').orderBy('p.term').orderBy('sub.name')
-    .select('p.id', 'p.title', 'p.year', 'p.term', 'p.total_marks', 'sub.name as subject', 'm.total', 'm.percent', 'm.grade');
-  const cards = await db('academic_primary_report_cards').where({ student_id: s.id, status: 'released' })
-    .orderBy('year', 'desc').orderBy('term', 'desc')
-    .select('id', 'year', 'term', 'subjects', 'total', 'average', 'position', 'out_of', 'grade');
-  res.json({
-    papers: papers.map((p) => ({ id: p.id, title: p.title, subject: p.subject, year: p.year, term: p.term, total: Number(p.total), max: Number(p.total_marks), percent: Number(p.percent), grade: p.grade })),
-    cards: cards.map((c) => ({ id: c.id, year: c.year, term: c.term, total: Number(c.total), average: Number(c.average), position: c.position, outOf: c.out_of, grade: c.grade, subjects: c.subjects })),
-  });
-});
-
-// School fees (karo) for this child: what is due this year and what has been paid.
+// ---------- School fees (2026-12-09) ----------
+// The fees of the year that apply to the child, scholarships / discounts, payments, refunds and the balance.
+// ?year= one of `years` (the years with approved fees or payments for the child); the current year by default.
 router.get('/children/:id/fees', async (req, res) => {
   const s = await myChild(req);
-  const st = await db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where('s.id', s.id)
-    .select('s.school_id', 's.residence', 'c.level').first();
-  const year = await yearOrCurrent(db, st.school_id, req.query.year);
-  const lines = await db('fee_lines').where({ school_id: st.school_id, year, status: 'approved' });
-  const dueLines = lines.filter((l) => (!l.level || l.level === st.level) && (l.residence === 'all' || l.residence === st.residence));
-  const payments = await db('fee_payments').where({ student_id: s.id, year }).orderBy('paid_on', 'desc')
-    .select('id', 'number', 'amount', 'method', 'reference', 'paid_on', 'status', 'term');
-  const due = dueLines.reduce((n, l) => n + l.amount, 0);
-  const paid = payments.reduce((n, p) => n + p.amount, 0);
-  res.json({
-    year, due, paid, balance: due - paid, residence: st.residence,
-    lines: dueLines.map((l) => ({ name: l.name, amount: l.amount, term: l.term })),
-    payments: payments.map((p) => ({ id: p.id, number: p.number, amount: p.amount, method: p.method, reference: p.reference, paidOn: p.paid_on, status: p.status, term: p.term })),
+  const st = await db('students as st').leftJoin('classes as c', 'c.id', 'st.class_id').where('st.id', s.id).first('st.id', 'st.school_id', 'st.residence', 'c.level');
+  const current = await yearOrCurrent(db, s.school_id, null);
+  const years = [...new Set([current, ...(await db('fee_payments').where({ student_id: s.id }).distinct('year').pluck('year')),
+    ...(await db('fee_lines').where({ school_id: s.school_id, status: 'approved' }).distinct('year').pluck('year'))])].sort((a, b) => b - a);
+  const year = Number(req.query.year) || current;
+  if (!years.includes(year)) throw fail(req, 404, 'notFound');
+  res.json({ years, ...(await require('./fees').parentStatement(st, year)) });
+});
+
+// ---------- Holiday work (2026-12-08) ----------
+// The holiday packages given out for the child's class: each subject's work (typed, or a file to download), the day it
+// comes back, and when the teacher has marked it, whether it came back and the mark.
+router.get('/children/:id/holiday', async (req, res) => {
+  const s = await myChild(req);
+  const kid = await db('students').where({ id: s.id }).first('class_id');
+  const works = kid?.class_id ? await db('holiday_works as w').join('holiday_packages as h', 'h.id', 'w.package_id').join('academic_subjects as sub', 'sub.id', 'w.subject_id')
+    .join('users as t', 't.id', 'w.teacher_id').leftJoin('holiday_files as f', 'f.id', 'w.file_id')
+    .where({ 'w.class_id': kid.class_id, 'w.status': 'approved' }).whereIn('h.status', ['given', 'closed'])
+    .orderBy('h.given_on', 'desc').orderBy('sub.name').limit(200)
+    .select('w.id', 'w.package_id', 'w.instructions', 'w.file_id', 'w.out_of', 'f.file_name', 'sub.name as subject', 't.full_name as teacher',
+      'h.title', 'h.note', 'h.status', db.raw('h.given_on::text as given_on'), db.raw('h.due_on::text as due_on')) : [];
+  const marks = works.length ? await db('holiday_marks').where({ student_id: s.id }).whereIn('work_id', works.map((w) => w.id)).select('work_id', 'returned', 'mark', 'comment') : [];
+  const packs = new Map();
+  for (const w of works) {
+    if (!packs.has(w.package_id)) packs.set(w.package_id, { id: w.package_id, title: w.title, note: w.note, givenOn: w.given_on, dueOn: w.due_on, closed: w.status === 'closed', works: [] });
+    const m = marks.find((x) => x.work_id === w.id);
+    packs.get(w.package_id).works.push({ id: w.id, subject: w.subject, teacher: w.teacher, instructions: w.instructions, file: w.file_id ? { id: w.file_id, name: w.file_name } : null,
+      outOf: w.out_of == null ? null : Number(w.out_of), returned: m ? m.returned : null, mark: m?.mark == null ? null : Number(m.mark), comment: m?.comment || null });
+  }
+  res.json({ packages: [...packs.values()] });
+});
+
+router.post('/children/:id/holiday/files/:fid/link', async (req, res) => {
+  const s = await myChild(req);
+  const fid = Number(req.params.fid);
+  if (!Number.isInteger(fid) || fid <= 0) throw fail(req, 404, 'notFound');
+  const ok = await db('holiday_works as w').join('holiday_packages as h', 'h.id', 'w.package_id').join('students as st', 'st.class_id', 'w.class_id')
+    .where({ 'w.file_id': fid, 'st.id': s.id, 'w.status': 'approved' }).whereIn('h.status', ['given', 'closed']).first('w.id');
+  if (!ok) throw fail(req, 404, 'notFound');
+  for (const [k, v] of fileLinks) if (v.until < Date.now()) fileLinks.delete(k);
+  const key = require('crypto').randomBytes(24).toString('hex');
+  fileLinks.set(key, { fileId: fid, until: Date.now() + 120000 });
+  res.json({ path: `/file/${key}` });
+});
+
+router.get('/children/:id/holiday/files/:fid', async (req, res) => {
+  const s = await myChild(req);
+  const fid = Number(req.params.fid);
+  if (!Number.isInteger(fid) || fid <= 0) throw fail(req, 404, 'notFound');
+  const f = await db('holiday_files as f').join('holiday_works as w', 'w.file_id', 'f.id').join('holiday_packages as h', 'h.id', 'w.package_id')
+    .join('students as st', 'st.class_id', 'w.class_id').where({ 'f.id': fid, 'st.id': s.id, 'w.status': 'approved' }).whereIn('h.status', ['given', 'closed'])
+    .first('f.file_name', 'f.mime', 'f.data');
+  if (!f) throw fail(req, 404, 'notFound');
+  require('./holiday').sendFile(res, f);
+});
+
+// ---------- School calendar ----------
+// Only the copy the Assistant Director approved, for this year and later, with the events of the child's class.
+router.get('/children/:id/calendar', async (req, res) => {
+  const s = await myChild(req);
+  if (s.status === 'left') return res.json({ calendars: [] });
+  const parents = require('../lib/calendar-parents');
+  const year = Number(parents.today().slice(0, 4));
+  const pupil = await db('students as st').leftJoin('classes as c', 'c.id', 'st.class_id').where('st.id', s.id).first('c.level', 'st.residence');
+  const level = String(pupil?.level || '').toUpperCase();
+  const rows = await db('school_calendar_approvals').where({ school_id: s.school_id }).where('year', '>=', year).whereNotNull('snapshot').orderBy('year').select('year', 'snapshot', 'snapshot_at');
+  const shared = await parents.sharedFor(s.school_id, year);   // events of several institutions are published at once
+  const mine = (e) => (!e.levels.length || e.levels.includes(level)) && (!e.residence || e.residence === pupil?.residence);
+  const years = [...new Set([...rows.map((r) => r.year), ...shared.map((e) => e.year)])].sort();
+  res.json({ calendars: years.map((y) => {
+    const r = rows.find((x) => x.year === y);
+    const events = [...(r?.snapshot.events || []), ...shared.filter((e) => e.year === y)].filter(mine)
+      .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+    return {
+      year: y, approvedAt: r?.snapshot_at || null, terms: r?.snapshot.terms || [],
+      holidays: (r?.snapshot.holidays || []).map(({ levels, ...h }) => ({ ...h, childStays: levels.includes(level) })),
+      events: events.map((e) => ({ id: e.id, title: e.title, category: e.category, startsOn: e.startsOn, endsOn: e.endsOn, startTime: e.startTime, endTime: e.endTime, place: e.place, note: e.note, cancelled: !!e.cancelled })),
+    };
+  }) });
+});
+
+// ---------- Results and report cards (2026-12-09) ----------
+// Only what the school released: the report cards (primary and secondary) and the marks of each released exam paper.
+router.get('/children/:id/results', async (req, res) => {
+  const s = await myChild(req);
+  const [prim, sec, marks] = await Promise.all([
+    db('academic_primary_report_cards as r').join('classes as c', 'c.id', 'r.class_id').where({ 'r.student_id': s.id, 'r.status': 'released' })
+      .orderBy([{ column: 'r.year', order: 'desc' }, { column: 'r.term', order: 'desc' }])
+      .select('r.id', 'r.year', 'r.term', 'r.subjects', 'r.total', 'r.average', 'r.position', 'r.out_of', 'r.grade', 'r.teacher_remark', 'r.head_remark', 'r.released_at', 'c.name as class_name', 'c.stream'),
+    db('secondary_report_cards as r').join('classes as c', 'c.id', 'r.class_id').where({ 'r.student_id': s.id, 'r.status': 'released' })
+      .orderBy([{ column: 'r.year', order: 'desc' }, { column: 'r.term', order: 'desc' }])
+      .select('r.*', 'c.name as class_name', 'c.stream'),
+    db('academic_exam_marks as m').join('academic_exam_papers as p', 'p.id', 'm.paper_id').join('academic_subjects as sub', 'sub.id', 'p.subject_id')
+      .leftJoin('exam_sets as e', 'e.id', 'p.exam_set_id').where({ 'm.student_id': s.id, 'p.status': 'released' })
+      .orderBy([{ column: 'p.year', order: 'desc' }, { column: 'p.term', order: 'desc' }, { column: 'p.released_at', order: 'desc' }]).limit(300)
+      .select('p.id', 'p.year', 'p.term', 'p.title', 'p.exam_set_id', 'e.name as set_name', 'sub.name as subject', 'm.percent', 'm.grade', 'm.absent', 'p.released_at'),
+  ]);
+  const cls = (r) => [r.class_name, r.stream].filter(Boolean).join(' ');
+  const num = (v) => (v == null ? null : Number(v));
+  const cards = [
+    ...prim.map((r) => ({ kind: 'primary', id: r.id, year: r.year, term: r.term, className: cls(r), average: num(r.average), grade: r.grade, position: r.position, outOf: r.out_of,
+      subjects: (r.subjects || []).map((x) => ({ subject: x.subject, percent: num(x.percent), grade: x.grade })), teacherRemark: r.teacher_remark, headRemark: r.head_remark, releasedAt: r.released_at })),
+    ...sec.map((r) => ({ kind: 'secondary', id: Number(r.id), year: r.year, term: r.term, className: cls(r), average: num(r.average), grade: r.grade, position: r.position, outOf: r.out_of,
+      formPosition: r.form_position, formOutOf: r.form_out_of, points: r.points, division: r.division, daysPresent: r.days_present, daysOpen: r.days_open,
+      subjects: (r.subjects || []).map((x) => ({ subject: x.subject, percent: num(x.percent), grade: x.grade, points: x.points ?? null, remark: x.remark || null })),
+      teacherRemark: r.teacher_remark, headRemark: r.head_remark, releasedAt: r.released_at })),
+  ].sort((a, b) => b.year - a.year || b.term - a.term);
+  // Exams: one group per exam (an exam set, or papers of the same title in the term).
+  const groups = new Map();
+  for (const m of marks) {
+    const key = m.exam_set_id ? `s${m.exam_set_id}` : `${m.year}-${m.term}-${String(m.title || '').toLowerCase()}`;
+    if (!groups.has(key)) groups.set(key, { key, name: m.set_name || m.title || '', year: m.year, term: m.term, releasedAt: m.released_at, papers: [] });
+    groups.get(key).papers.push({ id: m.id, subject: m.subject, percent: m.absent ? null : Math.round(Number(m.percent) * 10) / 10, grade: m.absent ? null : m.grade, absent: !!m.absent });
+  }
+  const exams = [...groups.values()].map((g) => {
+    const sat = g.papers.filter((p) => !p.absent);
+    return { ...g, average: sat.length ? Math.round((sat.reduce((a, p) => a + p.percent, 0) / sat.length) * 10) / 10 : null };
   });
+  res.json({ cards, exams });
+});
+
+// ---------- Attendance (2026-12-09) ----------
+// The morning roll call of a term: how many days present, late, absent, sick and with permission, and the days missed.
+router.get('/children/:id/attendance', async (req, res) => {
+  const s = await myChild(req);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Dar_es_Salaam' });
+  let year = Number(req.query.year); let term = Number(req.query.term);
+  if (!(year >= 2000 && year <= 2100 && [1, 2].includes(term))) {
+    const t = await require('./teaching').helpers.termOf(s.school_id, today); year = t.year; term = t.term;
+  }
+  const { from, to } = await require('../lib/secondary').termRange(s.school_id, year, term);
+  const rows = await db('roll_call_marks as k').join('roll_calls as r', 'r.id', 'k.roll_call_id')
+    .where({ 'k.student_id': s.id, 'r.session': 'morning' }).whereBetween('r.day', [from, to < today ? to : today])
+    .orderBy('r.day', 'desc').select(db.raw('r.day::text as day'), 'k.status', 'k.note');
+  const counts = { P: 0, L: 0, A: 0, S: 0, R: 0 };
+  for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
+  const here = counts.P + counts.L;
+  const terms = await db('roll_call_marks as k').join('roll_calls as r', 'r.id', 'k.roll_call_id').where('k.student_id', s.id)
+    .distinct(db.raw('extract(year from r.day)::int as y')).then((x) => x.map((r) => r.y).sort((a, b) => b - a));
+  res.json({ year, term, from, to, years: terms.length ? terms : [year], days: rows.length, counts, percent: rows.length ? Math.round((here / rows.length) * 100) : null,
+    missed: rows.filter((r) => r.status !== 'P').map((r) => ({ day: r.day, status: r.status, note: r.note || null })) });
+});
+
+// ---------- Phone alerts (2026-12-09) ----------
+// The app sends its Expo push address after sign-in; one address belongs to one parent (the last to sign in on it).
+router.post('/push-token', async (req, res) => {
+  const push = require('../lib/push');
+  const token = req.body?.token;
+  if (!push.validToken(token)) throw fail(req, 400, 'bad');
+  const platform = ['ios', 'android', 'web'].includes(req.body?.platform) ? req.body.platform : null;
+  await db('parent_push_tokens').insert({ parent_id: req.parent.id, token, platform, active: true, seen_at: db.fn.now() })
+    .onConflict('token').merge({ parent_id: req.parent.id, platform, active: true, seen_at: db.fn.now(), off_at: null, off_reason: null });
+  res.json({ ok: true });
 });
 
 // ---------- Notices ----------
-// From the school about the children: items collected, issued, returned, receipts. Newest first, 40 at a time.
+// From the school about the children: items collected, issued, returned, receipts, calendar. Newest first, 40 at a time.
 router.get('/notices', async (req, res) => {
   const p = req.parent;
   let ids = await childIds(p);
@@ -375,7 +527,7 @@ router.get('/notices', async (req, res) => {
     .where((w) => w.whereIn('student_id', ids).orWhere((a) => a.whereNull('student_id').whereIn('school_id', schools)))
     .count({ n: '*' }).first();
   res.json({ unread: Number(n), more, notices: list.map((x) => ({ id: x.id, childId: x.student_id, child: x.first_name || 'School', childFull: x.full_name || x.school, school: x.school,
-    kind: x.kind, title: x.title, body: x.body, ref: x.ref, at: x.created_at, unread: x.id > p.notices_seen,
+    kind: x.kind, title: x.title, body: x.body, ref: x.kind === 'calendar' ? null : x.ref, at: x.created_at, unread: x.id > p.notices_seen,
     link: x.kind === 'report' ? 'results' : null })) });
 });
 
@@ -420,6 +572,13 @@ router.post('/requests', async (req, res) => {
   await audit(req, 'parent.request', `Parent ${who} asks to see ${childName}${admissionNo ? `, Adm. No. ${admissionNo}` : ''}${className ? `, ${className}` : ''} (${relation}) in the parents' app`,
     { schoolId, detail: { requestId: row?.id ?? row } });
   res.json({ ok: true });
+});
+
+// A suggestion about the parents app. The name, the role "parent", the school (when there is one),
+// the screen and the time are taken from the signed-in parent. The list is only for the Super Admin.
+router.post('/feedback', async (req, res) => {
+  const id = await require('./feedback').createForParent(req);
+  res.json({ ok: true, id });
 });
 
 module.exports = { router };

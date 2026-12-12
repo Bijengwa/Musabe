@@ -51,7 +51,7 @@ function checkXlsx(buffer) {
 // Numbers like -5 stay numbers (they are not text).
 const safeText = (v) => (typeof v === 'string' && /^[=+@\t\r]|^-(?!\d)/.test(v) ? `'${v}` : v);
 
-// sheets: [{ name, title?, columns: [{ header, key, width?, type?: 'money'|'date'|'text'|'int' }], rows: [...] }]
+// sheets: [{ name, title?, columns: [{ header, key, width?, type?: 'money'|'date'|'text'|'int'|'mark' }], rows: [...] }]
 async function sendExcel(res, filename, sheets) {
   const wb = new (ExcelJS().Workbook)();
   wb.creator = 'Musabe Schools System';
@@ -73,6 +73,7 @@ async function sendExcel(res, filename, sheets) {
       col.width = c.width || Math.max(12, c.header.length + 4);
       if (c.type === 'money' || c.type === 'int') col.numFmt = '#,##0';
       if (c.type === 'date') col.numFmt = 'dd mmm yyyy hh:mm';
+      if (c.type === 'mark') col.numFmt = 'General';   // exam marks: 7, 7.5, 7.25 as typed (never rounded to a whole number)
     });
     for (const r of sh.rows) ws.addRow(sh.columns.map((c) => (r[c.key] === undefined ? null : safeText(r[c.key]))));
     ws.autoFilter = { from: { row: head.number, column: 1 }, to: { row: head.number, column: sh.columns.length } };

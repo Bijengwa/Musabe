@@ -305,10 +305,29 @@ function normLayout(raw) {
   }
   return { days, periods, items };
 }
-async function layoutOf(schoolId, key) {
+const hasTimes = (l) => l.periods.some((p) => p.kind === 'lesson' && p.starts && p.ends);
+// The school's own layout for a level group, or the starting one. No neighbour lookup here.
+async function rawLayoutOf(schoolId, key) {
   const row = await db('timetable_layouts').where({ school_id: schoolId, group_key: key }).first();
   if (!row) return { ...normLayout(defaultLayout(key)), isDefault: true };
   return { ...normLayout({ days: row.days, periods: row.periods, items: row.items }), isDefault: false };
+}
+// A level group with no times yet takes the times of the nearest level of the school that has them.
+async function layoutOf(schoolId, key) {
+  const own = await rawLayoutOf(schoolId, key);
+  if (!own.isDefault || hasTimes(own)) return own;
+  const keys = [...new Set((await classesOf(schoolId)).map((c) => groupOf(c.level).key))].filter((k) => k !== key);
+  const rankKey = (k) => rankOf(k === 'NURSERY' ? 'PP1' : k);
+  let best = null;
+  for (const k of keys) {
+    const l = await rawLayoutOf(schoolId, k);
+    if (!hasTimes(l)) continue;
+    const dist = Math.abs(rankKey(k) - rankKey(key));
+    if (!best || dist < best.dist) best = { dist, layout: l, from: k };
+  }
+  if (!best) return own;
+  const from = best.from === 'NURSERY' ? 'Nursery (PP1 & PP2)' : (LEVEL_NAMES[best.from] || best.from);
+  return { ...own, days: best.layout.days, periods: best.layout.periods.map((p) => ({ ...p })), items: [], timesFrom: from };
 }
 // Boxes that are fixed: 'day:period' -> text (periods that are not lessons, and the fixed items).
 function fixedOf(layout) {

@@ -98,7 +98,12 @@ test('seal breaks when a number is changed after signing; QR check says so', { s
   }
 });
 
-test('a person cannot sign two steps of one voucher; big money needs an SMS code', { skip }, async () => {
+test('a person cannot sign two steps of one voucher; big money needs an SMS code', { skip }, async (t) => {
+  const seniors = ['manager', 'amanager'];
+  const present = [...await db('users').where({ active: true, away: false }).whereIn('role', seniors).pluck('id'),
+    ...await db('user_roles as x').join('users as u', 'u.id', 'x.user_id').where({ 'x.active': true, 'u.away': false }).whereIn('x.role', seniors).pluck('u.id')];
+  await db('users').whereIn('id', present).update({ away: true });
+  t.after(() => db('users').whereIn('id', present).update({ away: false }));
   const big = await as('aacc', 'POST', '/api/payments', voucher(2500000));
   assert.equal(big.status, 201, JSON.stringify(big.json));
   const id = big.json.payment.id;

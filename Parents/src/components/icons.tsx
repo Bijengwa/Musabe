@@ -18,12 +18,15 @@ const P = {
   logout: 'M9 21H5V3h4M16 17l5-5-5-5M21 12H9',
   building: 'M4 21V6l8-3 8 3v15M9 21v-5h6v5M8 9h1M15 9h1M8 13h1M15 13h1',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
+  calendar: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
   hand: 'M20 12V8a2 2 0 0 0-4 0M16 8V5a2 2 0 0 0-4 0v1M12 6a2 2 0 0 0-4 0v6M8 10a2 2 0 0 0-4 0v3a8 8 0 0 0 16 0v-1',
   inbox: 'M3 13h5l1 3h6l1-3h5M5 5h14l2 8v6H3v-6z',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z',
   phone: 'M7 2h10v20H7zM11 18h2',
   edit: 'M4 20h4L19 9l-4-4L4 16z',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  book: 'M12 7a4 4 0 0 0-4-4H2v14h7a3 3 0 0 1 3 3M12 7a4 4 0 0 1 4-4h6v14h-7a3 3 0 0 0-3 3',
 } as const;
 export type IconName = keyof typeof P;
 
