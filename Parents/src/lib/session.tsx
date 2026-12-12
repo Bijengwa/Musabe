@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { api, loadToken, saveToken, setApiLang, setSignedOutHandler, type Parent } from './api';
 import { translate, type Key, type Lang } from './i18n';
-import { pushToken, registerPush } from './push';
+import { pushTokenForSignOut, registerPush } from './push';
 
 type Session = {
   ready: boolean;
@@ -59,7 +59,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await api('POST', '/auth/logout', pushToken() ? { pushToken: pushToken() } : undefined).catch(() => {});
+    const token = await pushTokenForSignOut();
+    await api('POST', '/auth/logout', token ? { pushToken: token } : undefined).catch(() => {});
     await saveToken(null);
     setParent(null); setSignedIn(false);
     router.replace('/login');

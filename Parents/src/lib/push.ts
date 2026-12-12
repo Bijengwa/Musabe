@@ -11,7 +11,21 @@ import { Platform } from 'react-native';
 import { api } from './api';
 
 let current: string | null = null;
+let pending: Promise<string | null> | null = null;
+let round = 0;   // bumped at sign-out, so a registration that started before it never sends its address afterwards
 export const pushToken = () => current;
+
+// For sign-out: let a registration that is still running finish first (a few seconds at most), so the logout can
+// turn that phone's address off. Without this, a slow POST /push-token could land after the logout and the phone
+// would keep getting alerts for a parent who signed out.
+export async function pushTokenForSignOut(waitMs = 4000): Promise<string | null> {
+  const p = pending;
+  round += 1;
+  if (p) await Promise.race([p.catch(() => null), new Promise((r) => setTimeout(r, waitMs))]);
+  const token = current;
+  current = null;
+  return token;
+}
 
 export const projectId = (): string | undefined =>
   (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId ?? Constants.easConfig?.projectId;
@@ -28,8 +42,15 @@ if (Platform.OS !== 'web') {
   });
 }
 
-export async function registerPush(): Promise<string | null> {
-  if (!pushSupported()) return null;
+export function registerPush(): Promise<string | null> {
+  if (!pushSupported()) return Promise.resolve(null);
+  const p = doRegister(round);
+  pending = p;
+  p.finally(() => { if (pending === p) pending = null; });
+  return p;
+}
+
+async function doRegister(mine: number): Promise<string | null> {
   try {
     if (Platform.OS === 'android') {
       // eslint-disable-next-line import/namespace -- re-exported by expo-notifications (the types check it)
@@ -39,8 +60,9 @@ export async function registerPush(): Promise<string | null> {
     if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
     if (status !== 'granted') return null;
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId: projectId() });
+    if (mine !== round) return null;   // signed out meanwhile
+    current = data;                     // known before the POST, so a sign-out during it still turns it off
     await api('POST', '/push-token', { token: data, platform: Platform.OS });
-    current = data;
     return data;
   } catch {
     return null;   // alerts are a help, never a reason to stop the app

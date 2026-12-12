@@ -1,6 +1,6 @@
 // Parents see the calendar (2026-12-07). At each approval the calendar is copied (snapshot): parents see that copy,
 // so a change that is not approved yet never reaches them. Calendar notices join the parents' notices.
-const KINDS = "'given','issued','returned','receipt','report'";
+const KINDS = "'given','issued','returned','receipt','report','announce'";
 const check = async (knex, kinds) => {
   await knex.raw('ALTER TABLE parent_notices DROP CONSTRAINT IF EXISTS parent_notices_chk');
   await knex.raw(`ALTER TABLE parent_notices ADD CONSTRAINT parent_notices_chk CHECK (kind IN (${kinds}))`);

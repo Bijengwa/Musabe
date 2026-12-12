@@ -1,6 +1,6 @@
 // One child. A menu of pages replaces the old scrolling tab strip. Fees and results are the large choices.
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import ChildPhoto from '@/components/child-photo';
@@ -12,7 +12,7 @@ import { fmtDate, tsh } from '@/lib/i18n';
 import { isChildTab, oneParam, SECTION_META, type ChildTab } from '@/lib/sections';
 import { useSession } from '@/lib/session';
 
-type Data = { child: Child; receipts: Receipt[]; bills: Bill[]; issued: Issued[]; notices: Notice[]; calendars: SchoolCalendar[] };
+type Data = { forId: string; child: Child; receipts: Receipt[]; bills: Bill[]; issued: Issued[]; notices: Notice[]; calendars: SchoolCalendar[] };
 const FEATURED: ChildTab[] = ['fees', 'results'];
 const REST: ChildTab[] = ['attendance', 'holiday', 'overview', 'calendar', 'receipts', 'bills', 'issued'];
 
@@ -29,9 +29,16 @@ export default function ChildScreen() {
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [nonce, setNonce] = useState(0);
+  // Which load is the newest; an older reply (for example for the child shown before) is dropped.
+  const loadSeq = useRef(0);
   if (seenRoute !== routeKey) {
     setSeenRoute(routeKey);
     setSection(fromRoute);
+  }
+  // Never show (or pay against) another child's receipts and bills while this child loads.
+  if (d && d.forId !== id) {
+    setD(null);
+    setError('');
   }
 
   useEffect(() => {
@@ -41,6 +48,7 @@ export default function ChildScreen() {
   }, [section]);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
       const n = t('netError');
       const [c, r, b, i, no, cal] = await Promise.all([
@@ -51,8 +59,9 @@ export default function ChildScreen() {
         api<{ notices: Notice[] }>('GET', `/notices?child=${id}`, undefined, n),
         api<{ calendars: SchoolCalendar[] }>('GET', `/children/${id}/calendar`, undefined, n),
       ]);
-      setD({ child: c.child, receipts: r.receipts, bills: b.bills, issued: i.issued, notices: no.notices.slice(0, 5), calendars: cal.calendars }); setError('');
-    } catch (e) { setError((e as Error).message); }
+      if (seq !== loadSeq.current) return;
+      setD({ forId: id, child: c.child, receipts: r.receipts, bills: b.bills, issued: i.issued, notices: no.notices.slice(0, 5), calendars: cal.calendars }); setError('');
+    } catch (e) { if (seq === loadSeq.current) setError((e as Error).message); }
   }, [id, t]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
   const refresh = async () => { setRefreshing(true); await load(); setNonce((n) => n + 1); setRefreshing(false); };
@@ -60,7 +69,7 @@ export default function ChildScreen() {
   const title = section ? t(section) : (d ? nice(d.child.firstName) : '');
   const leaveMenu = () => setSection(null);
 
-  if (!d) {
+  if (!d || d.forId !== id) {
     return (
       <Screen title={title || t('loading')} menu back>
         {error ? <View style={{ padding: 16 }}><ErrorText error={error} /></View> : <Loading />}

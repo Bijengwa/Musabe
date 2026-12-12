@@ -6,7 +6,7 @@
 //   "many days" alert, SMS on/off. Kept by the Second Master or the Head Master.
 // - absence_alerts: one per child per day: what was sent, by app and SMS. If the roll call is corrected to present
 //   after the alert, the alert is withdrawn and the parent gets a short correction. Never deleted.
-const KINDS = "'given','issued','returned','receipt','report','calendar','support','discipline','holiday'";
+const KINDS = "'given','issued','returned','receipt','report','announce','calendar','support','discipline','holiday'";
 const check = async (knex, kinds, valid = true) => {
   await knex.raw('ALTER TABLE parent_notices DROP CONSTRAINT IF EXISTS parent_notices_chk');
   await knex.raw(`ALTER TABLE parent_notices ADD CONSTRAINT parent_notices_chk CHECK (kind IN (${kinds}))${valid ? '' : ' NOT VALID'}`);

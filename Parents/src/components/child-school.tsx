@@ -10,18 +10,21 @@ import { api, apiBase, type Attendance, type Fees, type HolidayPack, type Report
 import { fmtDate, tsh } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
-// Loads one page of the child; `key` changes reload it.
+// Loads one page of the child; `key` changes reload it. Data and errors are kept with the address they came
+// from, so picking another year or term never leaves the previous period on screen.
 function useLoad<T>(path: string) {
   const { t } = useSession();
-  const [d, setD] = useState<T | null>(null);
-  const [error, setError] = useState('');
+  const [got, setGot] = useState<{ path: string; d: T | null; error: string } | null>(null);
   const load = useCallback(() => {
     let live = true;
-    api<T>('GET', path, undefined, t('netError')).then((x) => { if (live) { setD(x); setError(''); } }).catch((e) => live && setError((e as Error).message));
+    api<T>('GET', path, undefined, t('netError'))
+      .then((x) => { if (live) setGot({ path, d: x, error: '' }); })
+      .catch((e) => { if (live) setGot({ path, d: null, error: (e as Error).message }); });
     return () => { live = false; };
   }, [path, t]);
   useEffect(load, [load]);
-  return { d, error };
+  const mine = got && got.path === path ? got : null;
+  return { d: mine ? mine.d : null, error: mine ? mine.error : '' };
 }
 
 const day = (lang: 'sw' | 'en', d: string) => fmtDate(lang, `${d.slice(0, 10)}T12:00:00`);
@@ -180,10 +183,12 @@ export function AttendanceTab({ childId }: { childId: number }) {
   const [pick, setPick] = useState<{ year: number; term: number } | null>(null);
   const { d, error } = useLoad<Attendance>(`/children/${childId}/attendance${pick ? `?year=${pick.year}&term=${pick.term}` : ''}`);
   if (!d) return error ? <ErrorText error={error} /> : <Loading />;
-  const opts = d.years.slice(0, 2).flatMap((y) => [2, 1].map((term) => ({ value: `${y}-${term}`, label: `${t('attTerm')} ${term} · ${y}` })));
+  // Year and term are picked apart, so both terms of every year offered can be opened.
+  const years = d.years.includes(d.year) ? d.years.slice(0, 3) : [d.year, ...d.years].slice(0, 3);
   return (
     <>
-      <Choice<string> value={`${d.year}-${d.term}`} onChange={(v) => { const [y, tm] = v.split('-').map(Number); setPick({ year: y, term: tm }); }} options={opts.slice(0, 3)} />
+      {years.length > 1 && <Choice<string> value={String(d.year)} onChange={(v) => setPick({ year: Number(v), term: d.term })} options={years.map((y) => ({ value: String(y), label: String(y) }))} />}
+      <Choice<string> value={String(d.term)} onChange={(v) => setPick({ year: d.year, term: Number(v) })} options={[1, 2].map((term) => ({ value: String(term), label: `${t('attTerm')} ${term}` }))} />
       {!d.days ? <Card><Empty icon="calendar">{t('attNone')}</Empty></Card> : (
         <>
           <Card>

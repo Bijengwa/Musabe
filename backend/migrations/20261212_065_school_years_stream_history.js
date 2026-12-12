@@ -28,16 +28,29 @@ exports.up = async (knex) => {
         END IF;
         RETURN NEW;
       END IF;
+      -- Dates are whole days and both ends count, so one day never belongs to two classes: the old class ends the
+      -- day before the move, and a class that was only opened today is corrected in place.
       IF OLD.class_id IS DISTINCT FROM NEW.class_id OR OLD.status IS DISTINCT FROM NEW.status THEN
-        UPDATE student_class_history SET to_date = d WHERE student_id = NEW.id AND to_date IS NULL;
         IF NEW.class_id IS NOT NULL AND NEW.status = 'active' THEN
-          INSERT INTO student_class_history (student_id, school_id, class_id, from_date) VALUES (NEW.id, NEW.school_id, NEW.class_id, d);
+          UPDATE student_class_history SET class_id = NEW.class_id, school_id = NEW.school_id
+            WHERE student_id = NEW.id AND to_date IS NULL AND from_date >= d;
+          IF NOT FOUND THEN
+            UPDATE student_class_history SET to_date = d - 1 WHERE student_id = NEW.id AND to_date IS NULL;
+            INSERT INTO student_class_history (student_id, school_id, class_id, from_date) VALUES (NEW.id, NEW.school_id, NEW.class_id, d);
+          END IF;
+        ELSE
+          UPDATE student_class_history SET to_date = GREATEST(from_date, d - 1) WHERE student_id = NEW.id AND to_date IS NULL;
         END IF;
       END IF;
       RETURN NEW;
     END $$ LANGUAGE plpgsql`);
+  // Old pupils: the day they joined their class was never kept. Pupils move class when a year closes, so today's class
+  // is dated from 1 January of the school's current year, or of the year the pupil was added if that is later.
   await knex.raw(`INSERT INTO student_class_history (student_id, school_id, class_id, from_date)
-    SELECT id, school_id, class_id, date_trunc('year', created_at)::date FROM students WHERE class_id IS NOT NULL AND status = 'active'`);
+    SELECT s.id, s.school_id, s.class_id,
+      make_date(GREATEST(extract(year from (s.created_at AT TIME ZONE 'Africa/Dar_es_Salaam'))::int,
+        COALESCE((SELECT max(y.year) FROM academic_years y WHERE y.school_id = s.school_id AND y.status = 'current'), 0)), 1, 1)
+    FROM students s WHERE s.class_id IS NOT NULL AND s.status = 'active'`);
   await knex.raw('CREATE TRIGGER students_class_history AFTER INSERT OR UPDATE OF class_id, status ON students FOR EACH ROW EXECUTE FUNCTION musabe_student_class_history()');
 
   // The year itself is academic_years (migration 062): planned, current, or closed. This migration adds the

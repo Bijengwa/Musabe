@@ -275,7 +275,7 @@ function drawItem(doc, n, row, fonts) {
   doc.x = left;
 }
 
-function pdfBuffer(rows, query) {
+function pdfBuffer(rows, query, truncated = false) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
@@ -300,7 +300,9 @@ function pdfBuffer(rows, query) {
       timeZone: 'Africa/Dar_es_Salaam', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
     })} (East Africa)`;
     const countLine = rows.length
-      ? `${rows.length} suggestion${rows.length === 1 ? '' : 's'}, grouped by role and numbered`
+      ? (truncated
+        ? `The newest ${rows.length} suggestions only (more match these filters), grouped by role and numbered`
+        : `${rows.length} suggestion${rows.length === 1 ? '' : 's'}, grouped by role and numbered`)
       : 'No suggestions match these filters.';
     drawBanner(doc, { generated, filters: filterLine(query), countLine }, fonts);
     if (!rows.length) {
@@ -335,8 +337,11 @@ router.post('/', async (req, res) => {
 });
 
 router.get('/export.pdf', requirePage('feedback'), async (req, res) => {
-  const rows = await applyFilters(baseQuery(), req.query).orderBy('f.created_at', 'asc').limit(1000);
-  const buf = await pdfBuffer(rows, req.query);
+  // The same newest 1,000 that the Suggestions page shows, then printed oldest first.
+  const newest = await applyFilters(baseQuery(), req.query).orderBy('f.created_at', 'desc').orderBy('f.id', 'desc').limit(1001);
+  const truncated = newest.length > 1000;
+  const rows = newest.slice(0, 1000).reverse();
+  const buf = await pdfBuffer(rows, req.query, truncated);
   res.set({
     'Content-Type': 'application/pdf',
     'Content-Disposition': `attachment; filename="${fileName(req.query)}"`,
