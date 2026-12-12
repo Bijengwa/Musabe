@@ -7,6 +7,7 @@
 const express = require('express');
 const db = require('../db');
 const { HttpError, audit } = require('../lib/util');
+const { checkFile } = require('../lib/uploads');
 const { requireAuth, requirePage } = require('../auth/session');
 const { sendExcel } = require('../lib/excel');
 const { uploadLimit } = require('../lib/guard');
@@ -167,14 +168,10 @@ router.post('/price-lists/:id/file', requirePage('suppliers', 'f'), uploadLimit,
   if (!p) throw new HttpError(404, 'Price list not found.');
   if (p.created_by !== req.user.id) throw new HttpError(403, 'Only the one who entered it adds the photo.');
   if (p.has) throw new HttpError(409, `${p.number} already has its photo. It is never replaced.`);
-  const buf = req.body;
-  if (!Buffer.isBuffer(buf) || !buf.length) throw new HttpError(400, 'Choose the photo or PDF.');
-  const mime = buf.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? 'image/jpeg'
-    : buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png'
-      : buf.subarray(0, 5).toString() === '%PDF-' ? 'application/pdf' : null;
-  if (!mime) throw new HttpError(400, 'Only a photo (JPEG, PNG) or a PDF.');
-  if (buf.length > 3000000) throw new HttpError(400, 'The file is too big (more than 3 MB).');
-  await db('price_lists').where({ id: p.id }).update({ photo: buf, photo_mime: mime });
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Choose the photo or PDF.');
+  // The real content is checked; a photo is saved again so only the picture is kept (src/lib/uploads.js).
+  const f = await checkFile(req.body, ['jpg', 'png', 'pdf'], 3000000);
+  await db('price_lists').where({ id: p.id }).update({ photo: f.data, photo_mime: f.mime });
   await audit(req, 'pricelist.file', `${p.number}: photo of the paper added`, { detail: { priceListId: p.id } });
   res.json({ ok: true });
 });
