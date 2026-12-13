@@ -12,6 +12,7 @@ import { api } from './api';
 
 let current: string | null = null;
 let pending: Promise<string | null> | null = null;
+let posting: Promise<unknown> | null = null;   // a POST /push-token that has been sent and not answered yet
 let round = 0;   // bumped at sign-out, so a registration that started before it never sends its address afterwards
 export const pushToken = () => current;
 
@@ -22,6 +23,9 @@ export async function pushTokenForSignOut(waitMs = 4000): Promise<string | null>
   const p = pending;
   round += 1;
   if (p) await Promise.race([p.catch(() => null), new Promise((r) => setTimeout(r, waitMs))]);
+  // A POST that was already sent is always waited for (the request gives up by itself after 20 seconds), so the
+  // logout reaches the server after the address was saved and turns it off; it never lands before the save.
+  if (posting) await posting.catch(() => null);
   const token = current;
   current = null;
   return token;
@@ -62,7 +66,9 @@ async function doRegister(mine: number): Promise<string | null> {
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId: projectId() });
     if (mine !== round) return null;   // signed out meanwhile
     current = data;                     // known before the POST, so a sign-out during it still turns it off
-    await api('POST', '/push-token', { token: data, platform: Platform.OS });
+    const post = api('POST', '/push-token', { token: data, platform: Platform.OS });
+    posting = post;
+    try { await post; } finally { if (posting === post) posting = null; }
     return data;
   } catch {
     return null;   // alerts are a help, never a reason to stop the app
