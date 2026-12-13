@@ -81,3 +81,34 @@ test('a bursar day with receipts but no money check shows up', { skip }, async (
   const m = c.json.checks.find((x) => x.key === 'money_unchecked');
   assert.ok(m.items.some((i) => i.ref === `money:${P.bursar.id}:${day}`));
 });
+
+test('fees owed with no reason or debt on the child show up; a DENI debt, an award or a refund explains them', { skip }, async () => {
+  const { unpaidWithoutReason } = require('../src/routes/fees');
+  const Y = 2026;   // a past-or-current calendar year, so the January part has started
+  const had = await db('academic_years').where({ school_id: school.id, status: 'current' }).first();
+  if (had) await db('academic_years').where({ id: had.id }).update({ year: Y });
+  else await db('academic_years').insert({ school_id: school.id, year: Y, status: 'current' });
+  const by = P.acc.id;
+  await db('fee_lines').insert([
+    { school_id: school.id, year: Y, term: 1, level: 'P4', residence: 'all', name: 'TUITION', amount: 300000, status: 'approved', created_by: by, approved_by: P.manager.id },
+    { school_id: school.id, year: Y, term: 3, level: 'P4', residence: 'all', name: 'TUITION JULY', amount: 200000, status: 'approved', created_by: by, approved_by: P.manager.id }]);
+  // In February only the January part is due; in December both parts are due.
+  const feb = await unpaidWithoutReason(school.id, `${Y}-02-10`);
+  assert.equal(feb.rows.find((r) => r.id === kid.id).owing, 300000);
+  const dec = await unpaidWithoutReason(school.id, `${Y}-12-10`);
+  assert.equal(dec.rows.find((r) => r.id === kid.id).owing, 500000);
+  // A DENI debt on the child's name explains it.
+  await db('fee_charges').insert({ school_id: school.id, student_id: kidDay.id, year: Y, term: 1, name: 'DENI 2025', amount: 50000, created_by: by });
+  const c = await as('acc', 'GET', `/api/intaudit/checks?school=${school.id}`);
+  const k = c.json.checks.find((x) => x.key === 'fees_unpaid');
+  assert.ok(k, 'the check is there');
+  assert.ok(k.items.some((i) => i.ref === `unpaid:${kid.id}:${Y}` && i.amount === 500000));
+  assert.ok(!k.items.some((i) => i.ref.startsWith(`unpaid:${kidDay.id}:`)), 'a DENI debt is a recorded debt');
+  // Paying what is due takes the child off the list; an asked scholarship also explains it.
+  await db('fee_awards').insert({ school_id: school.id, student_id: kid.id, student_name: kid.full_name, year: Y, kind: 'discount', percent_bp: 1000, reason: 'two children at the school', asked_by: by });
+  const after = await unpaidWithoutReason(school.id, `${Y}-12-10`);
+  assert.ok(!after.rows.some((r) => r.id === kid.id), 'a scholarship or discount asked is a reason');
+  // The Accountant can open a finding on it.
+  const o = await as('acc', 'POST', '/api/intaudit/findings', { check: 'fees_unpaid', ref: `unpaid:${kid.id}:${Y}`, title: kid.full_name, schoolId: school.id, note: 'ask the bursar why' });
+  assert.equal(o.status, 201, JSON.stringify(o.json));
+});

@@ -25,7 +25,7 @@ export default function IntAudit() {
     return Promise.all([api.get(`/intaudit/checks${q}`), api.get('/intaudit/findings')]).then(([a, b]) => { setC(a); setF(b); setError(''); }).catch((e) => setError(e.message));
   }, [school]);
   useEffect(() => { load(); }, [load]);
-  useLive(['finding', 'receipt', 'stock'], load);
+  useLive(['finding', 'receipt', 'stock', 'fees'], load);
   const total = c ? c.checks.reduce((s, x) => s + x.count, 0) : 0;
   return (
     <>
