@@ -94,7 +94,7 @@ function accountPart(f) {
   steps.push('Forgot your password: on the sign-in page press **Forgot password?** → type your phone, email or username → **Send request**. The administrator gives you a temporary password in person; sign in with it and choose your own.');
   steps.push('Notifications: click **Notifications** in the menu (under **Home**), or the bell at the top right. Tabs: **Inbox**, **Unread**, **Needs you** and **Done**. Opening one marks only that one as read; **Mark all as read** is its own button. Work waiting for you has **Open to approve**, **Open to sign**, **Open to check**…: it opens the paper, and you approve it there.');
   steps.push(`Ask for something new or report a problem: **Toa maoni** at the bottom of the menu, or ${badge} badge → **Toa maoni** → write a **Title** and a **Description** → **Send**.`);
-  steps.push(`This book: ${badge} badge → **My guide book**. Type in the search box (or press **/**) to find a step; **Contents** shows where you are. Press **Comment** under a part to tell the Super Admin what is wrong or not clear. **Download PDF** keeps it as a file; **Print** prints it.`);
+  steps.push(`This book: ${badge} badge → **My guide book**. Type in the search box (or press **/**) to find a step; **Contents** shows where you are. Press **Comment** under a part to write what is wrong or not clear (it is saved for the developers). **Download PDF** keeps it as a file; **Print** prints it.`);
   return { title: 'My account (everyone)', what: 'Your notifications, profile, signature and PIN, settings, password and this book.', todo, steps,
     tips: ['Never share your password or PIN. Nobody from the school will ask for it.'] };
 }

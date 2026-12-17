@@ -1,12 +1,13 @@
 /* My guide book (2026-12-08; search, comments and contents beside the book 2026-12-17): reads well on the screen,
    prints as a small A4 book on white paper. */
 .guide { display: flex; flex-direction: column; gap: 14px }
-.gd-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.gd-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none }
+.gd-tool { gap: 6px }
 .guide-pick { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; color: var(--muted) }
 .guide-pick select { min-width: 200px }
 
 /* Search: stays at the top while the book scrolls under it. */
-.gd-bar { position: sticky; top: calc(-1 * var(--cpt)); z-index: 5; display: flex; align-items: center; gap: 14px; margin: 0 calc(-1 * var(--cpad)); padding: 8px var(--cpad); background: var(--bg) }
+.gd-bar { position: sticky; top: calc(-1 * var(--cpt)); z-index: 5; display: flex; align-items: center; gap: 14px; margin: calc(-1 * var(--cpt) + 6px) calc(-1 * var(--cpad)) 0; padding: 8px var(--cpad); background: var(--bg) }
 .gd-search { flex: 1; max-width: 640px; display: flex; flex-direction: row; align-items: center; font-size: 14px; font-weight: 400; gap: 8px; height: 44px; padding: 0 10px 0 14px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--muted); transition: box-shadow .15s ease }
 .gd-search:focus-within { box-shadow: 0 0 0 2px var(--primary) }
 .gd-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; box-shadow: none; padding: 0; height: 100%; font-size: 15px; color: var(--ink) }
@@ -125,8 +126,11 @@
   .gd-found { display: none }
   .gd-search input { font-size: 16px } /* no zoom on phones */
   .gd-search kbd { display: none }
-  .gd-actions { width: 100% }
-  .gd-actions .btn.p { flex: 1 }
+  .gd-actions { gap: 6px }
+  .gd-tool { width: 44px; height: 44px; padding: 0; justify-content: center }
+  .gd-tool span, .gd-tocbtn span, .guide-pick > :not(select) { display: none }
+  .gd-tocbtn { width: 44px; height: 44px; padding: 0; justify-content: center }
+  .guide-pick select { min-width: 0; max-width: 34vw }
 
 }
 @media (prefers-reduced-motion: reduce) { .gd-cform, .gd-sheet, .gd-scrim { animation: none } .guide-page { transition: none } }

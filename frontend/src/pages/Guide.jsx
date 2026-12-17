@@ -55,13 +55,9 @@ export default function Guide() {
 
   return (
     <div className="guide">
-      <div className="no-print">
-        <PageHead title={d && !d.mine ? `Guide book: ${d.roleLabel}` : 'My guide book'}>
-          {d && <Actions d={d} role={role} user={user} setParams={setParams} />}
-        </PageHead>
-      </div>
+      <PageHead title={d && !d.mine ? `Guide book: ${d.roleLabel}` : 'My guide book'} />
       <ErrorBar error={error} onClose={() => setError('')} />
-      {!d || (role && d.role !== role) ? (!error && <BookSkeleton />) : <Book d={d} onSent={load} />}
+      {!d || (role && d.role !== role) ? (!error && <BookSkeleton />) : <Book d={d} onSent={load} tools={<Actions d={d} role={role} user={user} setParams={setParams} />} />}
     </div>
   );
 }
@@ -85,14 +81,14 @@ function Actions({ d, role, user, setParams }) {
   return (
     <div className="gd-actions">
       {d.roles.length > 0 && (
-        <label className="guide-pick">Role
+        <label className="guide-pick"><span>Role</span>
           <select value={d.role} onChange={(e) => setParams(e.target.value === user.role ? {} : { role: e.target.value })}>
             {d.roles.map((r) => <option key={r.key} value={r.key}>{r.label}{r.key === user.role ? ' (mine)' : ''}</option>)}
           </select>
         </label>)}
-      <button className="btn" onClick={() => window.print()} title="Print this book"><Icon name="file" /> Print</button>
-      <button className="btn p" onClick={download} disabled={busy} aria-busy={busy}>
-        <Icon name="down" /> {busy ? 'Preparing the PDF…' : 'Download PDF'}
+      <button className="btn gd-tool" onClick={() => window.print()} title="Print this book" aria-label="Print"><Icon name="file" /><span>Print</span></button>
+      <button className="btn p gd-tool" onClick={download} disabled={busy} aria-busy={busy} title="Download this book as a PDF" aria-label={busy ? 'Preparing the PDF' : 'Download PDF'}>
+        <Icon name="down" /><span>{busy ? 'Preparing the PDF…' : 'Download PDF'}</span>
       </button>
     </div>
   );
@@ -114,7 +110,7 @@ function BookSkeleton() {
 }
 
 // ---------- The book ----------
-function Book({ d, onSent }) {
+function Book({ d, onSent, tools }) {
   const { hash } = useLocation();
   const [q, setQ] = useState('');
   const [drawer, setDrawer] = useState(false);
@@ -178,7 +174,7 @@ function Book({ d, onSent }) {
   return (
     <>
       <div className="gd-bar no-print" role="search">
-        <button type="button" className="btn gd-tocbtn" onClick={() => setDrawer(true)} aria-expanded={drawer}><Icon name="list" /> Contents</button>
+        <button type="button" className="btn gd-tocbtn" onClick={() => setDrawer(true)} aria-expanded={drawer} aria-label="Contents" title="Contents"><Icon name="list" /><span>Contents</span></button>
         <label className="gd-search">
           <Icon name="search" />
           <input ref={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your guide book, e.g. receipt, password, approve"
@@ -187,6 +183,7 @@ function Book({ d, onSent }) {
             : <kbd title="Press / to search">/</kbd>}
         </label>
         <span className="gd-found" aria-live="polite">{words.length ? (found ? `${found} ${found === 1 ? 'part' : 'parts'} found` : 'Nothing found') : ''}</span>
+        {tools}
       </div>
 
       <div className="gd-layout">

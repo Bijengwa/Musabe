@@ -131,7 +131,8 @@ function guidePdf(book, out) {
     doc.moveDown(1);
   };
 
-  doc.addPage();
+  // A new page for the work, unless the contents already ran onto a second page (then go on below it).
+  if (doc.bufferedPageRange().count > 1) { doc.moveDown(2); room(180); } else doc.addPage();
   heading('Your work');
   ticks('Every day', book.daily);
   ticks('Every week, month or term', book.weekly);
