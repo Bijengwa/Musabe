@@ -223,7 +223,7 @@ function useSlidePage(ref, mini) {
     if (ref.current) from.current = ref.current.getBoundingClientRect().left; // where the page is now, mid-glide included
     setPhase(p);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setPhase(''), 420);
+    timer.current = setTimeout(() => setPhase(''), 330); // the menu's width change ends at 320ms (index.css)
   };
   return { phase, start };
 }

@@ -182,20 +182,26 @@ a { color: inherit }
 @media (min-width: 901px) {
   .app.mini { grid-template-columns: 72px minmax(0, 1fr) }
   .app.mini .side { width: 72px }
-  /* Icons, logo and photo stay where they are in both sizes (centred on the 72px rail), so nothing jumps sideways. */
-  .app.mini .brand { padding-inline: 15px }
-  .app.mini .brand > div:not(.crest), .app.mini .who > div, .app.mini .who > .ic, .app.mini .navg h4, .app.mini .nav > span, .app.mini .sidefoot span { display: none }
-  .app.mini .who { margin: 0 10px 10px; padding: 8px 11px; background: none }
-  .app.mini .navg { padding: 4px 10px }
-  .app.mini .navg.shut .navl { grid-template-rows: 1fr }
-  .app.mini .navg.shut .navl > div { opacity: 1; visibility: visible }
-  .app.mini .navg + .navg { border-top: 1px solid var(--side-line) }
-  .app.mini .nav, .app.mini .nav.subnav { padding: 10px 0 10px 17px }
-  .app.mini .sidefoot { padding: 12px 10px }
-  .app.mini .sidefoot button { justify-content: flex-start; padding-left: 16px }
-  /* While it opens, the words fade in as the menu grows; while it closes, the list settles with a short fade. */
-  .app.side-opening .side :is(.brand > div, .who > div, .who > .ic, .navg h4, .nav > span, .nav .vo, .sidefoot span, .roleswitch) { animation: side-words .3s cubic-bezier(.32, .72, 0, 1) .05s both }
-  .app.side-closing .sidenav { animation: side-settle .26s ease-out both }
+  /* Like a door (2026-12-17): while it closes, the full menu stays as it is and the moving edge covers it; the small
+     icon layout only takes over once the edge has stopped. While it opens, the edge uncovers the full menu.
+     Icons sit at the same place in both layouts, so nothing jumps sideways. */
+  .app.mini:not(.side-closing) .brand { padding-inline: 15px }
+  .app.mini:not(.side-closing) :is(.brand > div:not(.crest), .who > div, .who > .ic, .navg h4, .nav > span, .sidefoot span, .roleswitch) { display: none }
+  .app.mini:not(.side-closing) .who { margin: 0 10px 10px; padding: 8px 11px; background: none }
+  .app.mini:not(.side-closing) .navg { padding: 4px 10px }
+  .app.mini:not(.side-closing) .navg.shut .navl { grid-template-rows: 1fr }
+  .app.mini:not(.side-closing) .navg.shut .navl > div { opacity: 1; visibility: visible }
+  .app.mini:not(.side-closing) .navg + .navg { border-top: 1px solid var(--side-line) }
+  .app.mini:not(.side-closing) .nav, .app.mini:not(.side-closing) .nav.subnav { padding: 10px 0 10px 17px }
+  .app.mini:not(.side-closing) .nav.subnav { padding-left: 18px }
+  .app.mini:not(.side-closing) .sidefoot { padding: 12px 10px }
+  .app.mini:not(.side-closing) .sidefoot button { justify-content: flex-start; padding-left: 16px }
+  /* Groups do not slide while the layouts swap; the list settles with a short fade once the door is shut. */
+  .app.mini:not(.side-closing) .navl, .app.side-opening .navl, .app.mini .navl > div, .app.side-opening .navl > div { transition: none }
+  .app.mini:not(.side-closing) .sidenav { animation: side-settle .2s ease-out both }
+  .nav { padding-left: 17px }
+  /* The full menu keeps its full width while the edge moves, so it is covered or uncovered, never squeezed. */
+  .app:not(.mini) .side > *, .app.side-closing .side > * { min-width: 251px }
 }
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr }
@@ -669,7 +675,6 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0 }
 /* Student page and the Students sidebar group */
 .nav.subnav { padding-left: 22px; font-size: 13px }
 .nav.subnav .ic { width: 16px; height: 16px }
-.app.mini .nav.subnav { padding-left: 18px }
 .crumbs { font-size: 13px }
 .crumbs a { color: var(--primary); text-decoration: none; font-weight: 500 }
 .stuhead { display: flex; gap: 16px; align-items: center; flex-wrap: wrap }
@@ -862,7 +867,6 @@ th.ck, td.ck { width: 34px; text-align: center } th.ck input, td.ck input { widt
 /* "Working as" (one person, many roles) */
 .roleswitch { display: flex; flex-direction: column; gap: 3px; margin: -4px 12px 10px; font-size: 11px; color: var(--side-ink, inherit); text-transform: uppercase; letter-spacing: .04em }
 .roleswitch select { font-size: 13px; text-transform: none; letter-spacing: 0; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink) }
-.app.mini .roleswitch { display: none }
 
 /* Admission interviews (2026-11-20) */
 .warnnote.info { background: var(--primary-soft) } .warnnote.info .ic { color: var(--primary) }
@@ -1034,5 +1038,4 @@ input[type="file"]::file-selector-button:active { transform: translateY(1px) }
 
 /* The skeleton row at the end of a long table while the next rows are drawn (components/moreRows.jsx). */
 .morerow td { pointer-events: none }
-@keyframes side-words { from { opacity: 0; transform: translateX(-6px) } to { opacity: 1; transform: none } }
 @keyframes side-settle { from { opacity: .55 } to { opacity: 1 } }
