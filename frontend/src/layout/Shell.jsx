@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
+import QuietLink from '../components/quietLink';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { ALL_PAGES, MY_PAGES, navAccess, navFor } from '../nav';
@@ -32,7 +33,7 @@ export default function Shell() {
   const [scope, setScope] = useScope();
   const oneSchool = pathname.startsWith('/school-year');   // a calendar belongs to one school, so "All schools" is not offered there
 
-  // Close the drawer when a page is picked (see NavLink onClick), the screen grows, or Esc is pressed.
+  // Close the drawer when a page is picked (see the menu links' onClick), the screen grows, or Esc is pressed.
   useEffect(() => {
     const onResize = () => { if (!isPhone()) setOpen(false); };
     const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
@@ -77,18 +78,18 @@ export default function Shell() {
           <div><b>Musabe Schools</b><span>{user.school ? user.school.shortName : 'Administration'}</span></div>
           <button className="close" onClick={() => setOpen(false)} aria-label="Close menu"><Icon name="x" /></button>
         </div>
-        <NavLink to="/profile" className={({ isActive }) => `who${isActive ? ' on' : ''}`} title="My profile" onClick={() => setOpen(false)}>
+        <QuietLink to="/profile" className={({ isActive }) => `who${isActive ? ' on' : ''}`} title="My profile" onClick={() => setOpen(false)}>
           <Avatar name={user.fullName} size="sm" />
           <div><b>{user.fullName}</b><span>{user.roleLabel}</span></div>
           <Icon name="chev" />
-        </NavLink>
+        </QuietLink>
         <RoleSwitch onDone={() => setOpen(false)} />
         <nav className="sidenav">
         <Menu pages={me.pages} role={user.role} activeKey={activeKey} onPick={() => setOpen(false)} />
         </nav>
         <div className="sidefoot">
           <button type="button" data-tip="Toa maoni · Suggest" onClick={() => { setOpen(false); setSuggest(true); }}><Icon name="chat" /><span>Toa maoni</span></button>
-          <NavLink to="/settings" data-tip="Settings" onClick={() => setOpen(false)} className={({ isActive }) => `nav${isActive ? ' on' : ''}`}><Icon name="gear" /><span>Settings</span></NavLink>
+          <QuietLink to="/settings" data-tip="Settings" onClick={() => setOpen(false)} className={({ isActive }) => `nav${isActive ? ' on' : ''}`}><Icon name="gear" /><span>Settings</span></QuietLink>
         </div>
       </aside>
       <div className="main" ref={mainRef}>
@@ -142,10 +143,10 @@ function Menu({ pages, role, activeKey, onPick }) {
       {g.group && <h4><button type="button" aria-expanded={isOpen(g)} onClick={() => flip(g)}><span>{g.group}</span><Icon name="chev" /></button></h4>}
       <div className="navl"><div>
         {g.items.map((i) => (
-          <NavLink key={i.key} to={i.path} end={i.path === '/'} data-tip={i.label} onClick={onPick} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
+          <QuietLink key={i.key} to={i.path} end={i.path === '/'} data-tip={i.label} onClick={onPick} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
             <Icon name={i.icon} /><span>{i.label}</span>
             {navAccess(pages, i, role) === 'v' && <span className="vo">view</span>}
-          </NavLink>
+          </QuietLink>
         ))}
       </div></div>
     </div>
@@ -197,9 +198,9 @@ function UserMenu({ onSuggest }) {
       {open && (
         <div className="udrop" role="menu">
           <div className="uhead"><Avatar name={user.fullName} /><div><b>{user.fullName}</b><span>{user.roleLabel}</span><span>@{user.username}</span></div></div>
-          <Link role="menuitem" to="/profile" onClick={() => setOpen(false)}><Icon name="user" /> My profile</Link>
-          <Link role="menuitem" to="/settings" onClick={() => setOpen(false)}><Icon name="gear" /> Settings</Link>
-          <Link role="menuitem" to="/guide" onClick={() => setOpen(false)}><Icon name="book" /> My guide book</Link>
+          <QuietLink role="menuitem" to="/profile" onClick={() => setOpen(false)}><Icon name="user" /> My profile</QuietLink>
+          <QuietLink role="menuitem" to="/settings" onClick={() => setOpen(false)}><Icon name="gear" /> Settings</QuietLink>
+          <QuietLink role="menuitem" to="/guide" onClick={() => setOpen(false)}><Icon name="book" /> My guide book</QuietLink>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onSuggest(); }}><Icon name="chat" /> Toa maoni</button>
         </div>
       )}

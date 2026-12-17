@@ -458,8 +458,8 @@ input:disabled, select:disabled { background: var(--soft) }
 .uhead > div { min-width: 0 }
 .uhead > div > b, .uhead > div > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .uhead > div > span { font-size: 12.5px; color: var(--muted) }
-.udrop > a, .udrop > button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; background: none; border: 0; text-align: left; font-size: 13.5px }
-.udrop > a:hover, .udrop > button:hover { background: var(--soft) }
+.udrop > a, .udrop > [role="link"], .udrop > button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; background: none; border: 0; text-align: left; font-size: 13.5px }
+.udrop > a:hover, .udrop > [role="link"]:hover, .udrop > button:hover { background: var(--soft) }
 .udrop .uout { color: var(--bad); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px }
 .utheme { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 4px; margin: 4px 0 0; border-top: 1px solid var(--line) }
 .utheme button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 1px solid transparent; background: var(--soft); border-radius: 8px; padding: 7px 4px; font-size: 11.5px; color: var(--muted) }
@@ -1099,3 +1099,7 @@ input[type="file"]::file-selector-button:active { transform: translateY(1px) }
 .morerow td { pointer-events: none }
 @keyframes side-settle { from { opacity: .55 } to { opacity: 1 } }
 @media print { .ph1 h1.pagetitle { display: block !important } .ph1.bare { display: flex !important } }
+
+/* Menu links are QuietLink spans (no address preview), so they need the hand pointer a real link has. */
+[role="link"] { cursor: pointer }
+[role="link"]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
