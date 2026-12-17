@@ -38,7 +38,16 @@ export default function Shell() {
 
   const mainRef = useRef(null);
   const slide = useSlidePage(mainRef, mini);
+  // Closed panel: the page name shows in a bubble next to the icon under the pointer.
+  const [tip, setTip] = useState(null);
+  const tipAt = (el) => {
+    const t = mini && !isPhone() && el.closest?.('[data-tip]');
+    if (!t) { setTip(null); return; }
+    const r = t.getBoundingClientRect();
+    setTip((o) => (o && o.text === t.dataset.tip && o.y === r.top + r.height / 2 ? o : { text: t.dataset.tip, y: r.top + r.height / 2 }));
+  };
   const toggle = () => {
+    setTip(null);
     if (isPhone()) { setOpen((o) => !o); return; }
     slide.start(mini ? 'opening' : 'closing');
     setMini((m) => { try { localStorage.setItem('musabe-side-mini', m ? '' : '1'); } catch { /* ignore */ } return !m; });
@@ -53,7 +62,8 @@ export default function Shell() {
   return (
     <div className={`app${open ? ' open' : ''}${mini ? ' mini' : ''}${slide.phase ? ` side-${slide.phase}` : ''}`}>
       <div className="scrim" onClick={() => setOpen(false)} />
-      <aside className="side" aria-label="Main menu">
+      <button type="button" className="sidetoggle" onClick={toggle} aria-label={mini ? 'Open the menu' : 'Close the menu'} aria-expanded={!mini}><Icon name="chev" /></button>
+      <aside className="side" aria-label="Main menu" onPointerOver={(e) => tipAt(e.target)} onPointerLeave={() => setTip(null)}>
         <div className="brand">
           <img className="logo" src="/musabe-logo.png" alt="Musabe Schools" />
           <div><b>Musabe Schools</b><span>{user.school ? user.school.shortName : 'Administration'}</span></div>
@@ -69,8 +79,8 @@ export default function Shell() {
         <Menu pages={me.pages} role={user.role} activeKey={activeKey} onPick={() => setOpen(false)} />
         </nav>
         <div className="sidefoot">
-          <button type="button" title="Toa maoni · Suggest" onClick={() => { setOpen(false); setSuggest(true); }}><Icon name="chat" /><span>Toa maoni</span></button>
-          <NavLink to="/settings" title="Settings" onClick={() => setOpen(false)} className={({ isActive }) => `nav${isActive ? ' on' : ''}`}><Icon name="gear" /><span>Settings</span></NavLink>
+          <button type="button" data-tip="Toa maoni · Suggest" onClick={() => { setOpen(false); setSuggest(true); }}><Icon name="chat" /><span>Toa maoni</span></button>
+          <NavLink to="/settings" data-tip="Settings" onClick={() => setOpen(false)} className={({ isActive }) => `nav${isActive ? ' on' : ''}`}><Icon name="gear" /><span>Settings</span></NavLink>
         </div>
       </aside>
       <div className="main" ref={mainRef}>
@@ -103,6 +113,7 @@ export default function Shell() {
         </main>
         <Shortcuts />
       </div>
+      {tip && <div className="sidetip" style={{ top: tip.y }} role="tooltip">{tip.text}</div>}
       {suggest && <Suggest screen={current ? `${current.label} · ${pathname}` : pathname} onClose={() => setSuggest(false)} />}
     </div>
   );
@@ -122,7 +133,7 @@ function Menu({ pages, role, activeKey, onPick }) {
       {g.group && <h4><button type="button" aria-expanded={isOpen(g)} onClick={() => flip(g)}><span>{g.group}</span><Icon name="chev" /></button></h4>}
       <div className="navl"><div>
         {g.items.map((i) => (
-          <NavLink key={i.key} to={i.path} end={i.path === '/'} title={i.label} onClick={onPick} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
+          <NavLink key={i.key} to={i.path} end={i.path === '/'} data-tip={i.label} onClick={onPick} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
             <Icon name={i.icon} /><span>{i.label}</span>
             {navAccess(pages, i, role) === 'v' && <span className="vo">view</span>}
           </NavLink>
