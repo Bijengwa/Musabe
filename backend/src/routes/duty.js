@@ -297,9 +297,10 @@ router.put('/reports', requirePage('duty'), async (req, res) => {
   if (!Object.keys(fields).length) throw new HttpError(400, 'Write at least one part of the report.');
   const have = await db('duty_reports').where({ school_id: schoolId, day, written_by: req.user.id }).first();
   if (have?.seen_at) throw new HttpError(409, 'This report was already read by the Second Master. It cannot be changed.');
+  let reportId = have?.id;
   if (have) await db('duty_reports').where({ id: have.id }).update({ fields: JSON.stringify(fields), updated_at: db.fn.now() });
-  else await db('duty_reports').insert({ school_id: schoolId, day, written_by: req.user.id, fields: JSON.stringify(fields) });
-  await audit(req, have ? 'duty.report_edit' : 'duty.report', `Duty report ${day}`, { schoolId });
+  else [{ id: reportId }] = await db('duty_reports').insert({ school_id: schoolId, day, written_by: req.user.id, fields: JSON.stringify(fields) }).returning('id');
+  await audit(req, have ? 'duty.report_edit' : 'duty.report', `Duty report ${day}`, { schoolId, detail: { reportId } });
   publish({ topics: ['duty'], schoolId });
   res.json({ ok: true });
 });

@@ -4,6 +4,8 @@
 export const NAV = [
   { id: 'home', group: '', items: [
     { key: 'home', label: 'Home', icon: 'home', path: '/', ready: true },
+    // Every role (2026-12-17). It replaced the "Activity" item: leaders find the full record in its "All activity" tab.
+    { key: 'notifications', label: 'Notifications', icon: 'bell', path: '/notifications', ready: true, always: true },
   ] },
   { id: 'teaching', group: 'Teaching & exams', items: [
     { key: 'teaching', label: 'My teaching', icon: 'pen', path: '/teaching', ready: true },
@@ -82,7 +84,6 @@ export const NAV = [
     { key: 'schools', label: 'Schools', icon: 'building', path: '/schools', ready: true },
     { key: 'staff', label: 'Staff accounts', icon: 'key', path: '/staff', ready: true },
     { key: 'reports', label: 'Reports', icon: 'file', path: '/reports', ready: true },
-    { key: 'audit', label: 'Activity', icon: 'list', path: '/audit', ready: true },
     { key: 'feedback', label: 'Suggestions', icon: 'chat', path: '/feedback', ready: true },
   ] },
 ];
@@ -115,6 +116,7 @@ export const ALL_PAGES = NAV.flatMap((g) => g.items);
 // Can this person see a sidebar item? (me.pages comes from the server)
 export const navAccess = (pages, i, role) => {
   if (i.hideFor?.includes(role)) return null;
+  if (i.always) return 'f';
   const a = pages[i.perm || i.key];
   if (a && i.editPerm) return pages[i.editPerm] === 'f' ? 'f' : 'v';   // e.g. Classes: everyone looks, only the Academic Master changes them
   return a && (i.level !== 'f' || a === 'f') ? a : null;

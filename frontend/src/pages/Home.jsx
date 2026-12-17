@@ -127,7 +127,7 @@ function AccountsHome() {
         )}
       </div>
 
-      <Panel title="Recent activity" flush right={<Link className="btn sm" to="/audit">Full audit log</Link>}>
+      <Panel title="Recent activity" flush right={<Link className="btn sm" to="/notifications?tab=activity">All activity</Link>}>
         {audit.length ? <div className="list">{audit.map((a) => (
           <div className="li" key={a.id}><div className="grow"><b className="fw5">{a.summary}</b><span>{a.by || 'System'}{a.byRole ? ` · ${a.byRole}` : ''} · {fmtWhen(a.at)}</span></div>
             {a.schoolShort && <span className="pill">{a.schoolShort}</span>}</div>

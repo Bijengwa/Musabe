@@ -1,5 +1,7 @@
 // The Assistant Director comments on a school's calendar: one day, one month, or the whole year.
 // The school's writers read them and mark them as done. A comment changes nothing on the calendar or its approval.
+// Replies (2026-12-17): the school (Head Master, School Admin) and the Assistant Director answer a comment, from the
+// calendar or straight from the notification. A reply belongs to its comment (reply_to) and is about the same day or month.
 const express = require('express');
 const db = require('../db');
 const { HttpError, audit } = require('../lib/util');
@@ -24,7 +26,7 @@ router.get('/comments', requirePage('calendar'), async (req, res) => {
   const school = schoolOf(req.user, req.query.school);
   const rows = await db('school_calendar_comments as c').join('users as u', 'u.id', 'c.created_by').leftJoin('users as d', 'd.id', 'c.done_by')
     .where({ 'c.school_id': school, 'c.year': yearIn(req.query.year) }).orderBy('c.id')
-    .select('c.id', 'c.scope', D('c.day', 'day'), 'c.month', 'c.body', 'c.created_by', 'u.full_name as by', 'c.created_at as at', 'd.full_name as doneBy', 'c.done_at as doneAt');
+    .select('c.id', 'c.reply_to as replyTo', 'c.scope', D('c.day', 'day'), 'c.month', 'c.body', 'c.created_by', 'u.full_name as by', 'c.created_at as at', 'd.full_name as doneBy', 'c.done_at as doneAt');
   res.json({ comments: rows.map(({ created_by: by, ...c }) => ({ ...c, mine: by === req.user.id })) });
 });
 
@@ -49,6 +51,22 @@ router.post('/comments', requirePage('calendar'), async (req, res) => {
   const [{ id }] = await db('school_calendar_comments').insert({ school_id: school, year, scope, day, month, body, created_by: req.user.id }).returning('id');
   await audit(req, 'calendar.comment', `Comment on the school calendar, ${about}: ${body.slice(0, 160)}`, { schoolId: school, detail: { year, commentId: id } });
   live(school);
+  res.status(201).json({ id });
+});
+
+// A reply to a comment: by the school's writers (own school) or the Assistant Director. The writer of the comment is told.
+router.post('/comments/:id/reply', requirePage('calendar'), async (req, res) => {
+  const writer = WRITERS.includes(req.user.role);
+  if (!writer && req.user.role !== APPROVER) throw new HttpError(403, 'The school and the Assistant Director answer calendar comments.');
+  const c = await commentOf(req.params.id, writer ? req.user.school_id || -1 : null);
+  const root = c.reply_to ? await commentOf(c.reply_to) : c;
+  const body = String(req.body?.body ?? '').trim();
+  if (body.length < 2 || body.length > 1000) throw new HttpError(400, 'Write the reply (2 to 1000 letters).');
+  const [{ id }] = await db('school_calendar_comments').insert({ school_id: root.school_id, year: root.year, scope: root.scope, day: root.day, month: root.month,
+    body, reply_to: root.id, created_by: req.user.id }).returning('id');
+  await audit(req, 'calendar.reply', `Reply on a calendar comment: ${body.slice(0, 160)}`,
+    { schoolId: root.school_id, detail: { year: root.year, commentId: id, replyTo: root.id, userId: c.created_by } });
+  live(root.school_id);
   res.status(201).json({ id });
 });
 

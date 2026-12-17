@@ -19,7 +19,7 @@ const GROUPS = [
 
 const pages = {
   home: { title: 'Home', what: 'Your start page: the work waiting for you and your own numbers.',
-    steps: ['The "To do" box lists only the work waiting for you. Click a line to go straight there.', 'Below it are the numbers of your own work (today, this week).', 'The bell (top right) shows your notifications. A sound plays when something new comes; switch it in Settings.'] },
+    steps: ['The "To do" box lists only the work waiting for you. Click a line to go straight there.', 'Below it are the numbers of your own work (today, this week).', 'The bell (top right) shows your newest notifications. A sound plays when something new comes; switch it in Settings.'] },
 
   schools: { title: 'Schools', what: 'The schools of Musabe and their receipt details.',
     steps: ['Add a school or open one to change it.', 'Write the receipt book header and the "For :" line exactly as on the paper book.', 'The next receipt number can only go up, never down.'] },
@@ -160,20 +160,20 @@ const pages = {
 
   reports: { title: 'Reports', what: 'Download reports of your own work.',
     steps: ['Choose a report and the dates, then download Excel.'] },
-  audit: { title: 'Activity', what: 'The full record of what happened in your area.',
-    steps: ['Filter by area, role, dates and words. Nobody can change it.'] },
+  audit: { title: 'All activity', what: 'The full record of what happened in your area. It is the "All activity" tab of Notifications.',
+    steps: ['Open Notifications, then the "All activity" tab.', 'Filter by area, role, dates and words. Nobody can change it. Download it to Excel.'] },
   feedback: { title: 'Suggestions', what: 'What people ask to be done in the apps. Only the Super Admin sees this page.',
     steps: ['Filter by role, app, status or date. For example, choose the role Subject Teacher.', 'Read each suggestion: who wrote it, the role, the school, the app, the screen, the date, the category and the priority.', 'Change the status: New, Planned, In progress, Done or Rejected.', 'Download PDF. It uses the same filters, grouped by role and numbered, to hand to the developer.'] },
 };
 
-const ALWAYS = { title: 'My account (everyone)', what: 'Your profile, settings and payslips.',
-  steps: ['My profile (click your name): see your details, edit your phone and email, draw your signature and choose your signing PIN (needed to sign papers).', 'Settings: light or dark look, text size, sound, change password, sign out other devices.', 'My payslips (on My profile, for staff on the payroll): your payslip of each approved month.', 'Forgot password: press "Forgot password" on the sign-in page; the administrator gives you a temporary password.', 'My guide book (account menu, top right): this book, for your role.'],
+const ALWAYS = { title: 'My account (everyone)', what: 'Your notifications, profile, settings and payslips.',
+  steps: ['Notifications (menu, under Home, and the bell at the top): what needs you and what happened in your work. Each type has its own icon and colour. Opening one marks only that one as read; "Mark all as read" is its own button.', 'Tabs: Inbox, Unread, Needs you (work waiting for you) and Done. The x on a notification (Ignore) moves it to Done; you can bring it back.', 'Some notifications have buttons: Reply to a calendar comment or a duty report, Mark as read, Mark as done, Say no to a parent\'s request. What you do there moves it to Done.', 'My profile (click your name): see your details, edit your phone and email, draw your signature and choose your signing PIN (needed to sign papers).', 'Settings: light or dark look, text size, sound, change password, sign out other devices.', 'My payslips (on My profile, for staff on the payroll): your payslip of each approved month.', 'Forgot password: press "Forgot password" on the sign-in page; the administrator gives you a temporary password.', 'My guide book (account menu, top right): this book, for your role.'],
   tips: ['Never share your password or PIN. Nobody from the school will ask for it.'] };
 
 // Each role: who it is in a sentence, and the work of a normal day and week.
 const roles = {
   super: { intro: 'You run the system for all schools: schools, accounts, the school year and settings.',
-    daily: ['Make or switch off staff accounts when people join or leave.', 'Reset a password for someone who forgot it (give the temporary password face to face).', 'Create the next school year early, for all schools.', 'Look at Activity when something seems wrong.'] },
+    daily: ['Make or switch off staff accounts when people join or leave.', 'Reset a password for someone who forgot it (give the temporary password face to face).', 'Create the next school year early, for all schools.', 'Look at Notifications → All activity when something seems wrong.'] },
   director: { intro: 'You lead Musabe. You see everything; you approve the fee structure and work agreements.',
     daily: ['Look at the To do box on Home.', 'Approve the fee structure when the Finance Manager sends it.', 'Follow money in (Sales dashboard, Fees) and the internal audit findings.', 'Look at the schools\' academic progress and discipline.'] },
   adirector: { intro: 'You watch the academic side of all schools and approve each school calendar.',
