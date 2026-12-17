@@ -67,7 +67,7 @@ const pages = {
     steps: ['The Assistant Accountant enters the agreement signed by the Director and the contractor (work, place, dates, amount) and adds a photo or PDF of the signed paper.', 'Each instalment: date, amount, who received it and the voucher number. The balance (salio) is shown.', 'The Accountant checks it (Imekaguliwa na).'],
     tips: ['Nobody can pay more than agreed.'] },
   intaudit: { title: 'Internal audit', what: 'The system checks its own records and lists what looks wrong or late.',
-    steps: ['Open a finding: money not checked, shortages, payments not confirmed, gaps in receipt numbers, goods bought without a receipt, one person on both sides of a control…', 'Add notes while you look into it.', 'Close it with a written reason. Nothing is deleted.'] },
+    steps: ['Open a finding: money not checked, shortages, payments not confirmed, fees owed with no reason or debt on the child\'s name, gaps in receipt numbers, goods bought without a receipt, one person on both sides of a control…', 'Add notes while you look into it.', 'Close it with a written reason. Nothing is deleted.'] },
 
   items: { title: 'Items & prices', what: 'What the schools sell and the price at each school.',
     steps: ['Create items and set the price per school (boys and girls price).', 'Stop or start selling an item.', 'Upload prices from Excel: check the review page, then approve.'] },

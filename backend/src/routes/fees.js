@@ -160,6 +160,46 @@ function figures(lines, st, paidGross, ex) {
   return { due, charges, off, net: due - off, paid, refunded: ref.paid, held: ref.held, balance: due - off - paid };
 }
 
+// ---------- Unpaid fees with no reason (internal audit, 2026-12-13) ----------
+// For the Accountant's internal audit. A student is listed when, in the school's current year:
+//  1. the parent owes money that is already due: the fee lines and this child's charges whose part of the year has
+//     started (January, April, July, September; "whole year" is due in January), less the scholarships and discounts
+//     for those parts, less what was paid (less refunds paid out); and
+//  2. nothing on the child's name explains it: no DENI amount (a debt) for that year, no scholarship or discount asked or
+//     approved, and no refund asked, approved or paid (each refund has a written reason).
+// The rule is kept here, beside the fee sums, so the audit and the Finance Office always count the same way.
+const partStarted = (term, year, day) => {
+  const y = Number(day.slice(0, 4)), m = Number(day.slice(5, 7));
+  return year < y || (year === y && m >= (PART_MONTH[term] ?? 1));
+};
+async function unpaidWithoutReason(schoolId, day = today()) {
+  const year = await yearOrCurrent(db, schoolId).catch(() => null);
+  if (!year) return { year: null, rows: [] };
+  const [lines, sts, paid, ex, reasons] = await Promise.all([dueFor(db, schoolId, year), studentsOf(null, schoolId),
+    db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid')), extrasFor(db, schoolId, year),
+    db.raw(`SELECT student_id FROM fee_charges WHERE school_id = ? AND year = ? AND status = 'active' AND name LIKE 'DENI%'
+      UNION SELECT student_id FROM fee_awards WHERE school_id = ? AND year = ? AND status IN ('asked', 'approved')
+      UNION SELECT student_id FROM fee_refunds WHERE school_id = ? AND year = ? AND status IN ('asked', 'approved', 'paid')`, [schoolId, year, schoolId, year, schoolId, year])]);
+  const P = Object.fromEntries(paid.map((p) => [p.student_id, p.paid]));
+  const why = new Set(reasons.rows.map((r) => r.student_id));
+  const started = (x) => partStarted(x.term, year, day);
+  const rows = [];
+  for (const s of sts) {
+    if (why.has(s.id)) continue;
+    const f = figures(lines, s, P[s.id] || 0, ex);
+    if (f.balance <= 0) continue;
+    const mine = [...lines.filter((l) => applies(l, s)), ...(ex.C?.[s.id] || [])];
+    const dueNow = mine.filter(started).reduce((t, x) => t + x.amount, 0);
+    const offNow = f.due ? Math.round((f.off * dueNow) / f.due) : 0;
+    const owing = Math.min(f.balance, dueNow - offNow - f.paid);
+    if (owing <= 0) continue;
+    rows.push({ id: s.id, admissionNo: s.admission_no, name: s.full_name, class: s.class_name ? `${s.class_name}${s.stream ? ` ${s.stream}` : ''}` : '', residence: s.residence,
+      dueNow: dueNow - offNow, paid: f.paid, owing, balance: f.balance });
+  }
+  rows.sort((a, b) => b.owing - a.owing);
+  return { year, rows };
+}
+
 async function studentsOf(user, schoolId, f = {}) {
   const q = db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').where('s.school_id', schoolId).where('s.status', 'active')
     .select('s.id', 's.admission_no', 's.full_name', 's.residence', 'c.level', 'c.name as class_name', 'c.stream').orderBy('c.name').orderBy('c.stream').orderBy('s.full_name');
@@ -687,3 +727,4 @@ async function parentStatement(st, year) {
 
 module.exports = router;
 module.exports.parentStatement = parentStatement;
+module.exports.unpaidWithoutReason = unpaidWithoutReason;
