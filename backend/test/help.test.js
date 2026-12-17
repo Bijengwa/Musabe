@@ -32,7 +32,7 @@ test.before(async () => {
   if (!URL) return;
   ({ server, port } = await listen(app));
   const em = await db('schools').where({ code: 'pre' }).first();
-  for (const [key, role, school] of [['keeper', 'storekeeper', null], ['bursar', 'bursar', em.id]]) {
+  for (const [key, role, school] of [['keeper', 'storekeeper', null], ['bursar', 'bursar', em.id], ['super', 'super', null]]) {
     const username = `${key}_${tag}`.toLowerCase();
     const [u] = await db('users').insert({ full_name: `Test ${key} ${tag}`, username, role, school_id: school, password_hash: await bcrypt.hash(password, 4), must_change_password: false }).returning('id');
     const r = await request({ port, method: 'POST', path: '/api/auth/login', body: { username, password } });
@@ -78,4 +78,57 @@ test('guide book: own role only, the right pages, view-only marked', { skip }, a
   assert.equal((await as('keeper', 'GET', '/api/help/guide?role=bursar')).status, 403);
   assert.equal((await as('keeper', 'GET', '/api/help/guide?role=storekeeper')).status, 200);
   assert.equal((await as('keeper', 'GET', '/api/help/guide?role=nobody')).status, 404);
+});
+
+// The personal guide book (2026-12-17)
+test('guide book: menu paths use the labels of the sidebar (frontend/src/nav.js)', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const nav = fs.readFileSync(path.join(__dirname, '../../frontend/src/nav.js'), 'utf8');
+  const groups = new Set([...nav.matchAll(/group: '([^']*)'/g)].map((m) => m[1]));
+  const labels = new Set([...nav.matchAll(/label: ("|')((?:\\.|(?!\1).)*)\1/g)].map((m) => m[2].replace(/\\'/g, "'")));
+  const { MENU } = require('../src/help/book');
+  for (const [key, [group, item]] of Object.entries(MENU)) {
+    assert.ok(groups.has(group), `${key}: menu group "${group}" is in nav.js`);
+    assert.ok(labels.has(item), `${key}: menu item "${item}" is in nav.js`);
+  }
+});
+
+test('guide book: written to the reader, with the badge letters', () => {
+  const { bookFor, initialsOf } = require('../src/help/book');
+  assert.equal(initialsOf('Mr Kapele John Mussa'), 'KM');
+  const b = bookFor('acc', { full_name: 'Kapele Mussa' }, { mine: true });
+  assert.equal(b.reader.initials, 'KM');
+  assert.match(b.hello, /Hello Kapele/);
+  assert.ok(b.always.steps.some((s) => s.includes('**KM** badge')));
+  assert.ok(!JSON.stringify(b).match(/\{(name|first|initials|school)\}/), 'no words left to fill in');
+  const other = bookFor('bursar', { full_name: 'Kapele Mussa' }, { mine: false });
+  assert.equal(other.reader, null);
+  assert.doesNotMatch(JSON.stringify(other), /Kapele/, 'another role\'s book has no reader name');
+});
+
+test('guide book comments: own book only, length, Super Admin sees and marks, notification', { skip }, async () => {
+  let r = await as('bursar', 'POST', '/api/help/guide/comments', { section: 'sell', text: 'Step 3 is not clear.' });
+  assert.equal(r.status, 201);
+  const id = r.json.id;
+  assert.equal((await as('bursar', 'POST', '/api/help/guide/comments', { section: 'stockin', text: 'Not my page' })).status, 400, 'a part of another role');
+  assert.equal((await as('bursar', 'POST', '/api/help/guide/comments', { section: 'sell', text: 'x' })).status, 400);
+  assert.equal((await as('bursar', 'POST', '/api/help/guide/comments', { section: 'sell', text: 'y'.repeat(1001) })).status, 400);
+  assert.equal((await request({ port, method: 'POST', path: '/api/help/guide/comments', body: { section: 'sell', text: 'hello there' } })).status, 401);
+  r = await as('bursar', 'GET', '/api/help/guide');
+  assert.ok(r.json.comments.some((c) => c.id === id && c.section === 'sell'), 'the writer sees their comment');
+  assert.equal((await as('bursar', 'GET', '/api/help/guide/comments')).status, 403);
+  assert.equal((await as('bursar', 'POST', `/api/help/guide/comments/${id}/status`, { status: 'seen' })).status, 403);
+  r = await as('super', 'GET', '/api/help/guide/comments?status=open');
+  assert.equal(r.status, 200);
+  assert.ok(r.json.items.some((c) => c.id === id && c.roleLabel === 'Bursar'));
+  r = await as('super', 'GET', '/api/notifications');
+  const n = r.json.items.find((i) => /commented on the guide book/.test(i.summary) && i.summary.includes(tag));
+  assert.ok(n, 'the Super Admin is told');
+  assert.ok(n.actions.some((a) => a.key === 'seen') && n.actions.some((a) => a.type === 'open' && a.to.includes(`gc-${id}`)));
+  assert.equal((await as('super', 'POST', `/api/help/guide/comments/${id}/status`, { status: 'resolved' })).status, 200);
+  r = await as('bursar', 'GET', '/api/notifications');
+  assert.ok(r.json.items.some((i) => /marked resolved/.test(i.summary)), 'the writer is told');
+  r = await as('bursar', 'GET', '/api/help/guide.pdf');
+  assert.equal(r.status, 200); assert.match(r.headers['content-type'], /pdf/);
 });

@@ -76,18 +76,102 @@ const ANY_BOOK = ['super', 'director', 'adirector', 'manager', 'hr'];
 const SCHOOL_BOOKS = ['head', 'sadmin'];
 const booksFor = (me) => (ANY_BOOK.includes(me) ? Object.keys(ROLES) : SCHOOL_BOOKS.includes(me) ? SCHOOL_ROLES : [me]);
 
-router.get('/guide', (req, res) => {
+// The book is written to its reader (help/book.js): their name, the badge at the top right, the real menu labels.
+// The reader's own comments come with it, each under its part.
+const db = require('../db');
+const { audit } = require('../lib/util');
+const { publish } = require('../realtime');
+const { bookFor, partsOf } = require('../help/book');
+
+function bookOf(req) {
   const may = booksFor(req.user.role);
   const role = req.query.role ? String(req.query.role) : req.user.role;
   if (!ROLES[role]) throw new HttpError(404, 'No such role.');
   if (!may.includes(role)) throw new HttpError(403, 'You can open the guide book of your own role only.');
-  const access = ACCESS[role] || {};
-  const r = GUIDE.roles[role] || { intro: '', daily: [] };
-  const groups = GUIDE.GROUPS.map(([group, keys]) => ({ group, pages: keys.filter((k) => access[k] && GUIDE.pages[k]).map((k) => ({ key: k, ...GUIDE.pages[k], tips: GUIDE.pages[k].tips || [], viewOnly: access[k] === 'v' })) }))
-    .filter((g) => g.pages.length);
-  res.json({ role, roleLabel: ROLES[role].label, scope: ROLES[role].scope, intro: r.intro, daily: r.daily || [], weekly: r.weekly || [], groups,
-    always: { ...GUIDE.ALWAYS, tips: GUIDE.ALWAYS.tips || [] },
+  const book = bookFor(role, req.user, { mine: role === req.user.role, schoolName: req.user.school_name });
+  return { book, may };
+}
+
+router.get('/guide', async (req, res) => {
+  const { book, may } = bookOf(req);
+  const mine = await db('guide_comments').where({ user_id: req.user.id, role: book.role }).orderBy('id', 'desc').limit(200)
+    .select('id', 'section_key as section', 'body', 'status', 'created_at as at');
+  res.json({ ...book, comments: mine, canSeeAll: req.user.role === 'super',
     roles: may.length > 1 ? may.map((k) => ({ key: k, label: ROLES[k].label })) : [] });
+});
+
+// ---------- The guide book as a PDF (2026-12-17): the same words, laid out for A4, the reader's name on the cover ----------
+router.get('/guide.pdf', async (req, res) => {
+  const { book } = bookOf(req);
+  const { guidePdf } = require('../help/book-pdf');
+  const who = book.reader ? book.reader.name : '';
+  const name = `Musabe guide book - ${book.roleLabel}${who ? ` - ${who}` : ''}`.replace(/[^A-Za-z0-9 .-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}.pdf"`);
+  guidePdf(book, res);
+});
+
+// ---------- Comments on the guide book (2026-12-17) ----------
+// Anyone signed in writes, about a part of the book of their own role, what is wrong or not clear. The Super Admin is
+// told in Notifications (action guide.comment), sees them all on /guide (Comments) and marks them seen or resolved;
+// the writer is told when it is resolved. At most 20 comments an hour a person.
+const STATUSES = { open: 'Open', seen: 'Seen', resolved: 'Resolved' };
+const PER_HOUR_COMMENTS = 20;
+const isSuper = (req) => req.user.role === 'super';
+
+router.post('/guide/comments', async (req, res) => {
+  const book = bookFor(req.user.role, req.user, { mine: true, schoolName: req.user.school_name });
+  const parts = partsOf(book);
+  const section = String(req.body?.section ?? '');
+  if (!parts.has(section)) throw new HttpError(400, 'Choose a part of your guide book.');
+  const body = String(req.body?.text ?? '').replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').trim();
+  if (body.length < 3) throw new HttpError(400, 'Write what is wrong or not clear (at least 3 letters).');
+  if (body.length > 1000) throw new HttpError(400, 'Keep it under 1000 letters.');
+  const [{ n }] = await db('guide_comments').where({ user_id: req.user.id }).where('created_at', '>', db.raw("now() - interval '1 hour'")).count('* as n');
+  if (Number(n) >= PER_HOUR_COMMENTS) throw new HttpError(429, 'You sent many comments this hour. Please wait a little.');
+  const title = parts.get(section);
+  const [row] = await db('guide_comments').insert({ user_id: req.user.id, role: req.user.role, school_id: req.user.school_id || null,
+    section_key: section, section_title: title, body }).returning(['id', 'section_key as section', 'body', 'status', 'created_at as at']);
+  const where = req.user.school_short ? `, ${req.user.school_short}` : '';
+  await audit(req, 'guide.comment', `${req.user.full_name} (${book.roleLabel}${where}) commented on the guide book, "${title}": ${body.slice(0, 160)}`,
+    { schoolId: req.user.school_id || null, detail: { commentId: row.id, section, role: req.user.role } });
+  publish({ topics: ['guide'], userIds: [req.user.id] });
+  res.status(201).json(row);
+});
+
+// GET /api/help/guide/comments?status=open|seen|resolved — every comment (Super Admin).
+router.get('/guide/comments', async (req, res) => {
+  if (!isSuper(req)) throw new HttpError(403, 'Only the Super Admin sees all the guide book comments.');
+  const status = req.query.status ? String(req.query.status) : '';
+  if (status && !STATUSES[status]) throw new HttpError(400, 'Unknown status.');
+  const q = db('guide_comments as c').join('users as u', 'u.id', 'c.user_id').leftJoin('schools as s', 's.id', 'c.school_id')
+    .leftJoin('users as b', 'b.id', 'c.status_by')
+    .select('c.id', 'c.role', 'c.section_key as section', 'c.section_title as sectionTitle', 'c.body', 'c.status', 'c.created_at as at', 'c.status_at as statusAt',
+      'u.full_name as by', 's.short_name as school', 'b.full_name as statusBy')
+    .orderBy('c.id', 'desc').limit(500);
+  if (status) q.where('c.status', status);
+  const [rows, counts] = await Promise.all([q, db('guide_comments').groupBy('status').select('status', db.raw('count(*)::int as n'))]);
+  res.json({
+    counts: Object.fromEntries(Object.keys(STATUSES).map((k) => [k, counts.find((c) => c.status === k)?.n || 0])),
+    items: rows.map((r) => ({ ...r, roleLabel: ROLES[r.role]?.label || r.role, statusLabel: STATUSES[r.status] })),
+  });
+});
+
+// POST /api/help/guide/comments/:id/status { status } — seen, resolved, or open again (Super Admin).
+router.post('/guide/comments/:id/status', async (req, res) => {
+  if (!isSuper(req)) throw new HttpError(403, 'Only the Super Admin marks guide book comments.');
+  const id = Number(req.params.id);
+  const status = String(req.body?.status ?? '');
+  if (!STATUSES[status]) throw new HttpError(400, 'Choose open, seen or resolved.');
+  const c = Number.isSafeInteger(id) && id > 0 ? await db('guide_comments').where({ id }).first() : null;
+  if (!c) throw new HttpError(404, 'Comment not found.');
+  if (c.status !== status) {
+    await db('guide_comments').where({ id }).update({ status, status_at: db.fn.now(), status_by: req.user.id });
+    await audit(req, 'guide.comment_status', `Guide book comment on "${c.section_title}" marked ${STATUSES[status].toLowerCase()}: ${c.body.slice(0, 120)}`,
+      { schoolId: c.school_id, detail: { commentId: id, section: c.section_key, status, userId: c.user_id } });
+    publish({ topics: ['guide'], userIds: [c.user_id, req.user.id] });
+  }
+  res.json({ ok: true, status });
 });
 
 module.exports = router;

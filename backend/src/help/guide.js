@@ -13,7 +13,7 @@ const GROUPS = [
   ['Library and sales stock', ['items', 'itemsupload', 'give', 'incoming', 'requests', 'stock', 'damage', 'grn', 'notes']],
   ['Store and buying', ['orders', 'requisitions', 'suppliers', 'lpo', 'purchases', 'stockin', 'useitems', 'issue', 'labels', 'counts', 'books']],
   ['Duty', ['rollcall', 'duty', 'discipline', 'prefects']],
-  ['Academic', ['teaching', 'acadprogress', 'calendar', 'schoolyear', 'promotion', 'academics', 'year', 'watch', 'classes', 'marks', 'bank', 'support', 'holiday']],
+  ['Academic', ['teaching', 'acadprogress', 'calendar', 'schoolyear', 'promotion', 'academics', 'year', 'pupils', 'watch', 'classes', 'marks', 'bank', 'support', 'holiday']],
   ['System', ['reports', 'audit', 'feedback']],
 ];
 
@@ -142,6 +142,9 @@ const pages = {
     steps: ['Subjects & teachers: open a class to give each subject its teacher and read the syllabus.', 'Exam timetable: add each exam slot with the date, time, venue and invigilators.', 'Exam marks: the teacher types the marks of his or her paper (decimals allowed) and sends it; the Academic Master checks it, then the Head Master approves and releases the results.', 'Primary reports: the Academic Master generates the report cards of a class after the results are released; the Head Master approves and releases them to the parents app. Print each card.', 'Secondary reports (Form One to Four): choose the form and the term. The Academic Master presses Make the cards after the results are released (grade, points and division of the best 7 subjects, positions) and writes the class teacher\'s remarks; the Head Master writes his or her remarks, then Approve and release to parents. Print all, one stream or one student.'], tips: ['Grading (primary): Primary reports → Grading sets where A, B, C and D start (A 75, B 65, C 50, D 40 at first; one press for the NECTA PSLE bands). Marks typed after a change use it; make the cards again.', 'Grading (secondary): the NECTA grades and divisions. Change them only when NECTA does; make the cards again to use the change.'] },
   year: { title: 'Year progress', what: 'The school year term by term: exams, marks, attendance, report cards and syllabus covered.',
     steps: ['Choose the term. See exams done and released, the average mark, grades, pupils below 40%, attendance at the roll call and the syllabus covered, then each class level.'] },
+  pupils: { title: 'Pupil progress', what: 'Every pupil through the year: each exam, the weekly tests, the change and who needs help.',
+    steps: ['Choose the year and the class. Each row is a pupil: every school exam, the average of the weekly tests, the year average, the change from the exam before and the position.', 'Click a name to open the pupil\'s own page: the line through the year beside the class, and each subject.', 'Download Excel of the class.'],
+    tips: ['A subject teacher sees only the classes and subjects he or she teaches.', 'Last year stays readable after the pupils move up: a pupil is shown in the class where those marks were written.'] },
   watch: { title: 'Students to watch', what: 'Pupils who need help now.',
     steps: ['The list shows pupils with an average below 40%, two or more subjects below 40%, a fall of 10 points or more, poor attendance or absences without permission.', 'Filter by class or reason; download Excel.', 'Open a support plan for a pupil straight from here.'],
     tips: ['A teacher sees only the classes he or she teaches.'] },

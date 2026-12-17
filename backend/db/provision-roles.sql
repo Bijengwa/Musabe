@@ -233,6 +233,7 @@ DECLARE
     "parent_codes":         "SELECT, INSERT, UPDATE, DELETE",
     "parent_requests":      "SELECT, INSERT, UPDATE",
     "feedback":             "SELECT, INSERT, UPDATE",
+    "guide_comments":       "SELECT, INSERT, UPDATE",
     "payment_requests":     "SELECT, INSERT, UPDATE",
     "payment_lines":        "SELECT, INSERT",
     "login_codes":          "SELECT, INSERT, UPDATE, DELETE",
