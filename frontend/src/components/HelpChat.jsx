@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Icon } from './ui';
+import MessageIcon from './MessageIcon';
 import './helpchat.css';
 
 const HELLO = 'Habari! Uliza jinsi ya kufanya kitu kwenye akaunti yako. / Hello! Ask how to do something in your account.';
@@ -16,6 +17,11 @@ export default function HelpChat() {
   const [error, setError] = useState('');
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy, open]);
+  useEffect(() => {
+    const openIt = () => setOpen(true);
+    window.addEventListener('musabe:open-help', openIt);
+    return () => window.removeEventListener('musabe:open-help', openIt);
+  }, []);
   const send = async (e) => {
     e?.preventDefault();
     const q = text.trim();
@@ -30,7 +36,7 @@ export default function HelpChat() {
   return (
     <>
       <button type="button" className="hc-fab" onClick={() => setOpen((o) => !o)} aria-label={open ? 'Close help' : 'Help: how do I…?'} title="Help: how do I…?">
-        <Icon name={open ? 'x' : 'chat'} /><span>{open ? 'Close' : 'Help'}</span>
+        {open ? <Icon name="x" /> : <MessageIcon size={18} />}<span>{open ? 'Close' : 'Help'}</span>
       </button>
       {open && (
         <div className="hc-panel" role="dialog" aria-label="Help chat">

@@ -2,6 +2,7 @@
 // One connection per open tab. Screens say which areas they show, e.g. useLive(['user'], load),
 // and their load() runs again whenever someone changes something in that area.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { pulseParentSend } from './parentSend';
 
 const subs = new Set();          // { topics, fire }
 const statusSubs = new Set();
@@ -25,6 +26,7 @@ export function connectLive(h) {
   es.addEventListener('change', (e) => {
     let topics = [];
     try { topics = JSON.parse(e.data).topics || []; } catch { return; }
+    if (topics.includes('parentmsg')) pulseParentSend();
     subs.forEach((s) => { if (s.topics.some((t) => topics.includes(t))) s.fire(); });
   });
   es.addEventListener('signout', () => { disconnectLive(); handlers.onSignedOut?.(); });

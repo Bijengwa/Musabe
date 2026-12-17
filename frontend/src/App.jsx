@@ -60,6 +60,7 @@ const AcademicYear = lazy(() => import('./pages/AcademicYear'));
 import ComingSoon from './pages/ComingSoon';
 const Profile = lazy(() => import('./pages/Profile'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Guide = lazy(() => import('./pages/Guide'));
 import Splash from './splash/Splash';
 
 const SCREENS = { home: Home, staff: Staff, schools: Schools, audit: Audit, items: Items, sell: Sell, receipts: Receipts, give: Give, students: Students,
@@ -93,9 +94,10 @@ function Routed() {
             const el = Screen ? <Screen /> : <ComingSoon page={p} />;
             return p.path === '/' ? <Route key={p.key} index element={el} /> : <Route key={p.key} path={`${p.path.slice(1)}/*`} element={el} />;
           })}
-          {/* Every role has these two. */}
+          {/* Every role has these. */}
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="guide" element={<Guide />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

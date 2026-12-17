@@ -78,6 +78,16 @@
 .lg-bio small { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary) }
 
 .lg-schools { list-style: none; margin: 2px 0 0; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px }
+.lg-guide { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--line)); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); color: var(--ink); cursor: pointer }
+.lg-guide:hover { border-color: var(--primary); background: var(--primary-soft) }
+.lg-guide .ic { width: 18px; height: 18px; color: var(--primary); flex: none }
+.lg-guide b { display: block; font-size: 13.5px }
+.lg-guide small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.35 }
+.lg-guidebook { display: flex; flex-direction: column; gap: 8px }
+.lg-guidebook p { margin: 0 0 4px; line-height: 1.5 }
+.lg-guidebook h3 { font-size: 15px; margin-top: 8px }
+.lg-guidebook ol { margin: 0; padding-left: 1.15em; display: flex; flex-direction: column; gap: 8px }
+.lg-guidebook li { line-height: 1.45 }
 .lg-schools li { display: flex; align-items: center; gap: 6px }
 .lg-schools .dot { width: 8px; height: 8px }
 

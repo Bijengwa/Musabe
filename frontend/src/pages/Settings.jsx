@@ -35,7 +35,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHead title="Settings" sub="These settings are only for your account. They follow you to every phone or computer you sign in on." />
+      <PageHead title="Settings" />
 
       <Panel title="Appearance">
         <div className="stack">
