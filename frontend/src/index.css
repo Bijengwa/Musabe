@@ -180,21 +180,23 @@ a { color: inherit }
 .content > * { flex: none }
 .scrim { display: none }
 @media (min-width: 901px) {
-  /* Glass sidebar (2026-12-17, from the owner's two samples): a floating panel with round corners, a round button on its
-     edge to open and close it, the page name in a bubble when it is closed, and sub-pages hung on a thin line.
-     No background blur: it cost dropped frames while the panel moves.
-     Open: 232px panel in a 252px column. Closed: 64px rail in an 84px column. Every icon sits 32px from the panel's left
-     edge in both, so nothing jumps sideways. */
-  .side { width: 232px; height: calc(100dvh - 20px); margin: 10px 0 10px 10px; top: 10px; border: 1px solid var(--side-line); border-radius: 20px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--side) 92%, var(--primary)), var(--side) 160px);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, .5) inset, 0 12px 32px -12px rgba(12, 58, 41, .22), 0 2px 6px rgba(12, 58, 41, .06) }
+  /* One surface (2026-12-17). The owner felt the floating panel looked apart from the app. Like the "inset" layout of
+     Linear, Notion or shadcn/ui: the menu sits straight on the app's frame (same colour, no box of its own) and the page
+     is a sheet with round corners laid on that frame. Menu and frame read as one thing; the page is what you work on.
+     Open: 252px column. Closed: 72px rail. Every icon sits 36px from the window's left edge in both, so nothing jumps. */
+  .app { background: var(--side) }
+  .side { width: 252px; background: var(--side) }
+  .main { margin: 8px 8px 8px 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg);
+    box-shadow: 0 1px 2px rgba(12, 58, 41, .05), 0 8px 24px -12px rgba(12, 58, 41, .14) }
+  .top .menu { display: none }
+  .top { padding-left: 30px } /* room for the round button on the seam */
   .sidenav { border: 0; padding: 2px 0 }
-  .brand { padding: 16px 40px 12px 11px }
+  .brand { padding: 16px 28px 12px 15px }
   .who { margin: 0 10px 8px; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--side-line) 70%, transparent) }
   .navg { padding: 4px 10px }
   .navg + .navg::before { content: ''; display: block; height: 1px; margin: 4px 6px 6px; background: linear-gradient(90deg, transparent, var(--side-line), transparent) }
   .navg h4 { margin: 6px 6px 4px }
-  .nav { padding: 8px 10px 8px 13px; border-radius: 12px; border: 1px solid transparent; transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .12s ease-out }
+  .nav { padding: 8px 10px 8px 17px; border-radius: 12px; border: 1px solid transparent; transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .12s ease-out }
   .nav:active { transform: scale(.98) }
   .nav.on { background: color-mix(in srgb, var(--primary) 12%, var(--side)); color: var(--side-hi); border-color: color-mix(in srgb, var(--primary) 40%, transparent);
     box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 4px 12px -6px color-mix(in srgb, var(--primary) 55%, transparent) }
@@ -202,47 +204,53 @@ a { color: inherit }
   :root[data-theme="dark"] .nav.on { color: #fff }
   :root[data-theme="dark"] .nav.on .ic { color: #7fd8a8 }
   /* Sub-pages: a thin line from the parent's icon, a curve into each one and a coloured dot. */
-  .nav.subnav { padding-left: 44px; font-size: 13px }
+  .nav.subnav { padding-left: 48px; font-size: 13px }
   .nav.subnav > .ic { display: none }
-  .nav.subnav::before { content: ''; position: absolute; left: 21px; top: -2px; bottom: -2px; width: 1.5px; background: var(--side-line) }
-  .nav.subnav::after { content: ''; position: absolute; left: 21px; top: -2px; height: calc(50% + 2px); width: 12px; border: 1.5px solid var(--side-line); border-top: 0; border-right: 0; border-bottom-left-radius: 9px }
+  .nav.subnav::before { content: ''; position: absolute; left: 25px; top: -2px; bottom: -2px; width: 1.5px; background: var(--side-line) }
+  .nav.subnav::after { content: ''; position: absolute; left: 25px; top: -2px; height: calc(50% + 2px); width: 12px; border: 1.5px solid var(--side-line); border-top: 0; border-right: 0; border-bottom-left-radius: 9px }
   .nav.subnav:not(:has(+ .nav.subnav))::before { display: none }
   .nav.subnav > span:first-of-type::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 9px; vertical-align: 1px; background: var(--dot, var(--primary)) }
   .nav.subnav:nth-child(4n+1) { --dot: var(--boys) } .nav.subnav:nth-child(4n+2) { --dot: var(--pre) } .nav.subnav:nth-child(4n+3) { --dot: var(--girls) }
   .sidefoot { padding: 10px }
-  .sidefoot button { justify-content: flex-start; padding: 8px 10px 8px 12px; border-radius: 12px }
+  .sidefoot button { justify-content: flex-start; padding: 8px 10px 8px 16px; border-radius: 12px }
 
-  /* The round button on the panel's edge. It is not inside the panel (the panel clips), so it moves with the same curve. */
-  .sidetoggle { position: fixed; z-index: 7; left: 0; top: 27px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; padding: 0;
+  /* The round button on the seam between menu and page. It is not inside the menu (the menu clips), so it moves with
+     the same curve. Pointing at it shows what it will do. */
+  .sidetoggle { position: fixed; z-index: 7; left: 0; top: 27px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; padding: 0; cursor: pointer;
     background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(12, 58, 41, .16);
-    transform: translateX(229px); transition: transform .32s cubic-bezier(.32, .72, 0, 1), box-shadow .18s ease }
+    translate: 239px 0; transition: translate .32s cubic-bezier(.32, .72, 0, 1), scale .12s ease-out, box-shadow .18s ease }
+  /* The position is in "translate", not "transform": with transform the press-scale below also shrank the 239px move,
+     so the button jumped away under the pointer and the click never landed (the bug the owner saw). */
   .sidetoggle .ic { width: 14px; height: 14px; transform: rotate(180deg); transition: transform .32s cubic-bezier(.32, .72, 0, 1) }
   .sidetoggle:hover { box-shadow: 0 3px 12px rgba(12, 58, 41, .24) }
   .sidetoggle:active { scale: .92 }
-  .app.mini .sidetoggle { transform: translateX(61px) }
+  .sidetoggle::after { content: attr(data-label); position: absolute; left: 34px; top: 50%; translate: -4px -50%; padding: 5px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500; white-space: nowrap; pointer-events: none;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px -6px rgba(12, 58, 41, .28); opacity: 0; transition: opacity .12s ease, translate .12s ease }
+  .sidetoggle:hover::after { opacity: 1; translate: 0 -50%; transition-delay: .3s }
+  .app.mini .sidetoggle { translate: 59px 0 }
   .app.mini .sidetoggle .ic { transform: none }
-  /* The page name next to an icon when the panel is closed (Shell.jsx, SideTip). */
-  .sidetip { position: fixed; z-index: 40; left: 86px; padding: 5px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500; white-space: nowrap; pointer-events: none;
+  /* The page name next to an icon when the menu is closed (Shell.jsx). */
+  .sidetip { position: fixed; z-index: 40; left: 84px; padding: 5px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500; white-space: nowrap; pointer-events: none;
     background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px -6px rgba(12, 58, 41, .28); transform: translateY(-50%);
     animation: sidetip .14s ease-out both }
 
-  .app.mini { grid-template-columns: 84px minmax(0, 1fr) }
-  .app.mini .side { width: 64px }
-  /* Like a door: while it closes, the full panel stays as it is and the moving edge covers it; the icon layout takes over
-     once the edge has stopped. While it opens, the edge uncovers the full panel. */
+  .app.mini { grid-template-columns: 72px minmax(0, 1fr) }
+  .app.mini .side { width: 72px }
+  /* Like a door: while it closes, the full menu stays as it is and the moving edge covers it; the icon layout takes over
+     once the edge has stopped. While it opens, the edge uncovers the full menu. */
   .app.mini:not(.side-closing) :is(.brand > div:not(.crest), .who, .navg h4, .nav > span, .sidefoot span, .roleswitch) { display: none }
   .app.mini:not(.side-closing) .navg.shut .navl { grid-template-rows: 1fr }
   .app.mini:not(.side-closing) .navg.shut .navl > div { opacity: 1; visibility: visible }
   .app.mini:not(.side-closing) .navg + .navg::before { width: 24px; margin: 6px auto 8px; background: var(--side-line) }
-  .app.mini:not(.side-closing) .nav, .app.mini:not(.side-closing) .nav.subnav { padding: 9px 0 9px 13px }
+  .app.mini:not(.side-closing) .nav, .app.mini:not(.side-closing) .nav.subnav { padding: 9px 0 9px 17px }
   .app.mini:not(.side-closing) .nav.subnav > .ic { display: block; width: 16px; height: 16px; margin-left: 1px }
   .app.mini:not(.side-closing) .nav.subnav::before, .app.mini:not(.side-closing) .nav.subnav::after { display: none }
   /* Groups do not slide while the layouts swap; the list settles with a short fade once the door is shut. */
   .app.mini:not(.side-closing) .navl, .app.side-opening .navl, .app.mini .navl > div, .app.side-opening .navl > div { transition: none }
   .app.mini:not(.side-closing) .sidenav { animation: side-settle .2s ease-out both }
-  /* The full panel keeps its full width while the edge moves, so it is covered or uncovered, never squeezed. */
-  .app:not(.mini) .side > *, .app.side-closing .side > * { min-width: 230px }
-  .app:not(.mini) .side > .who, .app.side-closing .side > .who { min-width: 210px }
+  /* The full menu keeps its full width while the edge moves, so it is covered or uncovered, never squeezed. */
+  .app:not(.mini) .side > *, .app.side-closing .side > * { min-width: 252px }
+  .app:not(.mini) .side > .who, .app.side-closing .side > .who { min-width: 232px }
 }
 @media (max-width: 900px) { .sidetoggle, .sidetip { display: none } }
 @keyframes sidetip { from { opacity: 0; transform: translate(-4px, -50%) } to { opacity: 1; transform: translateY(-50%) } }

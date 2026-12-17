@@ -62,7 +62,7 @@ export default function Shell() {
   return (
     <div className={`app${open ? ' open' : ''}${mini ? ' mini' : ''}${slide.phase ? ` side-${slide.phase}` : ''}`}>
       <div className="scrim" onClick={() => setOpen(false)} />
-      <button type="button" className="sidetoggle" onClick={toggle} aria-label={mini ? 'Open the menu' : 'Close the menu'} aria-expanded={!mini}><Icon name="chev" /></button>
+      <button type="button" className="sidetoggle" onClick={toggle} aria-label={mini ? 'Open the menu' : 'Close the menu'} data-label={mini ? 'Open menu · Fungua' : 'Close menu · Funga'} aria-expanded={!mini}><Icon name="chev" /></button>
       <aside className="side" aria-label="Main menu" onPointerOver={(e) => tipAt(e.target)} onPointerLeave={() => setTip(null)}>
         <div className="brand">
           <img className="logo" src="/musabe-logo.png" alt="Musabe Schools" />
@@ -249,33 +249,45 @@ function usePinnedLayout(ref, route) {
     const c = ref.current;
     if (!c) return undefined;
     let raf = 0;
-    const clear = (els) => els.forEach((e) => { e.classList.remove('pinbar', 'pinpanel'); e.style.top = ''; e.style.maxHeight = ''; });
+    // Only what changed is written: taking the pins off and putting them back made the browser lay out the big table
+    // twice each time, which showed as a stutter when the menu opened or closed (2026-12-17).
+    const unpin = (e) => { e.classList.remove('pinbar', 'pinpanel'); e.style.top = ''; e.style.maxHeight = ''; };
+    const set = (e, cls, top, maxH) => {
+      if (!e.classList.contains(cls)) e.classList.add(cls);
+      if (e.style.top !== top) e.style.top = top;
+      if (maxH !== undefined && e.style.maxHeight !== maxH) e.style.maxHeight = maxH;
+    };
     const run = () => {
       raf = 0;
       let root = c;
       // A page wrapped in one plain <div>: look inside it.
       while (root.children.length === 1 && root.firstElementChild.tagName === 'DIV' && !/\b(panel|filters|kpis|ph1)\b/.test(root.firstElementChild.className)) root = root.firstElementChild;
       const kids = [...root.children].filter((k) => k.tagName !== 'P'); // a short note under the table does not count
-      clear([...c.querySelectorAll('.pinbar, .pinpanel')]);
       const last = kids[kids.length - 1];
-      if (!last || !last.classList.contains('panel')) return;
-      let top = 0;
-      kids.slice(0, -1).filter((k) => k.classList.contains('filters')).forEach((k) => {
-        k.classList.add('pinbar'); k.style.top = `calc(${top}px - var(--cpt))`; top += k.offsetHeight;
-      });
-      if (last.querySelector(':scope > .bd > .tw, :scope > .tw')) {
-        last.classList.add('pinpanel');
-        last.style.top = `calc(${top}px - var(--cpt))`;
-        last.style.maxHeight = `${Math.max(240, c.clientHeight - top - 20)}px`;
+      const keep = new Set();
+      if (last && last.classList.contains('panel')) {
+        let top = 0;
+        kids.slice(0, -1).filter((k) => k.classList.contains('filters')).forEach((k) => {
+          set(k, 'pinbar', `calc(${top}px - var(--cpt))`); keep.add(k); top += k.offsetHeight;
+        });
+        if (last.querySelector(':scope > .bd > .tw, :scope > .tw')) {
+          set(last, 'pinpanel', `calc(${top}px - var(--cpt))`, `${Math.max(240, c.clientHeight - top - 20)}px`); keep.add(last);
+        }
       }
+      c.querySelectorAll('.pinbar, .pinpanel').forEach((e) => { if (!keep.has(e)) unpin(e); });
     };
-    const soon = () => { if (!raf) raf = requestAnimationFrame(run); };
+    // While the menu slides, the page only changes width; wait until it has stopped, then check once.
+    let wait = 0;
+    const soon = () => {
+      if (c.closest('.side-opening, .side-closing')) { clearTimeout(wait); wait = setTimeout(soon, 120); return; }
+      if (!raf) raf = requestAnimationFrame(run);
+    };
     const mo = new MutationObserver(soon);
     mo.observe(c, { childList: true, subtree: true });
     const ro = new ResizeObserver(soon);
     ro.observe(c);
     window.addEventListener('resize', soon);
     run();
-    return () => { mo.disconnect(); ro.disconnect(); window.removeEventListener('resize', soon); if (raf) cancelAnimationFrame(raf); };
+    return () => { mo.disconnect(); ro.disconnect(); window.removeEventListener('resize', soon); if (raf) cancelAnimationFrame(raf); clearTimeout(wait); };
   }, [ref, route]);
 }
