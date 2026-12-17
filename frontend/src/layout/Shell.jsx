@@ -9,6 +9,7 @@ import { useLiveStatus } from '../live';
 import Bell from './Bell';
 import Shortcuts from '../components/shortcuts';
 import Suggest from '../components/Suggest';
+import { PageTitleCtx } from './pageTitle';
 
 const PHONE = 900;
 const isPhone = () => window.innerWidth <= PHONE;
@@ -22,6 +23,11 @@ export default function Shell() {
   const [open, setOpen] = useState(false);     // phone drawer
   const [mini, setMini] = useState(readMini);  // desktop icon rail
   const [suggest, setSuggest] = useState(false);
+  const [pageTitle, setPageTitle] = useState(null); // { title } from the page's PageHead
+  // Pointer over the menu or its round button: the button opens up and says what it will do.
+  const [sideHover, setSideHover] = useState(false);
+  const sw = user.preferences?.lang === 'sw'; // Settings > Language
+  const toggleLabel = mini ? (sw ? 'Fungua menyu' : 'Open menu') : (sw ? 'Funga menyu' : 'Close menu');
   const schools = useSchools();
   const [scope, setScope] = useScope();
   const oneSchool = pathname.startsWith('/school-year');   // a calendar belongs to one school, so "All schools" is not offered there
@@ -60,10 +66,12 @@ export default function Shell() {
   const allScope = user.scope === 'all';
 
   return (
-    <div className={`app${open ? ' open' : ''}${mini ? ' mini' : ''}${slide.phase ? ` side-${slide.phase}` : ''}`}>
+    <PageTitleCtx.Provider value={setPageTitle}>
+    <div className={`app${open ? ' open' : ''}${mini ? ' mini' : ''}${slide.phase ? ` side-${slide.phase}` : ''}${sideHover ? ' side-hover' : ''}`}>
       <div className="scrim" onClick={() => setOpen(false)} />
-      <button type="button" className="sidetoggle" onClick={toggle} aria-label={mini ? 'Open the menu' : 'Close the menu'} data-label={mini ? 'Open menu · Fungua' : 'Close menu · Funga'} aria-expanded={!mini}><Icon name="chev" /></button>
-      <aside className="side" aria-label="Main menu" onPointerOver={(e) => tipAt(e.target)} onPointerLeave={() => setTip(null)}>
+      <button type="button" className="sidetoggle" onClick={toggle} aria-label={toggleLabel} aria-expanded={!mini}
+        onPointerEnter={() => setSideHover(true)} onPointerLeave={() => setSideHover(false)}><Icon name="chev" /><span>{toggleLabel}</span></button>
+      <aside className="side" aria-label="Main menu" onPointerOver={(e) => tipAt(e.target)} onPointerEnter={() => setSideHover(true)} onPointerLeave={() => { setTip(null); setSideHover(false); }}>
         <div className="brand">
           <img className="logo" src="/musabe-logo.png" alt="Musabe Schools" />
           <div><b>Musabe Schools</b><span>{user.school ? user.school.shortName : 'Administration'}</span></div>
@@ -86,7 +94,7 @@ export default function Shell() {
       <div className="main" ref={mainRef}>
         <header className="top">
           <button className="menu" onClick={toggle} aria-label="Open or close menu" aria-expanded={isPhone() ? open : !mini}><Icon name="menu" /></button>
-          <span className="crumb">{current?.label || 'Musabe Schools'}</span>
+          <span className="crumb">{pageTitle?.title || current?.label || 'Musabe Schools'}</span>
           <LiveDot />
           <div className="right">
             {allScope ? (
@@ -116,6 +124,7 @@ export default function Shell() {
       {tip && <div className="sidetip" style={{ top: tip.y }} role="tooltip">{tip.text}</div>}
       {suggest && <Suggest screen={current ? `${current.label} · ${pathname}` : pathname} onClose={() => setSuggest(false)} />}
     </div>
+    </PageTitleCtx.Provider>
   );
 }
 

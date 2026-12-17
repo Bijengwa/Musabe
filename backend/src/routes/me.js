@@ -15,6 +15,7 @@ const LOCKED = { fullName: 'name', username: 'username', role: 'role', schoolId:
 
 const THEMES = ['system', 'light', 'dark'];
 const TEXT_SIZES = ['normal', 'large'];
+const LANGS = ['en', 'sw']; // 2026-12-17: English or Kiswahili (used first by the menu button words)
 // sound: play a sound for new notifications (default on)
 
 // "Working as" (2026-11-20): switch to another of my roles on this device. Pages, buttons and "To do" follow it.
@@ -133,6 +134,10 @@ router.put('/preferences', async (req, res) => {
   if (b.textSize !== undefined) {
     if (!TEXT_SIZES.includes(b.textSize)) throw new HttpError(400, 'Choose Normal or Large text.');
     prefs.textSize = b.textSize;
+  }
+  if (b.lang !== undefined) {
+    if (!LANGS.includes(b.lang)) throw new HttpError(400, 'Choose English or Kiswahili.');
+    prefs.lang = b.lang;
   }
   await db('users').where({ id: req.user.id }).update({ preferences: JSON.stringify(prefs) });
   // The person's other phones and computers switch at once.

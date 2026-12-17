@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { PageTitleCtx } from '../layout/pageTitle';
 
 const P = {
   home: 'M3 11l9-8 9 8M5 10v10h14V10', building: 'M4 21V6l8-3 8 3v15M9 21v-5h6v5M8 9h1M15 9h1M8 13h1M15 13h1',
@@ -122,9 +123,19 @@ export function ToastProvider({ children }) {
 }
 export const useToast = () => useContext(ToastCtx);
 
-export const PageHead = ({ title, sub, children }) => (
-  <div className="ph1"><div className="t"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="acts">{children}</div>}</div>
-);
+// The page's title goes up to the top bar (layout/pageTitle.js); the heading here shows only on phones and on paper.
+export function PageHead({ title, sub, children }) {
+  const setTitle = useContext(PageTitleCtx);
+  useEffect(() => {
+    if (!setTitle) return undefined;
+    const mine = { title };
+    setTitle(mine);
+    return () => setTitle((t) => (t === mine ? null : t));
+  }, [setTitle, title]);
+  return (
+    <div className={`ph1${sub || children ? '' : ' bare'}`}><div className="t"><h1 className="pagetitle">{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="acts">{children}</div>}</div>
+  );
+}
 export const Panel = ({ title, sub, right, flush, children }) => (
   <section className="panel">
     {title && <div className="hd"><h2>{title}</h2>{sub && <span className="sub">{sub}</span>}{right && <div className="r">{right}</div>}</div>}

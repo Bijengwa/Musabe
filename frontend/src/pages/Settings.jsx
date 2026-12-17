@@ -22,7 +22,7 @@ export default function Settings() {
   const toast = useToast();
   const { hash } = useLocation();
   const [pwOpen, setPwOpen] = useState(false);
-  const prefs = { theme: 'system', textSize: 'normal', ...user.preferences };
+  const prefs = { theme: 'system', textSize: 'normal', lang: 'en', ...user.preferences };
 
   // "Change password" links from the profile land on the Security part.
   useEffect(() => {
@@ -61,6 +61,16 @@ export default function Settings() {
               ))}
             </div>
             <p className="small muted" style={{ margin: '6px 0 0' }}>Large makes the words on every page a little bigger.</p>
+          </div>
+          <div>
+            <h3 className="sh">Language · Lugha</h3>
+            <div className="seg" role="radiogroup" aria-label="Language">
+              {[['en', 'English'], ['sw', 'Kiswahili']].map(([k, label]) => (
+                <button key={k} role="radio" aria-checked={prefs.lang === k} className={prefs.lang === k ? 'on' : ''}
+                  onClick={() => set({ lang: k })}>{label}</button>
+              ))}
+            </div>
+            <p className="small muted" style={{ margin: '6px 0 0' }}>Used now for the menu button (Close menu / Funga menyu). Other pages are still in English.</p>
           </div>
         </div>
       </Panel>
