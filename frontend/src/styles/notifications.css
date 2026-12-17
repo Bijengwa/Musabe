@@ -19,6 +19,7 @@
 .nkind { color: var(--k); font-weight: 600; letter-spacing: .01em; white-space: nowrap }
 .nneed { white-space: nowrap; font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: 0 7px; border-radius: 999px; line-height: 18px }
 .ntitle { font-weight: 500; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; color: var(--ink) }
+.ngone { white-space: nowrap; font-weight: 600; color: var(--muted); background: var(--soft); padding: 0 7px; border-radius: 999px; line-height: 18px }
 .nrow.unread .ntitle { font-weight: 600 }
 .nrow.isdone .ntitle { color: var(--muted) }
 .nmeta { font-size: 12px; color: var(--muted); overflow-wrap: anywhere }

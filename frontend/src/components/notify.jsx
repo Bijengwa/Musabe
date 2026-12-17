@@ -2,7 +2,8 @@
 // One notification row, used by the bell and by the Notifications page (2026-12-17).
 // - Each type has its own icon and colour (from the server: kind, icon).
 // - Opening one marks only that one as read. The small buttons on the right mark it read / unread, or set it aside (Ignore).
-// - Some notifications can be answered right here: Reply (a text box opens under it), Mark as done, Say no …
+// - Some notifications can be answered right here: Reply (a text box opens under it), Mark as read, Mark as done.
+//   Approve, sign, check… only OPEN the record ("Open to approve"); the person approves it there.
 //   The server says which buttons fit (backend/src/lib/notify-actions.js); a button that worked moves the notification to Done.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -53,7 +54,8 @@ export function NotificationRow({ item, state, compact, onOpen, onActed }) {
 
   const meta = [item.by || 'System', item.byRole, item.school].filter(Boolean).join(' · ');
   const Body = item.link ? Link : 'div';
-  const shown = compact ? item.actions.filter((a) => a.type !== 'open').slice(0, 2) : item.actions;
+  // In the bell: at most two buttons; "Open" only when it is the main one (work waiting for you).
+  const shown = compact ? [...item.actions.filter((a) => a.type !== 'open'), ...item.actions.filter((a) => a.type === 'open' && a.tone === 'primary')].slice(0, 2) : item.actions;
   return (
     <article className={`nrow k-${item.kind}${item.unread ? ' unread' : ''}${item.done ? ' isdone' : ''}`} aria-label={`${item.kindLabel}: ${item.summary}`}>
       <span className="nic" aria-hidden="true"><Icon name={item.icon} /></span>
@@ -62,6 +64,7 @@ export function NotificationRow({ item, state, compact, onOpen, onActed }) {
           <span className="ntop">
             <span className="nkind">{item.kindLabel}</span>
             {item.todo && !item.done && <span className="nneed">Needs you</span>}
+            {item.gone && <span className="ngone" title="The record this is about was removed after this notification">Removed since</span>}
             <time dateTime={item.at}>{fmtWhen(item.at)}</time>
           </span>
           <b className="ntitle">{item.summary}</b>

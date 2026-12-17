@@ -18,3 +18,16 @@ test('messages are their own type; a parent request needs the School Admin', () 
   assert.equal(whyFor('parent.request', ['sadmin']).todo, true);
   assert.ok(todoActions(['sadmin']).includes('parent.request'));
 });
+
+// The owner's rule (2026-12-17): approve, sign, check buttons only OPEN the record.
+test('work waiting for you gets an "Open to …" button, never an approve button', () => {
+  const { openLabel, withOpen } = require('../src/lib/notify-actions');
+  assert.equal(openLabel('Requisitions to approve', true), 'Open to approve');
+  assert.equal(openLabel('Requisitions to sign', true), 'Open to sign');
+  assert.equal(openLabel('Fee payments to confirm', true), 'Open to confirm');
+  assert.equal(openLabel('Prices you work with changed', false), 'Open');
+  const [b] = withOpen([], { to: '/orders/7' }, 'Orders to approve', true);
+  assert.deepEqual([b.type, b.to, b.tone], ['open', '/orders/7', 'primary']);
+  const [g] = withOpen([], { to: '/orders', gone: true }, 'Orders to approve', true);
+  assert.deepEqual([g.label, g.tone], ['Open the list', undefined]);
+});
