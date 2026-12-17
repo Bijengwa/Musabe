@@ -4,6 +4,8 @@ import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { ALL_PAGES, MY_PAGES, navAccess, navFor } from '../nav';
 import { Avatar, Icon, PageSkeleton, SchoolPill } from '../components/ui';
+import MessageIcon from '../components/MessageIcon';
+import { useParentSending } from '../parentSend';
 import { useSchools, useScope } from './scope';
 import { useLiveStatus } from '../live';
 import Bell from './Bell';
@@ -90,6 +92,7 @@ export default function Shell() {
             ) : (
               <SchoolPill code={user.school?.code} name={user.school?.shortName} />
             )}
+            <ParentPulse />
             <Bell />
             <UserMenu onSuggest={() => setSuggest(true)} />
           </div>
@@ -151,10 +154,22 @@ function RoleSwitch({ onDone }) {
   );
 }
 
-// Top-right: the person's initials. Opens a small menu with profile and settings.
+// The message mark in the top bar. Calm until a notice is actually being sent to parents.
+function ParentPulse() {
+  const sending = useParentSending();
+  return (
+    <span className={`msg-status${sending ? ' on' : ''}`} role="status" aria-live="polite" title={sending ? 'Messages are being sent to parents' : 'No parent message is being sent'}>
+      <MessageIcon active={sending} size={20} />
+      {sending && <em>Sending</em>}
+    </span>
+  );
+}
+
+// Top-right: the person's initials. Profile, settings, this role's guide, and help.
 // Sign out and Light/Dark are only on the Settings page.
 function UserMenu({ onSuggest }) {
   const { user } = useAuth();
+  const sending = useParentSending();
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   useEffect(() => {
@@ -165,6 +180,7 @@ function UserMenu({ onSuggest }) {
     window.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc); };
   }, [open]);
+  const shut = () => setOpen(false);
 
   return (
     <div className="umenu" ref={box}>
@@ -172,12 +188,29 @@ function UserMenu({ onSuggest }) {
         <Avatar name={user.fullName} size="sm" />
       </button>
       {open && (
-        <div className="udrop" role="menu">
-          <div className="uhead"><Avatar name={user.fullName} /><div><b>{user.fullName}</b><span>{user.roleLabel}</span><span>@{user.username}</span></div></div>
-          <Link role="menuitem" to="/profile" onClick={() => setOpen(false)}><Icon name="user" /> My profile</Link>
-          <Link role="menuitem" to="/settings" onClick={() => setOpen(false)}><Icon name="gear" /> Settings</Link>
-          <Link role="menuitem" to="/guide" onClick={() => setOpen(false)}><Icon name="book" /> My guide book</Link>
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onSuggest(); }}><Icon name="chat" /> Toa maoni</button>
+        <div className="udrop" role="menu" aria-label="My account">
+          <div className="uhead">
+            <Avatar name={user.fullName} />
+            <div>
+              <b>{user.fullName}</b>
+              <span className="urole">{user.roleLabel}</span>
+              <span className="uuname">@{user.username}</span>
+            </div>
+          </div>
+          <div className="ugroup">
+            <Link role="menuitem" className="uitem" to="/profile" onClick={shut}><span className="islot"><Icon name="user" /></span><span>My profile</span></Link>
+            <Link role="menuitem" className="uitem" to="/settings" onClick={shut}><span className="islot"><Icon name="gear" /></span><span>Settings</span></Link>
+            <Link role="menuitem" className="uitem" to="/guide" onClick={shut}><span className="islot"><Icon name="book" /></span><span>My guide book</span></Link>
+          </div>
+          <div className="udiv" role="separator" />
+          <div className="ugroup">
+            <button type="button" role="menuitem" className="uitem" onClick={() => { shut(); onSuggest(); }}>
+              <span className="islot"><Icon name="chat" /></span><span>Toa maoni</span>
+            </button>
+            <button type="button" role="menuitem" className="uitem" onClick={() => { shut(); window.dispatchEvent(new Event('musabe:open-help')); }}>
+              <span className="islot"><MessageIcon active={sending} size={16} /></span><span>Help</span>
+            </button>
+          </div>
         </div>
       )}
     </div>

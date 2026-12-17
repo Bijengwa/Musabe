@@ -6,6 +6,7 @@ const { HttpError, audit } = require('../lib/util');
 const { requireAuth, requirePage } = require('../auth/session');
 const { ROLES } = require('../auth/roles');
 const { yearOrCurrent } = require('../lib/academic-year');
+const { pulse } = require('../lib/parents');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -198,6 +199,7 @@ router.post('/announcements', async (req, res) => {
   const body = clean(req.body?.body, 500);
   if (title.length < 3 || body.length < 3) throw new HttpError(400, 'Write a title and the announcement.');
   await db('parent_notices').insert({ student_id: null, school_id: school, kind: 'announce', title, body, ref: null });
+  pulse(school);
   await audit(req, 'announce', `Announcement to parents: ${title}`, { schoolId: school });
   res.status(201).json({ ok: true });
 });

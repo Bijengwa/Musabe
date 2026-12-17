@@ -5,8 +5,10 @@
 const express = require('express');
 const { HttpError } = require('../lib/util');
 const { requireAuth } = require('../auth/session');
-const { ROLES, ACCESS } = require('../auth/roles');
+const { ROLES, ACCESS, SCHOOL_ROLES } = require('../auth/roles');
 const NOTES = require('../help/pages');
+const { guideFor } = require('../help/book');
+const db = require('../db');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -37,6 +39,32 @@ ${notesFor(user.role)}
 - ${NOTES._always}`;
 }
 
+// Same page filter as GET /auth/me: a subject teacher sees duty and roll call only while on duty,
+// and My teaching is hidden for a leader who is not assigned to a class.
+// Everyone reads their own book. The head office may open any role's book, and the Head Master or
+// School Admin may open a school role's book, so they can print it for their staff.
+const ANY_BOOK = ['super', 'director', 'adirector', 'manager', 'hr'];
+const SCHOOL_BOOKS = ['head', 'sadmin'];
+const booksFor = (me) => (ANY_BOOK.includes(me) ? Object.keys(ROLES) : SCHOOL_BOOKS.includes(me) ? SCHOOL_ROLES : [me]);
+
+router.get('/guide', async (req, res) => {
+  const may = booksFor(req.user.role);
+  const role = req.query.role ? String(req.query.role) : req.user.role;
+  if (!ROLES[role]) throw new HttpError(404, 'No such role.');
+  if (!may.includes(role)) throw new HttpError(403, 'You can open the guide book of your own role only.');
+  const pages = { ...(ACCESS[role] || {}) };
+  if (role === req.user.role && req.user.school_id) {
+    if (req.user.role === 'teacher' && !(await require('../lib/duty').onDuty(db, req.user.id, req.user.school_id, require('../lib/duty').today()))) {
+      delete pages.duty;
+      delete pages.rollcall;
+    }
+    if (pages.teaching && req.user.role !== 'teacher' && !(await db('class_subjects').where({ teacher_id: req.user.id, active: true }).first('id'))) delete pages.teaching;
+  }
+  const book = guideFor(role, pages);
+  book.roles = may.length > 1 ? may.map((k) => ({ key: k, label: ROLES[k].label })) : [];
+  res.json(book);
+});
+
 router.post('/chat', async (req, res) => {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new HttpError(424, 'The help chat is not set up yet. Ask the Super Admin.');
@@ -63,31 +91,6 @@ router.post('/chat', async (req, res) => {
   if (!r.ok) throw new HttpError(424, 'The help chat had a problem. Try again in a moment.');
   const text = (d?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
   res.json({ reply: text || 'Sorry, I have no answer for that. Ask the Super Admin.' });
-});
-
-// ---------- The guide book (2026-12-08) ----------
-// GET /api/help/guide?role= — the guide book of a role: who the role is, its daily and weekly work, then how to use
-// every page it can open, in the order of the menu. Everyone gets the book of their own role. The head office (Super
-// Admin, Director, Assistant Director, Manager, HR) may open any role's book; the Head Master and the School Admin
-// those of the school roles, to print them for their staff.
-const GUIDE = require('../help/guide');
-const { SCHOOL_ROLES } = require('../auth/roles');
-const ANY_BOOK = ['super', 'director', 'adirector', 'manager', 'hr'];
-const SCHOOL_BOOKS = ['head', 'sadmin'];
-const booksFor = (me) => (ANY_BOOK.includes(me) ? Object.keys(ROLES) : SCHOOL_BOOKS.includes(me) ? SCHOOL_ROLES : [me]);
-
-router.get('/guide', (req, res) => {
-  const may = booksFor(req.user.role);
-  const role = req.query.role ? String(req.query.role) : req.user.role;
-  if (!ROLES[role]) throw new HttpError(404, 'No such role.');
-  if (!may.includes(role)) throw new HttpError(403, 'You can open the guide book of your own role only.');
-  const access = ACCESS[role] || {};
-  const r = GUIDE.roles[role] || { intro: '', daily: [] };
-  const groups = GUIDE.GROUPS.map(([group, keys]) => ({ group, pages: keys.filter((k) => access[k] && GUIDE.pages[k]).map((k) => ({ key: k, ...GUIDE.pages[k], tips: GUIDE.pages[k].tips || [], viewOnly: access[k] === 'v' })) }))
-    .filter((g) => g.pages.length);
-  res.json({ role, roleLabel: ROLES[role].label, scope: ROLES[role].scope, intro: r.intro, daily: r.daily || [], weekly: r.weekly || [], groups,
-    always: { ...GUIDE.ALWAYS, tips: GUIDE.ALWAYS.tips || [] },
-    roles: may.length > 1 ? may.map((k) => ({ key: k, label: ROLES[k].label })) : [] });
 });
 
 module.exports = router;
