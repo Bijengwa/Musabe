@@ -61,6 +61,16 @@ test('each role has its own book, and it does not leak another role\'s work', ()
   const head = guideFor('head');
   assert.equal(head.sections.find((s) => s.key === 'fees').viewOnly, true);
   assert.equal(guideFor('fm').sections.find((s) => s.key === 'fees').viewOnly, false);
+  assert.match(head.sections.find((s) => s.key === 'year').body, /Head, the Director or the Super Admin/);
+  assert.doesNotMatch(head.sections.find((s) => s.key === 'year').body, /Second Master/);
+  assert.match(textOf(guideFor('second')), /not on this account/);
+  assert.doesNotMatch(guideFor('second').steps.join(' '), /Year progress/);
+  assert.match(textOf(guideFor('sadmin')), /not on this account/);
+  assert.doesNotMatch(guideFor('sadmin').steps.join(' '), /announcement/);
+  assert.equal(head.sections.find((s) => s.key === 'idcards').path, '/students');
+  assert.equal(guideFor('director').sections.find((s) => s.key === 'idcards').path, '/students');
+  assert.equal(guideFor('adirector').sections.find((s) => s.key === 'idcards').path, '/students');
+  assert.equal(guideFor('sadmin').sections.find((s) => s.key === 'idcards').path, '/labels');
 
   const narrowed = guideFor('teacher', { home: 'f', teaching: 'f' });
   assert.deepEqual(narrowed.sections.map((s) => s.key), ['home', 'teaching']);

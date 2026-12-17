@@ -91,7 +91,14 @@
 .lg-schools li { display: flex; align-items: center; gap: 6px }
 .lg-schools .dot { width: 8px; height: 8px }
 
-/* short phones: tighten so everything still fits without scrolling */
-@media (max-height: 700px) { .lg-top p { display: none } .lg-schools { display: none } }
+/* Short phones: drop the welcome line and the school dots, and let the page scroll so the
+   User guide control cannot push the sign-in button off a clipped screen. */
+@media (max-height: 700px) {
+  .lg-page { overflow: auto; align-items: flex-start; }
+  .lg-top p { display: none }
+  .lg-schools { display: none }
+  .lg-guide small { display: none }
+  .lg-guide { padding: 6px 10px }
+}
 @media (max-height: 600px) { .lg-logo { display: none } .lg-or, .lg-bio { display: none } }
 @media (prefers-reduced-motion: reduce) { .lg-orb, .lg-logo { animation: none !important } }

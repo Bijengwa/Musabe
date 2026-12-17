@@ -5,11 +5,21 @@ export class ApiError extends Error {
   constructor(status, message, data) { super(message); this.status = status; this.data = data || {}; }
 }
 
-// These saves write a parent notice (receipt, give, issue, return, released results, announcement).
-const PARENT_SEND = /^\/(?:learn\/announcements|academic\/papers\/[^/]+\/release|academic\/report-cards\/release|receipts\/[^/]+\/give|receipts|store\/issues|store\/returns|notes\/[^/]+\/give)$/;
+// Saves that always write a parent notice: announcement, released results, a receipt, giving paid items,
+// and confirming a control number (that writes the receipt). Issuing or returning is included only when
+// the person is a student. A place, the kitchen, or a staff member does not tell a parent. Returns and
+// Issue Notes tell the server, which pulses parentmsg only when a student notice was saved.
+const PARENT_SEND = /^\/(?:learn\/announcements|academic\/papers\/[^/]+\/release|academic\/report-cards\/release|receipts\/[^/]+\/give|receipts|bills\/[^/]+\/paid)$/;
+
+function sendsToParent(method, path, body) {
+  if (method !== 'POST') return false;
+  const p = path.split('?')[0];
+  if (PARENT_SEND.test(p)) return true;
+  return p === '/store/issues' && body?.toKind === 'student';
+}
 
 async function request(method, path, body) {
-  const end = method === 'POST' && PARENT_SEND.test(path.split('?')[0]) ? trackParentSend() : null;
+  const end = sendsToParent(method, path, body) ? trackParentSend() : null;
   let ok = false;
   try {
     let res;
