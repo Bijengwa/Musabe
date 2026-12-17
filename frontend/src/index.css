@@ -148,9 +148,14 @@ a { color: inherit }
 .navg h4 { margin: 8px 8px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; font-weight: 600; opacity: .7 }
 .navg h4 button { all: unset; display: flex; align-items: center; justify-content: space-between; width: 100%; cursor: pointer; padding: 2px 0 }
 .navg h4 button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
-.navg h4 .ic { width: 14px; height: 14px; transform: rotate(90deg) }
+.navg h4 .ic { width: 14px; height: 14px; transform: rotate(90deg); transition: transform .3s cubic-bezier(.32, .72, 0, 1) }
 .navg.shut h4 .ic { transform: none }
-.navg.shut .navl { display: none }
+/* A group opens and closes by sliding (2026-12-17): the row grows from 0 to its full height, the links fade with it.
+   Only the menu is laid out again, never the page. Closed links cannot be reached with Tab. */
+.navl { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .3s cubic-bezier(.32, .72, 0, 1) }
+.navl > div { min-height: 0; overflow: hidden; transition: opacity .25s ease, visibility 0s }
+.navg.shut .navl { grid-template-rows: 0fr }
+.navg.shut .navl > div { opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility 0s .3s }
 .nav { position: relative; display: flex; width: 100%; align-items: center; gap: 10px; color: var(--side-ink); padding: 8px 10px; border-radius: 8px; text-decoration: none; font-size: 13.5px }
 .nav:hover { background: var(--side-hover); color: var(--side-hi) }
 .nav.on { background: var(--side-act); color: #fff; font-weight: 600 }
@@ -182,7 +187,8 @@ a { color: inherit }
   .app.mini .brand > div:not(.crest), .app.mini .who > div, .app.mini .who > .ic, .app.mini .navg h4, .app.mini .nav > span, .app.mini .sidefoot span { display: none }
   .app.mini .who { margin: 0 10px 10px; padding: 8px 11px; background: none }
   .app.mini .navg { padding: 4px 10px }
-  .app.mini .navg.shut .navl { display: block }
+  .app.mini .navg.shut .navl { grid-template-rows: 1fr }
+  .app.mini .navg.shut .navl > div { opacity: 1; visibility: visible }
   .app.mini .navg + .navg { border-top: 1px solid var(--side-line) }
   .app.mini .nav, .app.mini .nav.subnav { padding: 10px 0 10px 17px }
   .app.mini .sidefoot { padding: 12px 10px }

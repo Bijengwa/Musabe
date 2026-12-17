@@ -120,14 +120,14 @@ function Menu({ pages, role, activeKey, onPick }) {
   return groups.map((g) => (
     <div className={`navg${isOpen(g) ? '' : ' shut'}`} key={g.id}>
       {g.group && <h4><button type="button" aria-expanded={isOpen(g)} onClick={() => flip(g)}><span>{g.group}</span><Icon name="chev" /></button></h4>}
-      <div className="navl">
+      <div className="navl"><div>
         {g.items.map((i) => (
           <NavLink key={i.key} to={i.path} end={i.path === '/'} title={i.label} onClick={onPick} className={`nav${i.key === activeKey ? ' on' : ''}${i.sub ? ' subnav' : ''}`}>
             <Icon name={i.icon} /><span>{i.label}</span>
             {navAccess(pages, i, role) === 'v' && <span className="vo">view</span>}
           </NavLink>
         ))}
-      </div>
+      </div></div>
     </div>
   ));
 }
