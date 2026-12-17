@@ -7,6 +7,7 @@ import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { useSchools, useScope } from '../layout/scope';
 import { Empty, ErrorNote, PageHead, Panel, SkeletonTable, useToast } from '../components/ui';
+import MessageIcon from '../components/MessageIcon';
 import { useAcademicYear } from '../academicYear';
 
 function useSchool() {
@@ -67,7 +68,7 @@ export function YearProgress() {
           <form className="stack" onSubmit={announce}>
             <label>Title <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} /></label>
             <label>Message <textarea rows={3} value={body} onChange={(e) => setBody(e.target.value)} required maxLength={500} /></label>
-            <button className="btn p">Send to the parents' app</button>
+            <button className="btn p"><MessageIcon size={16} /> Send to the parents' app</button>
           </form>
         </Panel>
       )}
@@ -141,7 +142,7 @@ export function ExamMarks() {
   const [error, setError] = useState('');
   const toast = useToast();
   const load = useCallback(() => {
-    if (!school || !year) return;
+    if (!school) return;
     api.get(`/academic/papers?school=${school}`).then((d) => { setPapers(d.papers || []); setError(''); }).catch((e) => setError(e.message));
   }, [school]);
   useEffect(() => { load(); }, [load]);
@@ -149,7 +150,7 @@ export function ExamMarks() {
   const leaders = ['head', 'acad', 'super', 'director'].includes(user.role);
   return (
     <>
-      <PageHead title="Exam sets and marks" sub="Mark papers that are already in the system, then the Head releases them. Creating a new exam paper is a later step. The question bank is separate and does not build a paper." />
+      <PageHead title="Exam sets and marks" sub="Mark papers that are already in the system, then a leader releases them. A new paper is created under Teaching & Academics. Releasing results tells each parent." />
       <ErrorNote error={error} />
       <Panel flush>{!papers ? <SkeletonTable rows={5} columns={6} /> : !papers.length ? <Empty>No exam papers yet. When a paper exists, marks are uploaded here. New papers are not created on this screen.</Empty> : (
         <div className="tw"><table>
@@ -182,7 +183,7 @@ export function QuestionBank() {
   const [error, setError] = useState('');
   const toast = useToast();
   const load = useCallback(() => {
-    if (!school || !year) return;
+    if (!school) return;
     api.get(`/learn/questions?school=${school}`).then((d) => setRows(d.questions)).catch((e) => setError(e.message));
   }, [school]);
   useEffect(() => { load(); }, [load]);
@@ -250,7 +251,7 @@ export function SupportPlans() {
   const [error, setError] = useState('');
   const toast = useToast();
   const load = useCallback(() => {
-    if (!school || !year) return;
+    if (!school) return;
     api.get(`/learn/support?school=${school}`).then((d) => { setRows(d.plans); setCanWrite(d.canWrite); setError(''); }).catch((e) => setError(e.message));
   }, [school]);
   useEffect(() => { load(); }, [load]);

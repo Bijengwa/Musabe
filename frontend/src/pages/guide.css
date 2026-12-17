@@ -1,0 +1,18 @@
+.guide { display: flex; flex-direction: column; gap: 16px; max-width: 820px }
+.g-intro { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 8px; box-shadow: var(--shadow) }
+.g-kicker { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 12px; font-weight: 700; letter-spacing: .01em }
+.g-intro > p { margin: 12px 0 8px; font-size: 15px; line-height: 1.5 }
+.g-intro ol { margin: 0 0 10px; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px }
+.g-intro li { padding-left: 4px }
+.g-find { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; height: 44px }
+.g-find .ic { color: var(--muted); width: 16px; height: 16px }
+.g-find input { flex: 1; border: 0; background: none; outline: none; height: 100%; font-size: 14.5px }
+.g-group { display: flex; flex-direction: column; gap: 8px }
+.g-group h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 6px 2px 0 }
+.g-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px }
+.g-card header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px }
+.g-card h3 { font-size: 15.5px; flex: 1; min-width: 0 }
+.g-card header a { font-weight: 700; font-size: 13px; color: var(--primary); text-decoration: none }
+.g-card header a:hover { text-decoration: underline }
+.g-card p { margin: 0; color: var(--ink); line-height: 1.5 }
+.g-card .pill { font-size: 11px }

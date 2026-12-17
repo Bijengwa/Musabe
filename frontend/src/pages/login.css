@@ -78,10 +78,27 @@
 .lg-bio small { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary) }
 
 .lg-schools { list-style: none; margin: 2px 0 0; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px }
+.lg-guide { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--line)); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); color: var(--ink); cursor: pointer }
+.lg-guide:hover { border-color: var(--primary); background: var(--primary-soft) }
+.lg-guide .ic { width: 18px; height: 18px; color: var(--primary); flex: none }
+.lg-guide b { display: block; font-size: 13.5px }
+.lg-guide small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.35 }
+.lg-guidebook { display: flex; flex-direction: column; gap: 8px }
+.lg-guidebook p { margin: 0 0 4px; line-height: 1.5 }
+.lg-guidebook h3 { font-size: 15px; margin-top: 8px }
+.lg-guidebook ol { margin: 0; padding-left: 1.15em; display: flex; flex-direction: column; gap: 8px }
+.lg-guidebook li { line-height: 1.45 }
 .lg-schools li { display: flex; align-items: center; gap: 6px }
 .lg-schools .dot { width: 8px; height: 8px }
 
-/* short phones: tighten so everything still fits without scrolling */
-@media (max-height: 700px) { .lg-top p { display: none } .lg-schools { display: none } }
+/* Short phones: drop the welcome line and the school dots, and let the page scroll so the
+   User guide control cannot push the sign-in button off a clipped screen. */
+@media (max-height: 700px) {
+  .lg-page { overflow: auto; align-items: flex-start; }
+  .lg-top p { display: none }
+  .lg-schools { display: none }
+  .lg-guide small { display: none }
+  .lg-guide { padding: 6px 10px }
+}
 @media (max-height: 600px) { .lg-logo { display: none } .lg-or, .lg-bio { display: none } }
 @media (prefers-reduced-motion: reduce) { .lg-orb, .lg-logo { animation: none !important } }
