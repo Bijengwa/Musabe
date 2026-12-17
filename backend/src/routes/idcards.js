@@ -7,6 +7,7 @@
 const express = require('express');
 const db = require('../db');
 const { HttpError, audit } = require('../lib/util');
+const { checkFile } = require('../lib/uploads');
 const { requireAuth, requirePage } = require('../auth/session');
 const { ROLES, CARD_ISSUERS, pageAccess } = require('../auth/roles');
 const { codeFor } = require('../lib/codes');
@@ -175,15 +176,16 @@ router.post('/photo/:kind/:id', requirePage('idcards', 'f'), async (req, res) =>
   if (!canIssue(req.user, kind, h)) throw new HttpError(403, 'Only the School Admin of this school (or the Super Admin) changes ID photos.');
   const m = /^data:(image\/jpeg|image\/png);base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
   if (!m) throw new HttpError(400, 'Choose a photo (JPEG or PNG).');
-  const data = Buffer.from(m[2], 'base64');
-  const jpeg = data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff, png = data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  if ((m[1] === 'image/jpeg' && !jpeg) || (m[1] === 'image/png' && !png)) throw new HttpError(400, 'This file is not a real photo.');
-  if (data.length > 400000) throw new HttpError(400, 'The photo is too big. Choose it again (the page makes it small).');
+  const raw = Buffer.from(m[2], 'base64');
+  if (raw.length > 400000) throw new HttpError(400, 'The photo is too big. Choose it again (the page makes it small).');
+  // The real content is checked and the photo is saved again, so only the picture is kept (src/lib/uploads.js).
+  const photo = await checkFile(raw, ['jpg', 'png'], 400000, { maxImageSide: 1000 });
+  const data = photo.data;
   const col = kind === 'student' ? 'student_id' : 'user_id';
   await db.transaction(async (trx) => {
     await trx.raw(`INSERT INTO photos (${col}, mime, data, updated_by) VALUES (?, ?, ?, ?)
       ON CONFLICT (${col}) WHERE ${col} IS NOT NULL DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-    [h.id, m[1], data, req.user.id]);
+    [h.id, photo.mime, data, req.user.id]);
     await audit(req, 'idcard.photo', `ID card photo of ${h.full_name} ${h.photo_at ? 'changed' : 'added'}`,
       { schoolId: h.school_id, detail: kind === 'student' ? { studentId: h.id } : { userId: h.id } }, trx);
   });

@@ -207,8 +207,8 @@ test('Items to issue from Excel; ID photo', { skip }, async () => {
   const bad = new ExcelJS.Workbook(); bad.addWorksheet('x').addRow(['Item', 'Category', 'Unit']); bad.worksheets[0].addRow([`X ${tag}`, 'Toys', 'pc']);
   r = await up('keeper', Buffer.from(await bad.xlsx.writeBuffer()));
   assert.equal(r.status, 400); assert.match(r.json.mistakes[0], /category/);
-  // A tiny real JPEG as the photo.
-  const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+  // A tiny real JPEG as the photo (a complete one: the upload check opens and saves it again).
+  const jpeg = Buffer.from('/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAP/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKAA/9k=', 'base64');
   const img = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
   assert.equal((await as('librarian', 'POST', `/api/idcards/photo/student/${student}`, { image: img })).status, 403);
   assert.equal((await as('sadmin', 'POST', `/api/idcards/photo/student/${student}`, { image: 'data:image/jpeg;base64,AAAA' })).status, 400);
