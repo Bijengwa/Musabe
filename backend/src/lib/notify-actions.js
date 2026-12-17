@@ -71,6 +71,25 @@ async function actionsFor(rows, user) {
       ]);
     }
   }
+  // Late receipts (paid, items not given yet), 2026-12-18: the library gives the items; administration can see the
+  // receipt and remind the library. Once the items are given, only "See receipt" is left.
+  const late = [...want('receipt.late'), ...want('receipt.remind')].filter(({ d }) => d.receiptId);
+  if (late.length) {
+    const recs = new Map((await db('receipts').whereIn('id', late.map(({ d }) => d.receiptId)).select('id', 'number', 'status', 'school_id')).map((x) => [x.id, x]));
+    const give = roles.some((r) => pageAccess(r, 'give') === 'f');
+    const see = roles.some((r) => pageAccess(r, 'receipts'));
+    for (const { r, d } of late) {
+      const rec = recs.get(d.receiptId);
+      if (!rec) continue;
+      const open = ['waiting', 'part'].includes(rec.status);
+      const list = [];
+      if (open && give && rec.school_id === user.school_id) list.push({ key: 'give', label: 'Give items', type: 'open', to: `/give?q=${encodeURIComponent(rec.number)}&give=${rec.id}`, tone: 'primary' });
+      if (open && see && r.action === 'receipt.late' && !give) list.push({ key: 'remind', label: 'Remind the library', type: 'post', url: `/receipts/${rec.id}/remind`, body: {}, tone: 'primary' });
+      if (see) list.push({ key: 'open', label: open ? 'See receipt' : 'See receipt (given)', type: 'open', to: `/receipts?receipt=${rec.id}` });
+      else if (!open && give) list.push({ key: 'open', label: 'See receipt (given)', type: 'open', to: `/give?q=${encodeURIComponent(rec.number)}` });
+      if (list.length) out.set(r.id, list);
+    }
+  }
   return out;
 }
 

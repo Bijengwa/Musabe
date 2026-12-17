@@ -350,6 +350,20 @@ router.post('/:id/give', requirePage('give', 'f'), async (req, res) => {
   res.json({ ...result, receipt: await one(req.user, req.params.id) });
 });
 
+// ---------- Remind the library: a late receipt, from the notification (2026-12-18) ----------
+// Administration (Head Master, accountants, Finance Manager...) presses "Remind the library" on a "Late" notification.
+// The school's library staff get a notification of their own. At most once an hour per receipt.
+router.post('/:id/remind', requirePage('receipts'), async (req, res) => {
+  const r = await one(req.user, req.params.id); // 404 when it is not in this person's schools
+  if (!['waiting', 'part'].includes(r.status)) throw new HttpError(409, `${r.number} is already ${r.status === 'given' ? 'given' : r.status}: nothing to remind.`);
+  const recent = await db('audit_log').where({ action: 'receipt.remind' }).whereRaw("(detail->>'receiptId')::int = ?", [r.id])
+    .whereRaw("at > now() - interval '1 hour'").first('id');
+  if (recent) throw new HttpError(429, `The library was reminded about ${r.number} less than an hour ago.`);
+  await audit(req, 'receipt.remind', `Reminder from ${req.user.full_name}: ${r.number} (${r.studentName}) is still waiting to be given`,
+    { schoolId: r.school.id, detail: { receiptId: r.id } });
+  res.json({ ok: true });
+});
+
 // ---------- Alerts: receipts paid but not given for too long ----------
 // Runs every few minutes (src/server.js start). Each late receipt is announced once, to its school's library
 // staff and to administration (through the activity log and the notification bell).

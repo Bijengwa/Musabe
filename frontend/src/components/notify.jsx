@@ -57,7 +57,7 @@ export function NotificationRow({ item, state, compact, onOpen, onActed }) {
   // In the bell: at most two buttons; "Open" only when it is the main one (work waiting for you).
   const shown = compact ? [...item.actions.filter((a) => a.type !== 'open'), ...item.actions.filter((a) => a.type === 'open' && a.tone === 'primary')].slice(0, 2) : item.actions;
   return (
-    <article className={`nrow k-${item.kind}${item.unread ? ' unread' : ''}${item.done ? ' isdone' : ''}`} aria-label={`${item.kindLabel}: ${item.summary}`}>
+    <article className={`nrow k-${item.kind}${item.unread ? ' unread' : ''}${item.done ? ' isdone' : ''}${busy && busy !== 'open' ? ' sending' : ''}`} aria-label={`${item.kindLabel}: ${item.summary}`}>
       <span className="nic" aria-hidden="true"><Icon name={item.icon} /></span>
       <div className="nmain">
         <Body className="nbody" {...(item.link ? { to: item.link, onClick: open } : { onClick: open, role: 'button', tabIndex: 0, onKeyDown: (e) => { if (e.key === 'Enter') open(); } })}>

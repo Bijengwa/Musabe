@@ -45,6 +45,8 @@ const RULES = [
   { actions: ['receipt.short'], roles: ['librarian', 'storekeeper', 'fm', 'acc'], why: 'Sold while the library has none: to order' },
   // Paid but not given for too long: the library must act, finance and leaders follow up.
   { actions: ['receipt.late'], roles: ['librarian', 'head', 'acc', 'aacc', 'fm', 'manager', 'super'], why: 'Receipts waiting too long' },
+  // Someone in administration pressed "Remind the library" on a late receipt (2026-12-18).
+  { actions: ['receipt.remind'], roles: ['librarian'], why: 'Reminders: items to give' },
   // Stock: deliveries, requests, damaged / lost, low stock (2026-11-14).
   { actions: ['delivery.send', 'delivery.cancel'], roles: ['librarian'], why: 'Stock coming to your library' },
   { actions: ['delivery.confirm'], roles: ['fm', 'afm', 'acc'], why: 'Stock received by a library' },
@@ -257,7 +259,7 @@ function linkFor(action, role) {
 // ---------- Kinds: each notification gets a type with its own icon and colour (2026-12-17) ----------
 // Messages first (something a person wrote to you, to answer); then the area of work, from the first part of the action.
 const KINDS = [
-  { key: 'messages', label: 'Messages', icon: 'chat', actions: ['calendar.comment', 'calendar.reply', 'parent.request', 'duty.report', 'pmsg.send'] },
+  { key: 'messages', label: 'Messages', icon: 'send', actions: ['calendar.comment', 'calendar.reply', 'parent.request', 'duty.report', 'pmsg.send'] },
   { key: 'money', label: 'Money & fees', icon: 'receipt', prefixes: ['fee', 'bill', 'money', 'payment', 'cashbook', 'payroll', 'supplier', 'contract'] },
   { key: 'stock', label: 'Stock & sales', icon: 'box', prefixes: ['item', 'delivery', 'request', 'damage', 'stock', 'receipt', 'give', 'issue', 'count', 'purchase', 'store', 'book', 'note', 'grn'] },
   { key: 'requests', label: 'Requisitions & orders', icon: 'file', prefixes: ['requisition', 'order', 'lpo', 'vehicle'] },
