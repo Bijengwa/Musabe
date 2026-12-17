@@ -160,7 +160,7 @@ const pages = {
 
   reports: { title: 'Reports', what: 'Download reports of your own work.',
     steps: ['Choose a report and the dates, then download Excel.'] },
-  audit: { title: 'All activity', what: 'The full record of what happened in your area. It is the "All activity" tab of Notifications.',
+  audit: { title: 'Activity log', what: 'The full record of what happened in your area (who did what, when). Notifications are a separate page.',
     steps: ['Open Notifications, then the "All activity" tab.', 'Filter by area, role, dates and words. Nobody can change it. Download it to Excel.'] },
   feedback: { title: 'Suggestions', what: 'What people ask to be done in the apps. Only the Super Admin sees this page.',
     steps: ['Filter by role, app, status or date. For example, choose the role Subject Teacher.', 'Read each suggestion: who wrote it, the role, the school, the app, the screen, the date, the category and the priority.', 'Change the status: New, Planned, In progress, Done or Rejected.', 'Download PDF. It uses the same filters, grouped by role and numbered, to hand to the developer.'] },

@@ -105,8 +105,6 @@ function Routed() {
           })}
           {/* Every role has these. */}
           <Route path="notifications/*" element={<Notifications />} />
-          {/* The old Activity page is now the "All activity" tab of Notifications. */}
-          {me.pages.audit && <Route path="audit/*" element={<Navigate to="/notifications?tab=activity" replace />} />}
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
           <Route path="guide" element={<Guide />} />
