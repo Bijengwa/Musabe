@@ -36,9 +36,12 @@ export default function Shell() {
   }, []);
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; }, [open]);
 
+  const mainRef = useRef(null);
+  const slide = useSlidePage(mainRef, mini);
   const toggle = () => {
-    if (isPhone()) setOpen((o) => !o);
-    else setMini((m) => { try { localStorage.setItem('musabe-side-mini', m ? '' : '1'); } catch { /* ignore */ } return !m; });
+    if (isPhone()) { setOpen((o) => !o); return; }
+    slide.start(mini ? 'opening' : 'closing');
+    setMini((m) => { try { localStorage.setItem('musabe-side-mini', m ? '' : '1'); } catch { /* ignore */ } return !m; });
   };
 
   // The page we are on: the longest sidebar path that matches (e.g. /students/new is "Add student", /students/12 is "Students").
@@ -48,7 +51,7 @@ export default function Shell() {
   const allScope = user.scope === 'all';
 
   return (
-    <div className={`app${open ? ' open' : ''}${mini ? ' mini' : ''}`}>
+    <div className={`app${open ? ' open' : ''}${mini ? ' mini' : ''}${slide.phase ? ` side-${slide.phase}` : ''}`}>
       <div className="scrim" onClick={() => setOpen(false)} />
       <aside className="side" aria-label="Main menu">
         <div className="brand">
@@ -70,7 +73,7 @@ export default function Shell() {
           <NavLink to="/settings" title="Settings" onClick={() => setOpen(false)} className={({ isActive }) => `nav${isActive ? ' on' : ''}`}><Icon name="gear" /><span>Settings</span></NavLink>
         </div>
       </aside>
-      <div className="main">
+      <div className="main" ref={mainRef}>
         <header className="top">
           <button className="menu" onClick={toggle} aria-label="Open or close menu" aria-expanded={isPhone() ? open : !mini}><Icon name="menu" /></button>
           <span className="crumb">{current?.label || 'Musabe Schools'}</span>
@@ -194,6 +197,35 @@ function LiveDot() {
       <i />{live ? 'Live' : 'Reconnecting…'}
     </span>
   );
+}
+
+// Opening or closing the desktop menu. The page column takes its new width at once (one layout, see index.css), then
+// the page is moved back to where it was on screen and glides to its new place with a transform, which the graphics
+// card does without laying anything out again. Pressing again in the middle starts from where the page is now.
+const EASE = 'cubic-bezier(.32, .72, 0, 1)';
+function useSlidePage(ref, mini) {
+  const from = useRef(null);
+  const anim = useRef(null);
+  const timer = useRef(0);
+  const [phase, setPhase] = useState('');
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const before = from.current;
+    from.current = null;
+    if (!el || before == null) return;
+    anim.current?.cancel();
+    const shift = before - el.getBoundingClientRect().left;
+    if (!shift || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    anim.current = el.animate([{ transform: `translateX(${shift}px)` }, { transform: 'translateX(0)' }], { duration: 320, easing: EASE });
+  }, [ref, mini]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const start = (p) => {
+    if (ref.current) from.current = ref.current.getBoundingClientRect().left; // where the page is now, mid-glide included
+    setPhase(p);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setPhase(''), 420);
+  };
+  return { phase, start };
 }
 
 // Page layout: the page (.content) is the one thing that scrolls. Cards and headings scroll away; the filter bar stays at
