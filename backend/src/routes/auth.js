@@ -19,8 +19,10 @@ const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, skipSuccessf
 // - 5 wrong in a row from the same address locks that address out of this account for 15 minutes
 //   (someone else cannot lock a real user out from another computer).
 // - 20 wrong in a row from anywhere locks the account itself for 15 minutes and tells the administrators.
-// - The reply is the same for unknown usernames, wrong passwords and locks, and an unknown username still
-//   takes the time of a password check, so nobody can find out which usernames exist.
+// - The reply is the same for unknown usernames and wrong passwords, and an unknown username still takes the time
+//   of a password check. A lock says plainly that the account is waiting and for how many minutes (2026-12-17: the
+//   owner kept typing the right password during a lock and was told "wrong password", so it looked as if the
+//   password had been changed).
 const MAX_FAILS_ADDR = 5, MAX_FAILS_ACCOUNT = 20, LOCK_MIN = 15;
 const TEMP_HOURS = Number(process.env.TEMP_PASSWORD_HOURS) || 72;
 const addrFails = new Map(); // "userId|ip" -> { n, until }
@@ -30,20 +32,26 @@ const DUMMY = '$2b$12$mLKEC9dvmtBXEw9bawS05uXLVdd3RhoQukytELxxnongJPBnSPtKa';
 setInterval(() => { const now = Date.now(); for (const [k, v] of addrFails) if (v.until < now && v.n === 0) addrFails.delete(k); }, 10 * 60000).unref();
 
 // People can sign in with a phone number (0754 123 456 or +255754123456), an email address or a username.
-// Returns the one matching user, or undefined. A phone number or email that matches more than one account is
-// treated as not found, so nobody is signed into someone else's account.
+// Returns the one matching user, or undefined. Switched-off accounts are ignored when an active one has the same
+// phone or email. A phone number or email that still matches more than one account is refused with its own message
+// (2026-12-17: it used to say "wrong password"), so nobody is signed into someone else's account.
 async function findByLogin(raw) {
   const v = String(raw || '').trim().slice(0, 120);
   if (!v) return undefined;
   let rows;
-  if (v.includes('@')) rows = await db('users').whereRaw('lower(email) = ?', [v.toLowerCase()]).limit(2);
+  if (v.includes('@')) rows = await db('users').whereRaw('lower(email) = ?', [v.toLowerCase()]).limit(5);
   else {
     let d = v.replace(/[\s().-]/g, '');
     if (/^\+?255[67][0-9]{8}$/.test(d)) d = '0' + d.replace(/^\+?255/, '');
-    if (/^0[67][0-9]{8}$/.test(d)) rows = await db('users').where({ phone: d }).limit(2);
+    if (/^0[67][0-9]{8}$/.test(d)) rows = await db('users').where({ phone: d }).limit(5);
     else rows = await db('users').whereRaw('lower(username) = ?', [v.toLowerCase().slice(0, 60)]).limit(2);
   }
-  return rows.length === 1 ? rows[0] : undefined;
+  if (rows.length > 1) {
+    const live = rows.filter((r) => r.active);
+    if (live.length === 1) return live[0];
+    throw new HttpError(401, 'This phone number or email belongs to more than one account. Sign in with your username instead.');
+  }
+  return rows[0];
 }
 
 // The password check of a sign-in (web and the staff mobile app): the user, or an error.
@@ -51,16 +59,19 @@ async function checkLogin(req) {
   const { username, password } = req.body || {}; // 'username' carries whatever the person typed: phone, email or username
   if (!username || !password) throw new HttpError(400, 'Type your phone number, email or username, and your password.');
   const u = await findByLogin(username);
-  const wrong = new HttpError(401, 'Wrong phone number, email, username or password. After several tries the account waits 15 minutes.');
+  const wrong = new HttpError(401, 'Wrong phone number, email, username or password. After 5 wrong tries the account waits 15 minutes.');
   const ok = await bcrypt.compare(String(password).slice(0, 200), u ? u.password_hash : DUMMY);
   if (!u) throw wrong;
+  const minsLeft = (until) => Math.max(1, Math.ceil((new Date(until).getTime() - Date.now()) / 60000));
+  const lockedMsg = (until) => new HttpError(423, `This account is locked for ${minsLeft(until)} more minute${minsLeft(until) === 1 ? '' : 's'} after too many wrong passwords. `
+    + 'Wait, then type the right password. The password itself has not changed.');
   const key = `${u.id}|${req.ip}`;
   const a = addrFails.get(key) || { n: 0, until: 0 };
   const accountLocked = u.locked_until && new Date(u.locked_until) > new Date();
   if (a.until > Date.now() || accountLocked) {
-    // Locked: same reply as a wrong password, so a lock does not show that the username exists.
+    // Locked: say so, and for how long, so a right password typed during the wait is not reported as wrong.
     await audit(req, 'auth.login_failed', `Sign-in refused for ${u.username}: waiting after too many wrong passwords`, { userId: u.id, schoolId: u.school_id });
-    throw wrong;
+    throw lockedMsg(Math.max(a.until, accountLocked ? new Date(u.locked_until).getTime() : 0));
   }
   if (!ok) {
     a.n += 1;
@@ -73,6 +84,8 @@ async function checkLogin(req) {
     });
     await audit(req, 'auth.login_failed', `Wrong password for ${u.username}`, { userId: u.id, schoolId: u.school_id });
     if (fails >= MAX_FAILS_ACCOUNT) await audit(req, 'auth.locked', `Account ${u.username} locked for ${LOCK_MIN} minutes after ${MAX_FAILS_ACCOUNT} wrong passwords`, { userId: u.id, schoolId: u.school_id });
+    if (a.until > Date.now()) throw new HttpError(423, `Wrong password, 5 times. This account is now locked for ${LOCK_MIN} minutes on this computer. The password itself has not changed.`);
+    if (fails >= MAX_FAILS_ACCOUNT) throw new HttpError(423, `Wrong password, ${MAX_FAILS_ACCOUNT} times. This account is now locked for ${LOCK_MIN} minutes. The password itself has not changed.`);
     throw wrong;
   }
   addrFails.delete(key);
