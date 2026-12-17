@@ -22,7 +22,7 @@ const allSchools = (u) => ROLES[u.role]?.scope === 'all';
 const LIMIT = 50;
 const tsh = (n) => `TSh ${Number(n).toLocaleString('en-GB')}`;
 const where = (q, col, school) => (school ? q.where(col, school) : q);
-const UNPAID_LIMIT = 500;   // this check lists every student it can: the Accountant must see each one
+const UNPAID_LIMIT = 500;   // the page shows the 500 largest; the count, the total and the Excel file cover every student
 
 // Each check: key, title, why it matters, severity, and a function that returns up to LIMIT items:
 // { ref, schoolId, school, title, detail, amount, when }
@@ -52,14 +52,17 @@ const CHECKS = [
     run: async (s) => {
       const ids = s ? [s] : (await db('schools').where({ active: true }).orderBy('id').pluck('id'));
       const names = Object.fromEntries((await db('schools').whereIn('id', ids).select('id', 'short_name')).map((x) => [x.id, x.short_name]));
-      const out = [];
+      const out = [], noYear = [];
       for (const id of ids) {
         const { year, rows } = await unpaidWithoutReason(id);
+        if (!year) noYear.push({ ref: `unpaid-noyear:${id}`, schoolId: id, school: names[id], title: 'Fees not checked: no current academic year',
+          detail: 'The Head Master has not set a current year for this school, so its unpaid fees could not be checked.', amount: null, when: null });
         for (const r of rows) out.push({ ref: `unpaid:${r.id}:${year}`, schoolId: id, school: names[id], title: `${r.admissionNo} ${r.name}${r.class ? ` (${r.class})` : ''}`,
           detail: `${year}: due so far ${tsh(r.dueNow)}, paid ${tsh(r.paid)}. Balance for the whole year ${tsh(r.balance)}`, amount: r.owing, when: null });
       }
-      return out.sort((a, b) => b.amount - a.amount).slice(0, UNPAID_LIMIT);
-    } },
+      return [...noYear, ...out.sort((a, b) => b.amount - a.amount)];
+    },
+    show: UNPAID_LIMIT },
   { key: 'receipts_late', title: 'Paid but not given', severity: 'medium', why: 'A parent paid, but the things were not given for more than 2 days.',
     run: async (s) => (await where(db('receipts as r').join('schools as sc', 'sc.id', 'r.school_id').whereIn('r.status', ['waiting', 'part']).whereRaw(`r.sold_at < now() - interval '2 days'`), 'r.school_id', s)
       .orderBy('r.sold_at').limit(LIMIT).select('r.id', 'r.school_id', 'sc.short_name as school', 'r.number', 'r.student_name', 'r.total', db.raw(`(r.sold_at AT TIME ZONE '${TZ}')::date::text as day`)))
@@ -117,8 +120,10 @@ router.get('/checks', requirePage('intaudit'), async (req, res) => {
   const O = Object.fromEntries(open.map((f) => [`${f.check_key}|${f.ref}`, f.id]));
   const out = [];
   for (const c of CHECKS) {
-    const items = (await c.run(school)).map((i) => ({ ...i, findingId: O[`${c.key}|${i.ref}`] || null }));
-    out.push({ key: c.key, title: c.title, why: c.why, severity: c.severity, count: items.length, amount: items.reduce((s, i) => s + (i.amount || 0), 0), items });
+    const all = await c.run(school);
+    // The count and the total cover every item; a long list shows only its first part (the Excel file has all).
+    const items = (c.show ? all.slice(0, c.show) : all).map((i) => ({ ...i, findingId: O[`${c.key}|${i.ref}`] || null }));
+    out.push({ key: c.key, title: c.title, why: c.why, severity: c.severity, count: all.length, shown: items.length, amount: all.reduce((s, i) => s + (i.amount || 0), 0), items });
   }
   res.json({ checks: out, ranAt: new Date().toISOString(), canWrite: req.user.role === 'acc', openFindings: open.length });
 });

@@ -173,7 +173,8 @@ const partStarted = (term, year, day) => {
   return year < y || (year === y && m >= (PART_MONTH[term] ?? 1));
 };
 async function unpaidWithoutReason(schoolId, day = today()) {
-  const year = await yearOrCurrent(db, schoolId).catch(() => null);
+  // Only "no current year" means there is nothing to check; any other error must reach the caller.
+  const year = await yearOrCurrent(db, schoolId).catch((e) => { if (e instanceof HttpError && e.status === 409) return null; throw e; });
   if (!year) return { year: null, rows: [] };
   const [lines, sts, paid, ex, reasons] = await Promise.all([dueFor(db, schoolId, year), studentsOf(null, schoolId),
     db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid')), extrasFor(db, schoolId, year),

@@ -112,3 +112,12 @@ test('fees owed with no reason or debt on the child show up; a DENI debt, an awa
   const o = await as('acc', 'POST', '/api/intaudit/findings', { check: 'fees_unpaid', ref: `unpaid:${kid.id}:${Y}`, title: kid.full_name, schoolId: school.id, note: 'ask the bursar why' });
   assert.equal(o.status, 201, JSON.stringify(o.json));
 });
+
+test('a school with no current year is named in the unpaid fees check, and the count covers every item', { skip }, async () => {
+  await db('academic_years').where({ school_id: other.id, status: 'current' }).update({ status: 'planned' });
+  const c = await as('acc', 'GET', `/api/intaudit/checks?school=${other.id}`);
+  const k = c.json.checks.find((x) => x.key === 'fees_unpaid');
+  assert.ok(k.items.some((i) => i.ref === `unpaid-noyear:${other.id}`), 'the page says the fees were not checked');
+  assert.equal(k.count, k.items.length);
+  assert.equal(k.shown, k.items.length);
+});
