@@ -7,6 +7,7 @@ import { useLive } from '../../live';
 import { Empty, ErrorNote, ExcelButton, Icon, Kpi, PageHead, Panel, Skeleton, SkeletonKpis, SkeletonTable } from '../../components/ui';
 import { useClasses, useStudentSchool } from './shared';
 import { GuardianLines } from './guardians';
+import { useMoreRows } from '../../components/moreRows';
 
 export default function StudentList() {
   const { can, user } = useAuth();
@@ -41,6 +42,8 @@ export default function StudentList() {
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
   useLive(['student', 'studentimport'], load);
   const list = rows?.qs === qs ? rows.list : null;
+
+  const [shown, moreRow] = useMoreRows(list, validCls ? 6 : 7);
 
   if (!school) return (<><PageHead title="Students" /><Panel><p style={{ margin: 0 }}>Choose a school at the top of the page.</p></Panel></>);
   const total = classes.reduce((s, c) => s + c.students, 0);
@@ -90,7 +93,7 @@ export default function StudentList() {
               <div className="tw"><table className="stafftable">
                 <thead><tr><th className="sn">S/N</th><th className="stick">Name</th><th>Adm. No.</th><th>Sex</th><th>Day / Boarding</th>{!validCls && <th>Class</th>}<th>Guardians</th></tr></thead>
                 <tbody>
-                  {list.map((s, i) => (
+                  {shown.map((s, i) => (
                     <tr key={s.id} className="clickrow" tabIndex={0} onClick={() => navigate(`/students/${s.id}`)} onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/students/${s.id}`); }}>
                       <td className="sn" data-l="S/N">{i + 1}</td>
                       <td className="stick"><b>{s.fullName}</b>{s.status === 'left' && <span className="pill bad sm">Left</span>}</td>
@@ -101,6 +104,7 @@ export default function StudentList() {
                       <td data-l="Guardians"><GuardianLines list={s.guardians} /></td>
                     </tr>
                   ))}
+                  {moreRow}
                 </tbody>
               </table></div>
             )}

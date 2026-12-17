@@ -127,7 +127,9 @@ a { color: inherit }
 }
 
 /* ---------- shell ---------- */
-.app { display: grid; grid-template-columns: 252px minmax(0, 1fr); height: 100vh; height: 100dvh; transition: grid-template-columns .22s ease }
+.app { display: grid; grid-template-columns: 252px minmax(0, 1fr); height: 100vh; height: 100dvh }
+/* No slide when the desktop menu opens or closes: animating the column width makes the browser lay out the whole page,
+   big tables included, on every frame. One instant change is cheaper and feels faster (2026-12-17). */
 .side { background: var(--side); color: var(--side-ink); border-right: 1px solid var(--side-line); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden }
 /* Only the menu list scrolls. Logo, name card and the bottom buttons always stay in view. */
 .sidenav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--side-line); border-bottom: 1px solid var(--side-line); padding: 4px 0 }
@@ -179,7 +181,7 @@ a { color: inherit }
 }
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr }
-  .side { position: fixed; inset: 0 auto 0 0; width: 270px; z-index: 30; transform: translateX(-100%); transition: transform .2s }
+  .side { position: fixed; inset: 0 auto 0 0; width: 270px; z-index: 30; transform: translateX(-100%); transition: transform .24s cubic-bezier(.32, .72, 0, 1) }
   .app.open .side { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, .35) }
   .app.open .scrim { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 20 }
   .side .close { display: inline-flex }
@@ -1010,3 +1012,6 @@ input[type="file"]::file-selector-button:active { transform: translateY(1px) }
 .list-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
 .warnbox { padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-weight: 500; margin: 0 0 12px }
 @media (max-width: 700px) { .facts { grid-template-columns: 1fr; gap: 2px } .facts dt { margin-top: 8px } }
+
+/* The skeleton row at the end of a long table while the next rows are drawn (components/moreRows.jsx). */
+.morerow td { pointer-events: none }
