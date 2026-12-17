@@ -237,3 +237,7 @@
   .cal-pgrid.small em.mark { background: var(--cs); color: var(--c); font-weight: 700 }
   .cal-print footer { margin-top: 12px; text-align: center; font-size: 8pt; color: var(--muted) }
 }
+/* Replies under a calendar comment (2026-12-17) */
+.cal-comments .cal-reply { margin: 6px 0 0; padding: 6px 10px; border-left: 2px solid var(--line); background: var(--soft); border-radius: 0 8px 8px 0 }
+.cal-comments .cal-reply p { margin: 0 0 2px }
+.cal-comments form.cal-replyform { margin-top: 8px }

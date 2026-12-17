@@ -25,6 +25,8 @@ const RULES = [
   { actions: ['calendar.submit'], roles: ['adirector'], why: 'Calendars to approve' },
   { actions: ['calendar.return'], roles: ['head', 'sadmin'], why: 'Your calendar was sent back' },
   { actions: ['calendar.comment'], roles: ['head', 'sadmin'], why: 'Comments on your calendar' },
+  // Replies to a calendar comment (2026-12-17): the writer of the comment answered is told.
+  { actions: ['calendar.reply'], roles: ['adirector', 'head', 'sadmin'], why: 'Replies to calendar comments', own: true },
   { actions: ['calendar.approve', 'calendar.shared', 'calendar.reminder'], roles: ['sadmin', 'head', 'second', 'acad', 'disc', 'teacher', 'bursar', 'librarian', 'sstore', 'patron'], why: 'School calendar' },
   { actions: ['finding.open'], roles: ['director', 'manager'], why: 'Audit findings opened' },
   { actions: ['fee.payment'], roles: ['acc', 'aacc'], why: 'Fee payments to confirm' },
@@ -251,4 +253,41 @@ function linkFor(action, role) {
   return hit ? hit[1] : null;
 }
 
-module.exports = { RULES, actionsFor, forUser, linkFor };
+// ---------- Kinds: each notification gets a type with its own icon and colour (2026-12-17) ----------
+// Messages first (something a person wrote to you, to answer); then the area of work, from the first part of the action.
+const KINDS = [
+  { key: 'messages', label: 'Messages', icon: 'chat', actions: ['calendar.comment', 'calendar.reply', 'parent.request', 'duty.report', 'pmsg.send'] },
+  { key: 'money', label: 'Money & fees', icon: 'receipt', prefixes: ['fee', 'bill', 'money', 'payment', 'cashbook', 'payroll', 'supplier', 'contract'] },
+  { key: 'stock', label: 'Stock & sales', icon: 'box', prefixes: ['item', 'delivery', 'request', 'damage', 'stock', 'receipt', 'give', 'issue', 'count', 'purchase', 'store', 'book', 'note', 'grn'] },
+  { key: 'requests', label: 'Requisitions & orders', icon: 'file', prefixes: ['requisition', 'order', 'lpo', 'vehicle'] },
+  { key: 'academic', label: 'Academic', icon: 'book', prefixes: ['exam', 'examset', 'seccard', 'bank', 'mark', 'topic', 'hpack', 'support'] },
+  { key: 'students', label: 'Students & parents', icon: 'users', prefixes: ['student', 'parent', 'absence', 'pmsg', 'interview'] },
+  { key: 'discipline', label: 'Discipline & prefects', icon: 'shield', prefixes: ['discipline', 'prefect'] },
+  { key: 'calendar', label: 'Calendar & holidays', icon: 'clock', prefixes: ['calendar', 'event', 'holiday', 'finding'] },
+  { key: 'duty', label: 'Duty & roll call', icon: 'flag', prefixes: ['duty', 'rollcall'] },
+  { key: 'accounts', label: 'Accounts & security', icon: 'lock', prefixes: ['auth', 'user', 'school', 'idcard', 'profile'] },
+];
+const OTHER = { key: 'other', label: 'Other', icon: 'bell' };
+function kindOf(action) {
+  const a = String(action);
+  return KINDS.find((k) => k.actions?.includes(a)) || KINDS.find((k) => k.prefixes?.includes(a.split('.')[0])) || OTHER;
+}
+// Limit a query on audit_log (alias "a") to one kind.
+function whereKind(q, key) {
+  const k = KINDS.find((x) => x.key === key);
+  if (!k) return q.whereRaw('false');
+  const messages = KINDS[0].actions;
+  if (k.actions) return q.whereIn('a.action', k.actions);
+  return q.whereRaw(`split_part(a.action, '.', 1) = ANY(?)`, [k.prefixes]).whereNotIn('a.action', messages);
+}
+
+// Why this person is told (the rule's words), for the roles the person holds. A rule asking for work ("to approve",
+// "to confirm" ...) makes it a notification that needs action.
+const TODO = /\bto (approve|confirm|check|sign|answer|decide|give|authori[sz]e|buy|read|mark|count|receive|certify|prepare)\b|waiting|not yet|sent back to you|money to give|to pay out|to send|buy or send|^sign:|parents' app requests|comments on your calendar|replies to|say they paid|coming to your library|to order|about to expire/i;
+function whyFor(action, roles) {
+  const r = RULES.find((x) => x.actions.includes(action) && roles.some((role) => x.roles.includes(role)));
+  return r ? { why: r.why, todo: TODO.test(r.why) } : { why: '', todo: false };
+}
+const todoActions = (roles) => [...new Set(RULES.filter((r) => TODO.test(r.why) && roles.some((role) => r.roles.includes(role))).flatMap((r) => r.actions))];
+
+module.exports = { RULES, actionsFor, forUser, linkFor, KINDS, kindOf, whereKind, whyFor, todoActions };

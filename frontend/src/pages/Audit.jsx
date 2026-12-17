@@ -9,7 +9,8 @@ import { Empty, ErrorNote, ExcelButton, Icon, PageHead, Panel, SkeletonTable, fm
 const GROUP_ICON = { library: 'box', accounts: 'key', schools: 'building', academic: 'book', other: 'list' };
 
 // Activity: everything that happens, live. Filter by area, role, date or words. Download to Excel.
-export default function Audit() {
+// Since 2026-12-17 it is the "All activity" tab of the Notifications page (embedded: no page title of its own).
+export default function Audit({ embedded }) {
   const { user } = useAuth();
   const [scope] = useScope();
   const [rows, setRows] = useState(null);
@@ -43,11 +44,20 @@ export default function Audit() {
 
   return (
     <>
-      <PageHead title="Activity" sub={user.role === 'super' || user.scope === 'all' && groups.length > 2
-        ? 'Everything that happens in the system, as it happens: who did it and when. Nobody can change or delete it.'
-        : 'What happens in your area, as it happens: who did it and when.'}>
-        <ExcelButton href={`/api/audit/export.xlsx?${params}`} />
-      </PageHead>
+      {embedded ? (
+        <div className="row nact-head">
+          <p className="small muted" style={{ margin: 0, flex: 1 }}>{user.role === 'super' || (user.scope === 'all' && groups.length > 2)
+            ? 'Everything that happens in the system, as it happens: who did it and when. Nobody can change or delete it.'
+            : 'What happens in your area, as it happens: who did it and when.'}</p>
+          <ExcelButton href={`/api/audit/export.xlsx?${params}`} />
+        </div>
+      ) : (
+        <PageHead title="Activity" sub={user.role === 'super' || (user.scope === 'all' && groups.length > 2)
+          ? 'Everything that happens in the system, as it happens: who did it and when. Nobody can change or delete it.'
+          : 'What happens in your area, as it happens: who did it and when.'}>
+          <ExcelButton href={`/api/audit/export.xlsx?${params}`} />
+        </PageHead>
+      )}
 
       {groups.length > 1 && (
         <div className="seg grouptabs" role="tablist">
