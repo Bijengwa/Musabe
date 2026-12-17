@@ -14,7 +14,7 @@ const { ROLES, ACCESS, roleLabelFor } = require('../auth/roles');
 // The sidebar, as in frontend/src/nav.js: [group id, group label, [[guide page, nav key, menu label, sub (tab or sub item)]]].
 // Guide pages with no item of their own point at the item they live in (the "nav key").
 const NAV = [
-  ['home', '', [['home', 'home', 'Home'], ['audit', 'notifications', 'Notifications', 'All activity (tab)']]],
+  ['home', '', [['home', 'home', 'Home']]],
   ['teaching', 'Teaching & exams', [['teaching', 'teaching', 'My teaching'], ['marks', 'marks', 'Exam sets & marks'],
     ['academics', 'academics', 'Timetables, subjects & reports'], ['bank', 'bank', 'Question bank'], ['holiday', 'holiday', 'Holiday packages']]],
   ['progress', 'Progress', [['pupils', 'pupils', 'Pupil progress'], ['classes', 'classes', 'Class progress'], ['watch', 'watch', 'Students to watch'],
@@ -35,7 +35,7 @@ const NAV = [
     ['purchases', 'purchases', 'Purchases & orders'], ['useitems', 'useitems', 'Items to issue'], ['counts', 'counts', 'Weekly check']]],
   ['buying', 'Suppliers & vehicles', [['suppliers', 'suppliers', 'Suppliers & debts'], ['lpo', 'lpo', 'LPO'], ['contracts', 'contracts', 'Work agreements'],
     ['vehicles', 'vehicles', 'Vehicles']]],
-  ['system', 'Staff & system', [['schools', 'schools', 'Schools'], ['staff', 'staff', 'Staff accounts'], ['reports', 'reports', 'Reports'], ['feedback', 'feedback', 'Suggestions']]],
+  ['system', 'Staff & system', [['schools', 'schools', 'Schools'], ['staff', 'staff', 'Staff accounts'], ['reports', 'reports', 'Reports'], ['audit', 'audit', 'Activity log'], ['feedback', 'feedback', 'Suggestions']]],
 ];
 // Menu items the sidebar hides for a role (nav.js hideFor), and the groups each role sees first (nav.js ORDER / ROLE_ORDER).
 const HIDE = { items: ['storekeeper'] };

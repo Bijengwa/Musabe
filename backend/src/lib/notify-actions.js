@@ -71,25 +71,6 @@ async function actionsFor(rows, user) {
       ]);
     }
   }
-  // Guide book comments (2026-12-17): the Super Admin marks one seen or resolved right here, or opens it on /guide.
-  const gc = want('guide.comment').filter(({ d }) => d.commentId);
-  if (gc.length && roles.includes('super')) {
-    const st = new Map((await db('guide_comments').whereIn('id', gc.map(({ d }) => d.commentId)).select('id', 'status')).map((c) => [c.id, c.status]));
-    for (const { r, d } of gc) {
-      const status = st.get(d.commentId);
-      if (!status) continue;
-      const open = { key: 'open', label: 'Open comment', type: 'open', to: `/guide?view=comments#gc-${d.commentId}` };
-      out.set(r.id, status === 'resolved' ? [open] : [
-        ...(status === 'open' ? [{ key: 'seen', label: 'Mark as seen', type: 'post', url: `/help/guide/comments/${d.commentId}/status`, body: { status: 'seen' }, tone: 'primary' }] : []),
-        { key: 'resolved', label: 'Resolved', type: 'post', url: `/help/guide/comments/${d.commentId}/status`, body: { status: 'resolved' } },
-        open,
-      ]);
-    }
-  }
-  // The writer: their comment was marked. Open goes to that part of their book.
-  for (const { r, d } of want('guide.comment_status')) {
-    if (d.section) out.set(r.id, [{ key: 'open', label: 'Open the guide book', type: 'open', to: `/guide#guide-p-${d.section}` }]);
-  }
   return out;
 }
 

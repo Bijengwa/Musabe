@@ -2,16 +2,17 @@
 // Words: backend/src/help/guide.js, written to the reader by backend/src/help/book.js (their name, the badge at the top
 // right, the real menu path of every page). The help chat uses the same words.
 // - Search: the box at the top (press / to jump to it) keeps only the parts and steps with the words, and marks them.
-// - Comment: under every part, the reader tells the Super Admin what is wrong or not clear. The Super Admin is told in
-//   Notifications and sees every comment in the Comments tab here (mark seen / resolved).
+// - Comment: under every part, the reader writes what is wrong or not clear. It is only saved (for the developers'
+//   own app); nobody in the school is told. The reader sees their own comments under each part.
 // - Download: an A4 PDF of the book of this role, with the reader's name and role on the cover.
 // The Head Master, the School Admin and the head office can open the book of another role, to print it for their staff.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
-import { Icon, PageHead, Skeleton, Tabs, fmtWhen, useToast } from '../components/ui';
+import { Icon, PageHead, Skeleton, fmtWhen, useToast } from '../components/ui';
 import './guide.css';
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Dar_es_Salaam' });
@@ -44,36 +45,23 @@ export default function Guide() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const role = params.get('role') || '';
-  const view = params.get('view') === 'comments' && user.role === 'super' ? 'comments' : 'book';
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  const [counts, setCounts] = useState(null);
 
   const load = useCallback(() => api.get(`/help/guide${role ? `?role=${encodeURIComponent(role)}` : ''}`)
     .then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [role]);
   useEffect(() => { load(); }, [load]);
   useLive(['guide'], load);
-  const loadCounts = useCallback(() => { if (user.role === 'super') api.get('/help/guide/comments?status=open').then((x) => setCounts(x.counts)).catch(() => {}); }, [user.role]);
-  useEffect(() => { loadCounts(); }, [loadCounts]);
-  useLive(['guide'], loadCounts);
-
-  const setView = (v) => setParams(v === 'comments' ? { view: 'comments' } : (role ? { role } : {}));
 
   return (
     <div className="guide">
       <div className="no-print">
         <PageHead title={d && !d.mine ? `Guide book: ${d.roleLabel}` : 'My guide book'}>
-          {view === 'book' && d && <Actions d={d} role={role} user={user} setParams={setParams} />}
+          {d && <Actions d={d} role={role} user={user} setParams={setParams} />}
         </PageHead>
-        {user.role === 'super' && (
-          <Tabs label="Guide book" value={view} onChange={setView}
-            tabs={[['book', 'Guide book'], ['comments', 'Comments', counts ? counts.open || null : null]]} />
-        )}
       </div>
       <ErrorBar error={error} onClose={() => setError('')} />
-      {view === 'comments' ? <AllComments onChanged={loadCounts} />
-        : !d || (role && d.role !== role) ? (!error && <BookSkeleton />)
-          : <Book d={d} onSent={load} />}
+      {!d || (role && d.role !== role) ? (!error && <BookSkeleton />) : <Book d={d} onSent={load} />}
     </div>
   );
 }
@@ -211,6 +199,11 @@ function Book({ d, onSent }) {
               {d.reader && <p className="gd-owner">For <b>{d.reader.name}</b> · {d.reader.school}</p>}
               <p className="guide-intro">{d.hello} {d.intro}</p>
               <p className="gd-howto"><Rich text={d.howTo} /></p>
+              {d.todo?.length > 0 && (
+                <div className="gd-todo" role="note">
+                  <b>To do for your account</b>
+                  <ul>{d.todo.map((x) => <li key={x}><a href="#guide-p-always" onClick={(e) => { e.preventDefault(); document.getElementById('guide-p-always')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{x}</a></li>)}</ul>
+                </div>)}
               <p className="guide-date">{d.scope === 'all' ? 'Head office' : 'In one school'} · {today()}</p>
             </header>)}
 
@@ -221,7 +214,7 @@ function Book({ d, onSent }) {
               <Icon name="search" />
               <h2>Nothing found for “{q.trim()}”</h2>
               <p>Try fewer words, or another word: for example <button type="button" className="linkish" onClick={() => setQ('password')}>password</button>, <button type="button" className="linkish" onClick={() => setQ('approve')}>approve</button> or <button type="button" className="linkish" onClick={() => setQ('Excel')}>Excel</button>.</p>
-              <p className="muted">Still not there? Clear the search, press <b>Comment</b> under the part closest to it and tell the Super Admin what is missing.</p>
+              <p className="muted">Still not there? Clear the search, press <b>Comment</b> under the part closest to it and write what is missing.</p>
               <button type="button" className="btn" onClick={() => setQ('')}>Clear the search</button>
             </div>)}
 
@@ -258,14 +251,14 @@ function Book({ d, onSent }) {
           <footer className="guide-foot">Stuck? Ask the School Admin, or the office that does that work. Never share your password or PIN.</footer>
         </article>
       </div>
-      {drawer && (
+      {drawer && createPortal(
         <div className="gd-drawer no-print" role="dialog" aria-modal="true" aria-label="Contents" onKeyDown={(e) => { if (e.key === 'Escape') setDrawer(false); }}>
           <button type="button" className="gd-scrim" aria-label="Close the contents" onClick={() => setDrawer(false)} />
           <div className="gd-sheet">
             <div className="gd-sheet-h"><b>Contents</b><button type="button" className="gd-x" onClick={() => setDrawer(false)} aria-label="Close"><Icon name="x" size={16} /></button></div>
             <Contents parts={parts} found={words.length ? found : null} onPick={() => setDrawer(false)} autoFocus />
           </div>
-        </div>)}
+        </div>, document.body)}
     </>
   );
 }
@@ -338,7 +331,7 @@ function PageEntry({ p, re, canComment, list, onSent }) {
   );
 }
 
-const MY_STATUS = { open: ['Sent', ''], seen: ['Seen by the Super Admin', 'info'], resolved: ['Resolved', 'ok'] };
+const MY_STATUS = { open: ['Sent', ''], seen: ['Read', 'info'], resolved: ['Done', 'ok'] };
 
 // The Comment button, the box to write in (in place, under the part) and the reader's own comments on this part.
 function CommentArea({ section, title, list, onSent }) {
@@ -356,7 +349,7 @@ function CommentArea({ section, title, list, onSent }) {
     try {
       await api.post('/help/guide/comments', { section, text: text.trim() });
       setText(''); setOpen(false);
-      toast.success('Sent to the Super Admin. Thank you.');
+      toast.success('Comment saved. Thank you.');
       onSent?.();
     } catch (x) { setError(x.message); } finally { setBusy(false); }
   };
@@ -376,7 +369,7 @@ function CommentArea({ section, title, list, onSent }) {
         </button>
       ) : (
         <form className="gd-cform" onSubmit={send}>
-          <label htmlFor={`gc-${section}`} className="gd-clabel">What is wrong or not clear in “{title}”? The Super Admin will read it.</label>
+          <label htmlFor={`gc-${section}`} className="gd-clabel">What is wrong or not clear in “{title}”?</label>
           <textarea id={`gc-${section}`} ref={box} rows={3} maxLength={MAX} value={text} onChange={(e) => setText(e.target.value)}
             placeholder="For example: step 2 says “Save”, but the button is called “Sign and send”."
             onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(e); }} />
@@ -392,75 +385,3 @@ function CommentArea({ section, title, list, onSent }) {
   );
 }
 
-// ---------- Every comment (Super Admin) ----------
-const FILTERS = [['open', 'Open'], ['seen', 'Seen'], ['resolved', 'Resolved'], ['', 'All']];
-function AllComments({ onChanged }) {
-  const navigate = useNavigate();
-  const { hash } = useLocation();
-  const toast = useToast();
-  const [status, setStatus] = useState(() => (hash.startsWith('#gc-') ? '' : 'open'));
-  const [d, setD] = useState(null);
-  const [error, setError] = useState('');
-  const load = useCallback(() => api.get(`/help/guide/comments${status ? `?status=${status}` : ''}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [status]);
-  useEffect(() => { load(); }, [load]);
-  useLive(['guide'], load);
-  useEffect(() => {
-    if (!d || !hash.startsWith('#gc-')) return;
-    const el = document.getElementById(hash.slice(1));
-    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('gd-flash'); setTimeout(() => el.classList.remove('gd-flash'), 1600); }
-  }, [d, hash]);
-
-  const mark = async (c, next) => {
-    try {
-      await api.post(`/help/guide/comments/${c.id}/status`, { status: next });
-      toast.success(next === 'open' ? 'Opened again' : next === 'seen' ? 'Marked as seen' : 'Marked as resolved');
-      load(); onChanged?.();
-    } catch (e) { setError(e.message); }
-  };
-  const total = d ? Object.values(d.counts).reduce((a, b) => a + b, 0) : 0;
-  const countOf = (k) => (d ? (k ? d.counts[k] : total) : null);
-
-  return (
-    <section className="gd-all" aria-label="Guide book comments">
-      <div className="filters">
-        <div className="seg" role="group" aria-label="Comments to show">
-          {FILTERS.map(([k, t]) => (
-            <button key={k || 'all'} type="button" className={status === k ? 'on' : ''} aria-pressed={status === k} onClick={() => setStatus(k)}>
-              {t}{countOf(k) != null && <em className="gd-segn">{countOf(k)}</em>}
-            </button>))}
-        </div>
-        <span className="muted small">Click a comment to open that part of the guide book.</span>
-      </div>
-      <ErrorBar error={error} onClose={() => setError('')} />
-      {!d ? (
-        <ul className="gd-list" aria-busy="true">{[0, 1, 2, 3].map((i) => <li key={i} className="gd-item"><Skeleton width="40%" height={14} /><Skeleton width="85%" height={13} style={{ marginTop: 10 }} /><Skeleton width="25%" height={12} style={{ marginTop: 8 }} /></li>)}</ul>
-      ) : d.items.length === 0 ? (
-        <div className="gd-none"><Icon name="chat" /><h2>{status === 'open' ? 'No open comments' : 'No comments here'}</h2><p className="muted">When someone comments on their guide book, it shows here and in your Notifications.</p></div>
-      ) : (
-        <ul className="gd-list">
-          {d.items.map((c) => {
-            const go = () => navigate(`/guide?role=${encodeURIComponent(c.role)}#guide-p-${c.section}`);
-            return (
-              <li key={c.id} id={`gc-${c.id}`} className={`gd-item s-${c.status}`} role="link" tabIndex={0} onClick={go}
-                onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go(); }} aria-label={`${c.by}, ${c.roleLabel}, on ${c.sectionTitle}`}>
-                <div className="gd-item-h">
-                  <b>{c.by}</b><span className="muted">{c.roleLabel}{c.school ? ` · ${c.school}` : ''}</span>
-                  <span className={`pill sm ${c.status === 'resolved' ? 'ok' : c.status === 'seen' ? 'info' : 'warn'}`}>{c.statusLabel}</span>
-                </div>
-                <div className="gd-item-part">On <b>{c.sectionTitle}</b></div>
-                <p className="gd-item-t">{c.body}</p>
-                <div className="gd-item-f">
-                  <span className="muted small">{fmtWhen(c.at)}{c.statusBy && c.status !== 'open' ? ` · ${c.statusLabel.toLowerCase()} by ${c.statusBy}` : ''}</span>
-                  <span className="gd-item-b" onClick={(e) => e.stopPropagation()} role="presentation">
-                    {c.status === 'open' && <button type="button" className="btn sm" onClick={() => mark(c, 'seen')}>Mark as seen</button>}
-                    {c.status !== 'resolved' && <button type="button" className="btn sm p" onClick={() => mark(c, 'resolved')}><Icon name="check" size={14} /> Resolved</button>}
-                    {c.status !== 'open' && <button type="button" className="btn sm" onClick={() => mark(c, 'open')}>Open again</button>}
-                  </span>
-                </div>
-              </li>);
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}

@@ -57,6 +57,11 @@ function guidePdf(book, out) {
   rich(book.hello, left, { width }, 11.5);
   doc.moveDown(0.5);
   rich(book.howTo, left, { width }, 10.5, MUTED);
+  if (book.todo?.length) {
+    doc.moveDown(0.8);
+    doc.fillColor('#9a5b00').font(F.bold).fontSize(11).text('To do for your account', left);
+    for (const t of book.todo) { doc.moveDown(0.2); rich(`-  ${t}`, left + 8, { width: width - 8 }, 10.5); }
+  }
 
   // ---------- Contents ----------
   doc.moveDown(1.4);
