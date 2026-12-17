@@ -71,6 +71,8 @@ test('each role has its own book, and it does not leak another role\'s work', ()
   assert.equal(guideFor('director').sections.find((s) => s.key === 'idcards').path, '/students');
   assert.equal(guideFor('adirector').sections.find((s) => s.key === 'idcards').path, '/students');
   assert.equal(guideFor('sadmin').sections.find((s) => s.key === 'idcards').path, '/labels');
+  assert.match(guideFor('bursar').steps[1], /do not mark it paid/);
+  assert.match(guideFor('acc').steps.join(' '), /control number paid/);
 
   const narrowed = guideFor('teacher', { home: 'f', teaching: 'f' });
   assert.deepEqual(narrowed.sections.map((s) => s.key), ['home', 'teaching']);
