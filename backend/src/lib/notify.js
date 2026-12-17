@@ -130,6 +130,9 @@ const RULES = [
   { actions: ['damage.late'], roles: ['fm', 'acc'], why: 'Damaged / lost waiting for approval' },
   { actions: ['request.late'], roles: ['fm', 'afm', 'acc', 'manager'], why: 'Stock requests waiting' },
   { actions: ['auth.locked'], roles: ['super'], why: 'Accounts locked after wrong passwords' },
+  // Guide book comments (2026-12-17): the Super Admin reads what people find wrong or not clear; the writer hears when it is resolved.
+  { actions: ['guide.comment'], roles: ['super'], why: 'Guide book comments to read' },
+  { actions: ['guide.comment_status'], roles: Object.keys(ROLES), why: 'Your guide book comment', own: true },
   { actions: ['auth.takeover', 'auth.in_use'], roles: ['super', 'sadmin'], why: 'Accounts used from two places' },
   // Accounts: only the people who manage accounts.
   { actions: ['auth.reset_request', 'auth.locked', 'user.create', 'user.update', 'user.switch_on', 'user.switch_off', 'user.reset_password'],
@@ -245,6 +248,7 @@ const LINKS = [
   [/^duty\./, ['duty', '/duty']],
   [/^rollcall\./, ['rollcall', '/rollcall']],
   [/^(calendar|event)\./, ['schoolyear', '/school-year']],
+  [/^guide\./, ['home', '/guide']],
 ];
 function linkFor(action, role) {
   const row = LINKS.find(([re]) => re.test(action));
@@ -256,7 +260,7 @@ function linkFor(action, role) {
 // ---------- Kinds: each notification gets a type with its own icon and colour (2026-12-17) ----------
 // Messages first (something a person wrote to you, to answer); then the area of work, from the first part of the action.
 const KINDS = [
-  { key: 'messages', label: 'Messages', icon: 'chat', actions: ['calendar.comment', 'calendar.reply', 'parent.request', 'duty.report', 'pmsg.send'] },
+  { key: 'messages', label: 'Messages', icon: 'chat', actions: ['calendar.comment', 'calendar.reply', 'parent.request', 'duty.report', 'pmsg.send', 'guide.comment', 'guide.comment_status'] },
   { key: 'money', label: 'Money & fees', icon: 'receipt', prefixes: ['fee', 'bill', 'money', 'payment', 'cashbook', 'payroll', 'supplier', 'contract'] },
   { key: 'stock', label: 'Stock & sales', icon: 'box', prefixes: ['item', 'delivery', 'request', 'damage', 'stock', 'receipt', 'give', 'issue', 'count', 'purchase', 'store', 'book', 'note', 'grn'] },
   { key: 'requests', label: 'Requisitions & orders', icon: 'file', prefixes: ['requisition', 'order', 'lpo', 'vehicle'] },
