@@ -1,3 +1,4 @@
+import HelpChat from '../components/HelpChat';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api';
@@ -101,6 +102,7 @@ export default function Shell() {
           {/* A page that is still downloading shows its skeleton here; the menu and top bar stay. */}
           <Suspense key={pathname.split('/')[1] || 'home'} fallback={<PageSkeleton kpis />}><Outlet /></Suspense>
         </main>
+        <HelpChat />
         <Shortcuts />
       </div>
       {suggest && <Suggest screen={current ? `${current.label} · ${pathname}` : pathname} onClose={() => setSuggest(false)} />}
