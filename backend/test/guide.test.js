@@ -56,7 +56,8 @@ test('each role has its own book, and it does not leak another role\'s work', ()
   assert.equal(teacher.sections.some((s) => s.key === 'fees'), false);
 
   const patron = guideFor('patron').sections.map((s) => s.key).sort();
-  assert.deepEqual(patron, ['calendar', 'home', 'orders']);
+  // A patron also teaches, writes holiday work, and can look at the school year.
+  assert.deepEqual(patron, ['calendar', 'holiday', 'home', 'orders', 'schoolyear', 'teaching']);
 
   const head = guideFor('head');
   assert.equal(head.sections.find((s) => s.key === 'fees').viewOnly, true);

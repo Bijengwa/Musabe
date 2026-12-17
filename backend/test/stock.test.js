@@ -171,6 +171,7 @@ test('control number: bursar makes it, payment writes the receipt', { skip }, as
   assert.equal(paid.json.receipt.no, before + 1);
   assert.equal(paid.json.receipt.total, 10000);
   assert.equal((await as('bursar', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'AGAIN123', controlNo: bill.controlNo })).status, 403, 'the bursar cannot confirm a control-number payment');
+  assert.equal((await as('acc', 'POST', `/api/bills/${bill.id}/paid`, { paidRef: 'AGAIN123', controlNo: bill.controlNo })).status, 409, 'already paid');
   const b2 = await as('bursar', 'POST', '/api/bills', { studentName: 'Assistant Check', studentClass: 'STD 3', lines: [{ itemId: socks.id, qty: 1 }] });
   assert.equal(b2.status, 201, JSON.stringify(b2.json));
   const byAacc = await as('aacc', 'POST', `/api/bills/${b2.json.bill.id}/paid`, { paidRef: `AA${tag}`, controlNo: b2.json.bill.controlNo });

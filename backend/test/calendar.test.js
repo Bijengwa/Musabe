@@ -31,7 +31,7 @@ test.before(async () => {
   [kid] = await db('students').insert(mk(school.id, cls, 'NEEMA', 'A')).returning('*');
   [kidDay] = await db('students').insert(mk(school.id, cls, 'JUMA', 'B')).returning('*');
   [otherKid] = await db('students').insert(mk(other.id, cls2, 'ASHA', 'C')).returning('*');
-  const make = [['super', 'super', null], ['acc', 'acc', null], ['head', 'head', school.id], ['head2', 'head', other.id], ['teacher', 'teacher', school.id], ['bursar', 'bursar', school.id]];
+  const make = [['super', 'super', null], ['adir', 'adirector', null], ['acc', 'acc', null], ['head', 'head', school.id], ['head2', 'head', other.id], ['teacher', 'teacher', school.id], ['bursar', 'bursar', school.id]];
   for (const [key, role, sid] of make) {
     const username = `ca_${key}_${tag}`.toLowerCase();
     const [u] = await db('users').insert({ full_name: `Test ${key} ${tag}`, username, role, school_id: sid, password_hash: await bcrypt.hash(password, 4), must_change_password: false }).returning('id');
@@ -99,8 +99,11 @@ test('Super Admin registers staff from Excel; usernames are made by the system',
   const ExcelJS = require('exceljs');
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Staff');
   ws.addRow(['Full name', 'Role', 'School', 'Phone']);
-  ws.addRow([`Mary John Mushi${tag}`, 'Teacher', school.short_name, '0712345678']);
-  ws.addRow([`Mary Peter Mushi${tag}`, 'Teacher', school.short_name, '']);
+  // Every staff account needs its own phone number (2026-12-08).
+  const phone = (n) => `07${String(Date.now() + n).slice(-8)}`;
+  ws.addRow([`Mary John Mushi${tag}`, 'Teacher', school.short_name, phone(1)]);
+  ws.addRow([`Mary Peter Mushi${tag}`, 'Teacher', school.short_name, phone(2)]);
+  ws.addRow([`Anna Peter Mushi${tag}`, 'Teacher', school.short_name, '']);
   ws.addRow(['Ash', 'Bursar', school.short_name, '']);
   ws.addRow([`Joseph Kim${tag}`, 'Wizard', school.short_name, '']);
   ws.addRow([`Neema Paul Lyimo${tag}`, 'Teacher', 'No Such School', '']);
@@ -110,7 +113,7 @@ test('Super Admin registers staff from Excel; usernames are made by the system',
   assert.equal((await post('head', '')).status, 403);
   const chk = await post('super', '?check=1');
   assert.equal(chk.status, 200, JSON.stringify(chk.json));
-  assert.equal(chk.json.ok, 2); assert.equal(chk.json.errors.length, 4);
+  assert.equal(chk.json.ok, 2); assert.equal(chk.json.errors.length, 5, 'four wrong rows and one without a phone');
   assert.equal(await db('users').whereILike('full_name', `Mary%${tag}`).count({ n: '*' }).first().then((r) => Number(r.n)), 0, 'a check saves nothing');
   const r = await post('super', '');
   assert.equal(r.status, 201);
@@ -129,4 +132,275 @@ test('the Super Admin can refuse a password request', { skip }, async () => {
   assert.equal((await as('super', 'POST', `/api/users/${P.bursar.id}/refuse-reset`, { reason: 'Not known to the school' })).status, 200);
   assert.equal((await db('users').where({ id: P.bursar.id }).first()).reset_requested_at, null);
   assert.equal((await as('super', 'POST', `/api/users/${P.bursar.id}/refuse-reset`, {})).status, 409, 'nothing to refuse now');
+});
+
+test('the calendar is approved by the Assistant Director; a change makes it a draft again', { skip }, async () => {
+  const year = 2034;
+  const body = { year, schoolId: school.id };
+  const state = async (who = 'head') => (await as(who, 'GET', `/api/calendar?year=${year}&school=${school.id}`)).json.approval;
+  assert.equal((await state()).status, 'draft');
+  assert.equal((await as('head', 'POST', '/api/calendar/submit', body)).status, 409, 'terms first');
+  const t1 = { year, term: 1, opensOn: '2034-01-09', closesOn: '2034-06-08' };
+  assert.equal((await as('head', 'POST', '/api/calendar/terms', t1)).status, 200);
+  assert.equal((await as('head', 'POST', '/api/calendar/terms', { year, term: 2, opensOn: '2034-07-10', closesOn: '2034-12-01' })).status, 200);
+  assert.equal((await as('teacher', 'POST', '/api/calendar/submit', body)).status, 403);
+  assert.equal((await as('adir', 'POST', '/api/calendar/approve', body)).status, 409, 'nothing sent');
+  assert.equal((await as('head', 'POST', '/api/calendar/submit', body)).status, 200);
+  assert.equal((await as('head', 'POST', '/api/calendar/submit', body)).status, 409, 'already sent');
+  assert.equal((await as('head', 'POST', '/api/calendar/approve', body)).status, 403);
+  assert.equal((await as('super', 'POST', '/api/calendar/approve', body)).status, 403);
+  assert.equal((await as('adir', 'POST', '/api/calendar/return', { ...body, note: '' })).status, 400);
+  assert.equal((await as('adir', 'POST', '/api/calendar/return', { ...body, note: 'Add the visiting day' })).status, 200);
+  assert.equal((await state()).note, 'Add the visiting day');
+  assert.equal((await as('head', 'POST', '/api/calendar/submit', body)).status, 200);
+  const sent = await state('adir');
+  assert.equal((await as('adir', 'POST', '/api/calendar/approve', { ...body, submittedAt: '2000-01-01T00:00:00.000Z' })).status, 409, 'an older version');
+  assert.equal((await as('adir', 'POST', '/api/calendar/approve', { ...body, submittedAt: sent.submittedAt })).status, 200);
+  assert.equal((await state()).status, 'approved');
+  const e = await as('head', 'POST', '/api/calendar/events', { title: 'Visiting day', startsOn: '2034-03-04' });
+  assert.equal(e.status, 201);
+  assert.equal((await state()).status, 'draft', 'an added event');
+  const again = async () => {
+    assert.equal((await as('head', 'POST', '/api/calendar/submit', body)).status, 200);
+    assert.equal((await as('adir', 'POST', '/api/calendar/approve', body)).status, 200);
+  };
+  await again();
+  assert.equal((await as('head', 'DELETE', `/api/calendar/events/${e.json.id}`)).status, 200);
+  assert.equal((await state()).status, 'draft', 'a removed event');
+  await again();
+  assert.equal((await as('head', 'POST', '/api/calendar/terms', t1)).status, 200);
+  assert.equal((await state()).status, 'draft', 'a changed term');
+  await again();
+  assert.equal((await as('head', 'POST', '/api/calendar/holidays', { name: 'June holiday', fromDate: '2034-06-09', toDate: '2034-07-09' })).status, 201);
+  assert.equal((await state()).status, 'draft', 'a declared holiday');
+});
+
+test('parents get only the approved calendar and are told of events once', { skip }, async () => {
+  const parents = require('../src/lib/calendar-parents');
+  const year = 2035;
+  const body = { year, schoolId: school.id };
+  const copy = async () => (await db('school_calendar_approvals').where({ school_id: school.id, year }).first('snapshot'))?.snapshot;
+  const told = async (title) => Number((await db('parent_notices').where({ school_id: school.id, kind: 'calendar', title }).count({ n: '*' }).first()).n);
+  const pupils = Number((await db('students').where({ school_id: school.id, status: 'active' }).count({ n: '*' }).first()).n);
+  const approve = async () => {
+    assert.equal((await as('head', 'POST', '/api/calendar/submit', body)).status, 200);
+    assert.equal((await as('adir', 'POST', '/api/calendar/approve', body)).status, 200);
+  };
+  const add = (title, startsOn, extra) => as('head', 'POST', '/api/calendar/events', { title, startsOn, audience: ['parents'], ...extra });
+  await as('head', 'POST', '/api/calendar/terms', { year, term: 1, opensOn: '2035-01-08', closesOn: '2035-06-08' });
+  await as('head', 'POST', '/api/calendar/terms', { year, term: 2, opensOn: '2035-07-09', closesOn: '2035-11-30' });
+  await add('Staff training', '2035-02-01', { audience: ['teachers'] });
+  const visit = await add('Open day', '2035-03-10');
+  await approve();
+  assert.deepEqual((await copy()).events.map((e) => e.title), ['Open day'], 'staff events stay inside');
+  assert.equal(await told('School calendar 2035'), pupils);
+  assert.equal(await told('Open day'), 0, 'the first approval sends one notice only');
+
+  await add('Prize giving', '2035-04-14');
+  await add('Form four party', '2035-04-20', { levels: ['F4'] });
+  assert.equal((await copy()).events.length, 1, 'not approved yet');
+  await approve();
+  assert.equal(await told('Prize giving'), pupils);
+  assert.equal(await told('Form four party'), 0, 'no pupil of that class');
+
+  await parents.remindEvents('2035-03-06');
+  assert.equal(await told('Reminder: Open day'), 0, 'four days before');
+  await parents.remindEvents('2035-03-08');
+  await parents.remindEvents('2035-03-09');
+  assert.equal(await told('Reminder: Open day'), pupils, 'once');
+
+  await as('head', 'DELETE', `/api/calendar/events/${visit.json.id}`);
+  await approve();
+  assert.equal(await told('Cancelled: Open day'), pupils);
+
+  // The parent's own address: the approved copy only, for the child's class.
+  const crypto = require('crypto');
+  const phone = `07${Date.now().toString().slice(-8)}`;
+  await db('student_guardians').insert({ student_id: kid.id, school_id: school.id, phone, full_name: 'MAMA TEST', relationship: 'mother', created_by: P.head.id });
+  const [p] = await db('parents').insert({ phone }).returning('id');
+  const token = crypto.randomBytes(32).toString('hex');
+  await db('parent_sessions').insert({ id: crypto.createHash('sha256').update(token).digest('hex'), parent_id: p.id, expires_at: new Date(Date.now() + 3600000) });
+  const get = (path) => request({ port, path, headers: { Authorization: `Bearer ${token}` } });
+  await add('Not approved yet', '2035-05-05');
+  const r = await get(`/api/parent/children/${kid.id}/calendar`);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const c = r.json.calendars.find((x) => x.year === year);
+  assert.equal(c.terms.length, 2);
+  assert.deepEqual(c.events.map((x) => x.title), ['Prize giving'], 'no F4 event for a P4 pupil, nothing unapproved');
+  assert.equal((await get(`/api/parent/children/${otherKid.id}/calendar`)).status, 404, 'not their child');
+  assert.ok((await get(`/api/parent/notices?child=${kid.id}`)).json.notices.filter((n) => n.kind === 'calendar').every((n) => n.ref === null));
+});
+
+test('feed, repeats, cancel, files and events shared by several institutions', { skip }, async () => {
+  const year = 2036;
+  const feed = async (who, q = '') => (await as(who, 'GET', `/api/calendar/feed?year=${year}${q}`)).json;
+  const titles = (f) => f.items.map((i) => i.title);
+  const ev = { title: 'Debate club', category: 'activity', startsOn: '2036-03-03', startTime: '14:00', endTime: '16:00', audience: ['students'] };
+
+  // Repeats: one row a week, in the same year.
+  assert.equal((await as('head', 'POST', '/api/calendar/events', { ...ev, recurrence: 'weekly', until: '2037-01-01' })).status, 400);
+  const r = await as('head', 'POST', '/api/calendar/events', { ...ev, recurrence: 'weekly', until: '2036-03-24' });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  assert.equal(r.json.count, 4);
+  let mine = await feed('head');
+  assert.equal(mine.items.length, 4);
+  assert.equal(mine.schools.length, 1);
+  assert.equal(mine.items[0].approval, 'draft');
+  assert.equal((await feed('head2')).items.length, 0, 'another school does not see it');
+  assert.equal((await feed('head', `&school=${other.id}`)).schools[0].id, school.id, 'school staff always get their own school');
+
+  // Cancel this and the later ones.
+  const second = mine.items[1].refs[0].id;
+  assert.equal((await as('teacher', 'POST', `/api/calendar/events/${second}/cancel`, { reason: 'Hall closed' })).status, 403);
+  assert.equal((await as('head', 'POST', `/api/calendar/events/${second}/cancel`, { reason: '' })).status, 400);
+  assert.equal((await as('head2', 'POST', `/api/calendar/events/${second}/cancel`, { reason: 'Hall closed' })).status, 404);
+  assert.equal((await as('head', 'POST', `/api/calendar/events/${second}/cancel`, { reason: 'Hall closed', scope: 'series' })).json.cancelled, 3);
+  mine = await feed('head');
+  assert.deepEqual(mine.items.map((i) => i.cancelled), [false, true, true, true]);
+
+  // A multi-day event, and several events on one day.
+  await as('head', 'POST', '/api/calendar/events', { title: 'Science week', category: 'study', startsOn: '2036-03-03', endsOn: '2036-03-07' });
+  const day = (await feed('head')).items.filter((i) => i.startsOn <= '2036-03-03' && i.endsOn >= '2036-03-03');
+  assert.equal(day.length, 2);
+
+  // Files: PDF only after a real check.
+  const first = (await feed('head')).items.find((i) => i.title === 'Science week').refs[0].id;
+  const send = (who, name, buf) => request({ port, method: 'POST', path: `/api/calendar/events/${first}/files`, cookie: P[who].cookie, rawBody: buf, headers: { 'content-type': 'application/octet-stream', 'x-file-name': name } });
+  assert.equal((await send('head', 'plan.pdf', Buffer.from('not a pdf'))).status, 400);
+  assert.equal((await send('teacher', 'plan.pdf', Buffer.from('%PDF-1.4\n%%EOF'))).status, 403);
+  const f = await send('head', 'plan.pdf', Buffer.from('%PDF-1.4\n%%EOF'));
+  assert.equal(f.status, 201, JSON.stringify(f.json));
+  assert.equal((await as('teacher', 'GET', `/api/calendar/files/${f.json.id}`)).status, 200);
+  assert.equal((await as('head2', 'GET', `/api/calendar/files/${f.json.id}`)).status, 404);
+
+  // Shared events: the Assistant Director only, two institutions or more; published and told at once.
+  const shared = { title: 'Joint prize giving', category: 'ceremony', startsOn: '2036-10-10', audience: ['parents'] };
+  assert.equal((await as('adir', 'POST', '/api/calendar/events', { ...shared, schoolIds: [school.id] })).status, 400);
+  assert.equal((await as('super', 'POST', '/api/calendar/events', { ...shared, schoolIds: [school.id, other.id] })).status, 403);
+  const s = await as('adir', 'POST', '/api/calendar/events', { ...shared, schoolIds: [school.id, other.id] });
+  assert.equal(s.status, 201, JSON.stringify(s.json));
+  assert.equal((await as('adir', 'GET', `/api/calendar/feed?year=${year}&school=all`)).status, 400, 'no calendar of all schools together');
+  assert.equal((await as('adir', 'GET', `/api/calendar/feed?year=${year}`)).status, 400, 'administration must name the school');
+  const one = await feed('adir', `&school=${school.id}`);
+  const joint = one.items.filter((i) => i.title === shared.title);
+  assert.equal(joint.length, 1);
+  assert.deepEqual(joint[0].schoolIds, [school.id], "only this school's copy");
+  assert.ok([school.id, other.id].every((id) => joint[0].sharedWith.includes(id)));
+  assert.equal(one.schools.length, 1);
+  assert.equal(joint[0].approval, 'approved');
+  assert.ok(titles(await feed('head2')).includes(shared.title));
+  const told = async (title, sid) => Number((await db('parent_notices').where({ school_id: sid, title }).count({ n: '*' }).first()).n);
+  assert.ok(await told(shared.title, school.id) > 0 && await told(shared.title, other.id) > 0);
+  assert.equal((await as('head', 'PUT', `/api/calendar/events/${s.json.id}`, shared)).status, 403, 'a head cannot change a shared event');
+  assert.equal((await as('adir', 'POST', `/api/calendar/events/${s.json.id}/cancel`, { reason: 'Moved to next year' })).status, 200);
+  assert.ok(await told(`Cancelled: ${shared.title}`, other.id) > 0);
+  assert.equal((await feed('head2')).items.find((i) => i.title === shared.title).cancelled, true);
+});
+
+test('events from Excel: template, preview, mistakes, duplicates, draft or sent for approval, one school only', { skip }, async () => {
+  const ExcelJS = require('exceljs');
+  const year = 2037;
+  const bytes = (path, who) => request({ port, path, cookie: P[who].cookie, binary: true });
+  const t = await bytes(`/api/calendar/events/template.xlsx?year=${year}`, 'head');
+  assert.equal(t.status, 200);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(t.body);
+  const ws = wb.getWorksheet('Events');
+  assert.deepEqual(ws.getRow(1).values.slice(1), ['Event Title', 'Category', 'Start Date', 'End Date', 'Start Time', 'End Time', 'Target Audience', 'Venue', 'Description', 'Term (optional)']);
+
+  ws.addRow(['Parents meeting', "Parents' Events", new Date(Date.UTC(year, 1, 14)), '', new Date(Date.UTC(1899, 11, 30, 9, 0)), '12:00', 'Parents, Teachers', 'Hall', 'About term one', 1]);
+  ws.addRow(['Science week', 'Academic / Terms', '2037-03-02', '2037-03-06', '', '', '', '', '', '']);
+  ws.addRow(['science  week', 'Academic / Terms', '2037-03-02', '', '', '', '', '', '', '']);
+  ws.addRow(['No', 'Wizardry', '2036-01-01', 'soon', '25:00', '', 'Martians', '', '', 3]);
+  const file = Buffer.from(await wb.xlsx.writeBuffer());
+  const upload = (who, q = '') => request({ port, method: 'POST', path: `/api/calendar/events/import/read?year=${year}${q}`, cookie: P[who].cookie, rawBody: file, headers: { 'content-type': 'application/octet-stream' } });
+  assert.equal((await upload('teacher')).status, 403);
+  assert.equal((await upload('adir', `&school=${school.id}`)).status, 403, 'imports are for the school itself');
+  const read = await upload('head', `&school=${other.id}`);
+  assert.equal(read.status, 200, JSON.stringify(read.json));
+  const rows = read.json.rows;
+  assert.equal(rows.length, 4);
+  assert.deepEqual([rows[0].startsOn, rows[0].startTime, rows[0].category], ['2037-02-14', '09:00', 'parents']);
+  assert.deepEqual(rows[0].errors, {});
+  assert.equal(rows[2].duplicate, 'file');
+  assert.deepEqual(Object.keys(rows[3].errors).sort(), ['audience', 'category', 'endsOn', 'startTime', 'startsOn', 'term', 'title']);
+  const count = async (sid) => Number((await db('school_events').where({ school_id: sid, year }).count({ n: '*' }).first()).n);
+  assert.equal(await count(school.id), 0, 'reading saves nothing');
+
+  const save = (who, list, extra = {}) => as(who, 'POST', '/api/calendar/events/import', { year, rows: list, ...extra });
+  assert.equal((await save('head', rows)).status, 400, 'mistakes');
+  assert.equal((await save('head', rows.slice(0, 3))).status, 409, 'a duplicate not confirmed');
+  assert.equal((await save('head', rows.slice(0, 2), { submit: true })).status, 409, 'terms are needed to send it');
+  assert.equal(await count(school.id), 0, 'all or nothing');
+  const told = async () => Number((await db('parent_notices').where({ school_id: school.id }).count({ n: '*' }).first()).n);
+  const before = await told();
+  const done = await save('head', rows.slice(0, 2), { schoolId: other.id });
+  assert.equal(done.status, 201, JSON.stringify(done.json));
+  assert.equal(await count(school.id), 2);
+  assert.equal(await count(other.id), 0, 'never into another school');
+  const feed = (await as('head', 'GET', `/api/calendar/feed?year=${year}`)).json;
+  assert.equal(feed.items.length, 2, 'a week is one record');
+  assert.ok(feed.items.every((i) => i.approval === 'draft'));
+  assert.equal(feed.items.find((i) => i.title === 'Parents meeting').term, 1);
+  assert.equal(await told(), before, 'nothing is told before approval');
+  assert.equal((await as('head2', 'GET', `/api/calendar/feed?year=${year}`)).json.items.length, 0);
+
+  const again = (await as('head', 'POST', '/api/calendar/events/import/check', { year, rows: rows.slice(0, 1) })).json.rows[0];
+  assert.equal(again.duplicate, 'calendar');
+
+  for (const [term, opensOn, closesOn] of [[1, '2037-01-12', '2037-06-05'], [2, '2037-07-13', '2037-12-04']]) await as('head', 'POST', '/api/calendar/terms', { year, term, opensOn, closesOn });
+  // "Examinations / Sets" stays examinations after the preview; "Academic" typed in a file means Academic / Terms.
+  for (const [title, category] of [['Mock sets', 'academic'], ['Exam week', 'Examinations / Sets'], ['Reading week', 'Academic']]) {
+    assert.equal((await save('head', [{ title, category, startsOn: '2037-04-06' }])).status, 201);
+  }
+  const kept = await db('school_events').where({ school_id: school.id, year, starts_on: '2037-04-06' }).orderBy('id').pluck('category');
+  assert.deepEqual(kept, ['academic', 'academic', 'study']);
+
+  const sent = await save('head', [{ title: 'Sports day', category: 'activity', startsOn: '2037-09-19' }], { submit: true });
+  assert.equal(sent.status, 201, JSON.stringify(sent.json));
+  assert.equal((await as('head', 'GET', `/api/calendar/feed?year=${year}`)).json.schools[0].approval.status, 'submitted');
+  assert.equal(await told(), before);
+  assert.equal((await as('adir', 'POST', '/api/calendar/approve', { year, schoolId: school.id })).status, 200);
+  assert.ok(await told() > before, 'parents hear after approval');
+});
+
+test('the Assistant Director comments on a day, a month and the year; the school reads and marks them done', { skip }, async () => {
+  const base = { schoolId: school.id, year: YEAR };
+  assert.equal((await as('head', 'POST', '/api/calendar/comments', { ...base, scope: 'year', body: 'Not mine to write' })).status, 403);
+  assert.equal((await as('adir', 'POST', '/api/calendar/comments', { ...base, scope: 'day', day: '2020-01-01', body: 'Wrong year' })).status, 400);
+  assert.equal((await as('adir', 'POST', '/api/calendar/comments', { ...base, scope: 'month', month: 13, body: 'Wrong month' })).status, 400);
+  assert.equal((await as('adir', 'POST', '/api/calendar/comments', { ...base, scope: 'year', body: ' ' })).status, 400);
+  const add = async (extra) => { const r = await as('adir', 'POST', '/api/calendar/comments', { ...base, ...extra }); assert.equal(r.status, 201, JSON.stringify(r.json)); return r.json.id; };
+  const dayId = await add({ scope: 'day', day: `${YEAR}-03-14`, body: 'Move the meeting.' });
+  await add({ scope: 'month', month: 3, body: 'March is full.' });
+  const yearId = await add({ scope: 'year', body: 'Add the sports days.' });
+
+  const path = `/api/calendar/comments?year=${YEAR}&school=${school.id}`;
+  let r = await as('head', 'GET', path);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.comments.map((c) => c.scope), ['day', 'month', 'year']);
+  assert.equal(r.json.comments[0].day, `${YEAR}-03-14`);
+  assert.equal((await as('teacher', 'GET', path)).status, 403);
+  assert.deepEqual((await as('head2', 'GET', path)).json.comments, [], 'another school gets only its own');
+  assert.equal((await as('head2', 'POST', `/api/calendar/comments/${dayId}/done`, {})).status, 404);
+  assert.equal((await as('adir', 'POST', `/api/calendar/comments/${dayId}/done`, {})).status, 403);
+  assert.equal((await as('head', 'POST', `/api/calendar/comments/${dayId}/done`, {})).status, 200);
+  assert.equal((await as('head', 'DELETE', `/api/calendar/comments/${yearId}`)).status, 403);
+  assert.equal((await as('adir', 'DELETE', `/api/calendar/comments/${yearId}`)).status, 200);
+  r = await as('head', 'GET', path);
+  assert.equal(r.json.comments.length, 2);
+  assert.ok(r.json.comments[0].doneAt && r.json.comments[0].doneBy);
+  const bell = await as('head', 'GET', '/api/notifications');
+  assert.match(JSON.stringify(bell.json), /Comment on the school calendar/);
+});
+
+test('the Super Admin can choose a strong temporary password; the person must change it', { skip }, async () => {
+  assert.equal((await as('head', 'POST', `/api/users/${P.teacher.id}/reset-password`, { password: 'Chosen-Pass-2027-kw' })).status, 403);
+  assert.equal((await as('super', 'POST', `/api/users/${P.teacher.id}/reset-password`, { password: 'short' })).status, 400);
+  const r = await as('super', 'POST', `/api/users/${P.teacher.id}/reset-password`, { password: 'Chosen-Pass-2027-kw' });
+  assert.deepEqual([r.status, r.json.tempPassword], [200, null], 'the password is not sent back');
+  const u = await db('users').where({ id: P.teacher.id }).first('username', 'must_change_password', 'temp_password_expires_at');
+  assert.ok(u.must_change_password && u.temp_password_expires_at);
+  const login = await request({ port, method: 'POST', path: '/api/auth/login', body: { username: u.username, password: 'Chosen-Pass-2027-kw' } });
+  assert.deepEqual([login.status, login.json.mustChangePassword], [200, true]);
 });

@@ -102,11 +102,11 @@ export default function Login() {
 }
 
 const st = StyleSheet.create({
-  wrap: { paddingHorizontal: 24, paddingVertical: 20, gap: 18, flexGrow: 1 },
-  head: { alignItems: 'center', gap: 8, marginTop: 12 },
+  wrap: { paddingHorizontal: 20, paddingVertical: 20, gap: 18, flexGrow: 1 },
+  head: { alignItems: 'center', gap: 8, marginTop: 8 },
   logo: { width: 92, height: 92 },
-  app: { fontSize: 24, fontWeight: '800', color: C.green },
-  box: { gap: 16 },
+  app: { fontSize: 26, fontWeight: '800', color: C.green, letterSpacing: -0.3 },
+  box: { gap: 16, backgroundColor: '#fff', borderRadius: 22, padding: 18, borderWidth: 1, borderColor: 'rgba(22,36,28,0.06)' },
   h: { fontSize: 20, fontWeight: '800', color: C.text },
   p: { color: C.muted, lineHeight: 21 },
   big: { fontSize: 22, letterSpacing: 1 },

@@ -25,7 +25,7 @@ function pulse(schoolId, trx) {
 
 async function notice(trx, { studentId, schoolId, kind, title, body, ref = null }) {
   if (!studentId) return;
-  await trx('parent_notices').insert({ student_id: studentId, school_id: schoolId, kind, title: String(title).slice(0, 120), body: String(body).slice(0, 500), ref });
+  await trx('parent_notices').insert({ student_id: studentId, school_id: schoolId, kind, title: String(title).slice(0, 120), body: String(body).slice(0, 1000), ref });
   pulse(schoolId, trx);
 }
 

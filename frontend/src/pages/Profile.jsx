@@ -7,7 +7,7 @@ import { IdCardPanel } from '../components/idcard';
 import { SignPad } from '../components/signing';
 import { cleanSignature } from '../components/cleanSignature';
 import './requisition.css';
-import { Avatar, Empty, ErrorNote, Icon, PageHead, Panel, PhoneInput, SchoolPill, cleanPhone, fmtPhone, fmtWhen, phoneProblem, useToast, Loading } from '../components/ui';
+import { Avatar, Empty, ErrorNote, Icon, PageHead, Panel, PhoneInput, SchoolPill, cleanPhone, fmtPhone, fmtWhen, phoneProblem, useToast, Loading, tsh } from '../components/ui';
 
 // My profile: who I am in the system.
 // Name, username, role and school are set by the administrator and are locked here,
@@ -178,6 +178,7 @@ export default function Profile() {
         </div>
       </div>
 
+        <MyPayslips />
         <Panel title="My recent activity" flush>
           {!info ? <Loading /> : !info.activity.length ? <Empty>Nothing yet.</Empty> : (
             <div className="list">
@@ -237,5 +238,21 @@ function ContactForm({ user, onDone }) {
         <button type="button" className="btn" onClick={() => onDone(false)} disabled={busy}>Cancel</button>
       </div>
     </form>
+  );
+}
+
+// My payslips (2026-12-08): only shown to people on the payroll, for approved months.
+function MyPayslips() {
+  const [list, setList] = useState(null);
+  useEffect(() => { api.get('/payroll/mine').then((d) => setList(d.payslips)).catch(() => setList([])); }, []);
+  if (!list?.length) return null;
+  return (
+    <Panel title="My payslips" flush>
+      <div className="tw"><table>
+        <thead><tr><th>Month</th><th className="n">Gross</th><th className="n">Deductions</th><th className="n">Net pay</th><th>Paid</th><th /></tr></thead>
+        <tbody>{list.map((p) => <tr key={p.id}><td>{p.label}</td><td className="n">{tsh(p.gross)}</td><td className="n">{tsh(p.deductions)}</td><td className="n fw5">{tsh(p.net)}</td><td>{p.paid ? p.paidOn : 'Not yet'}</td>
+          <td><a className="btn sm" href={`/api/payroll/mine/${p.id}.html`} target="_blank" rel="noreferrer">Open</a></td></tr>)}</tbody>
+      </table></div>
+    </Panel>
   );
 }

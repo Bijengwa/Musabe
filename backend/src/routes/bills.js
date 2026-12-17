@@ -40,7 +40,8 @@ function luhn(digits) {
   }
   return String((10 - (sum % 10)) % 10);
 }
-const controlNo = (schoolId, n) => { const body = `${PREFIX}${String(schoolId).padStart(2, '0')}${String(n).padStart(7, '0')}`; return body + luhn(body); };
+// 12 digits: a 2-digit school mark (the last two digits of the school id), 7-digit bill number, check digit.
+const controlNo = (schoolId, n) => { const body = `${PREFIX}${String(schoolId % 100).padStart(2, '0')}${String(n).padStart(7, '0')}`; return body + luhn(body); };
 const validControl = (c) => /^\d{12}$/.test(c) && luhn(c.slice(0, 11)) === c[11];
 // 881200000017 -> "8812 0000 0017" (easy to read out on the phone)
 const spaced = (c) => c.replace(/(\d{4})(?=\d)/g, '$1 ');

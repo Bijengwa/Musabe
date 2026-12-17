@@ -1,6 +1,7 @@
 require('dotenv').config({ quiet: true });
 const express = require('express');
 const cookieParser = require('cookie-parser');
+const compression = require('compression');
 const db = require('./db');
 const { loadUser, requireAuth } = require('./auth/session');
 const realtime = require('./realtime');
@@ -17,6 +18,9 @@ app.set('trust proxy', trustProxy);
 app.disable('x-powered-by');
 app.use(guard.headers);
 app.use('/api', guard.sameOrigin);
+// Replies are sent gzip-compressed (a class list of 2,000 pupils: about 1.9 MB becomes about 0.2 MB). Not the live
+// updates stream (/api/events), which must reach the page at once.
+app.use(compression({ threshold: 2048, filter: (req, res) => !req.path.startsWith('/api/events') && compression.filter(req, res) }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
@@ -30,9 +34,25 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+// While developing only: the mobile apps opened in a web browser by Expo (Parents 8310, staff 8311) call the API from
+// another address. They sign in with a Bearer token, never cookies, so no credentials are allowed across addresses.
+if (process.env.NODE_ENV !== 'production') {
+  const DEV_APPS = new Set(['http://localhost:8310', 'http://localhost:8311', 'http://127.0.0.1:8310', 'http://127.0.0.1:8311']);
+  app.use('/api', (req, res, next) => {
+    const o = req.headers.origin;
+    // The parents app only uses /api/parent; the staff app uses every staff route with its token.
+    if (o && DEV_APPS.has(o) && (o.endsWith(':8311') || req.originalUrl.startsWith('/api/parent'))) {
+      res.set({ 'Access-Control-Allow-Origin': o, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Lang, Accept', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE' });
+      if (req.method === 'OPTIONS') return res.sendStatus(204);
+    }
+    next();
+  });
+}
 app.use('/api', loadUser);
 // Parents' mobile app: its own sign-in (SMS code + token) and its own limits (many parents share one mobile address).
 app.use('/api/parent', require('./routes/parent').router);
+// Staff mobile app: sign in for a token (then the same routes as the web).
+app.use('/api/mobile', require('./routes/mobile'));
 app.use('/api', guard.apiLimit);
 app.get('/api/events', requireAuth, realtime.stream); // live updates (see src/realtime.js)
 app.use('/api/auth', require('./routes/auth').router);
@@ -47,6 +67,8 @@ app.use('/api/students', require('./routes/students'));
 app.use('/api/bsmart', require('./routes/bsmart'));
 app.use('/api/interviews', require('./routes/interviews'));
 app.use('/api/academic', require('./routes/academic'));
+app.use('/api/secondary-cards', require('./routes/secondary-cards'));
+app.use('/api/exam-sets', require('./routes/exam-sets'));
 app.use('/api/learn', require('./routes/learn'));
 app.use('/api/academic-years', require('./routes/academic-years'));
 app.use('/api/curriculum', require('./routes/curriculum'));
@@ -59,6 +81,17 @@ app.use('/api/fees', require('./routes/fees'));
 app.use('/api/intaudit', require('./routes/intaudit'));
 app.use('/api/calendar', require('./routes/calendar'));
 app.use('/api/teaching', require('./routes/teaching'));
+app.use('/api/progress', require('./routes/progress'));
+app.use('/api/pupil-progress', require('./routes/pupil-progress'));
+app.use('/api/bank', require('./routes/bank'));
+app.use('/api/support', require('./routes/support'));
+app.use('/api/teaching-report', require('./routes/teaching-report'));
+app.use('/api/discipline', require('./routes/discipline'));
+app.use('/api/prefects', require('./routes/prefects'));
+app.use('/api/holiday', require('./routes/holiday'));
+app.use('/api/messages', require('./routes/messages'));
+app.use('/api/years', require('./routes/years'));
+app.use('/api/plans', require('./routes/plans'));
 app.use('/api/timetable', require('./routes/timetable'));
 app.use('/api/exam-timetable', require('./routes/exam-timetable'));
 app.use('/api/lipa', require('./routes/lipa'));
@@ -75,12 +108,15 @@ app.use('/api/purchases', require('./routes/purchases'));
 app.use('/api/suppliers', require('./routes/suppliers'));
 app.use('/api/lpos', require('./routes/lpos'));
 app.use('/api/contracts', require('./routes/contracts'));
+app.use('/api/payroll', require('./routes/payroll'));
+app.use('/api/cashbook', require('./routes/cashbook'));
 app.use('/api/vehicles', require('./routes/vehicles'));
 app.use('/api/counts', require('./routes/counts'));
 app.use('/api/idcards', require('./routes/idcards'));
 app.use('/api/requisitions', require('./routes/requisitions'));
 app.use('/api/orders', require('./routes/orders'));
 app.use('/api/help', require('./routes/help'));
+app.use('/api/feedback', require('./routes/feedback'));
 app.use('/api/store-books', require('./routes/storebooks'));
 app.use('/api/parent-requests', require('./routes/parent-requests'));
 app.use('/api/verify', require('./routes/verify'));
@@ -109,7 +145,7 @@ app.use((err, _req, res, _next) => {
 
 // Warn at start when the database is behind the code (migrations not run).
 async function checkTables() {
-  const need = ['receipts', 'students', 'deliveries', 'bills', 'money_checks', 'alerts_sent', 'issues', 'purchases', 'stock_counts', 'id_cards', 'requisitions', 'parents'];
+  const need = ['receipts', 'students', 'deliveries', 'bills', 'money_checks', 'alerts_sent', 'issues', 'purchases', 'stock_counts', 'id_cards', 'requisitions', 'parents', 'fee_charges', 'weekly_test_plans'];
   try {
     const { rows } = await db.raw(`SELECT t FROM unnest(?::text[]) t WHERE to_regclass('public.' || t) IS NULL`, [need]);
     if (rows.length) console.error(`\n*** DATABASE NOT UP TO DATE: missing ${rows.map((r) => r.t).join(', ')}. In backend run "npm run migrate", then db/provision-roles.sql, then restart. ***\n`);
@@ -130,6 +166,22 @@ async function start(defaultPort = 3001) {
   const remind = () => require('./lib/reminders').run().catch((e) => console.error('Reminders:', e.message));
   setTimeout(remind, 20000).unref();
   setInterval(remind, 15 * 60 * 1000).unref();
+  // Parents are reminded of school events 3 days before (see src/lib/calendar-parents.js).
+  const events = () => require('./lib/calendar-parents').remindEvents().catch((e) => console.error('Event reminders:', e.message));
+  setTimeout(events, 30000).unref();
+  setInterval(events, 60 * 60 * 1000).unref();
+  // Absence alerts to parents from the morning roll call, a little after it is taken (see src/lib/absence.js).
+  const absent = () => require('./lib/absence').run().catch((e) => console.error('Absence alerts:', e.message));
+  setTimeout(absent, 40000).unref();
+  setInterval(absent, 5 * 60 * 1000).unref();
+  // Phone alerts to the parents app for new notices (see src/lib/push.js).
+  const push = () => require('./lib/push').run().catch((e) => console.error('Phone alerts:', e.message));
+  setTimeout(push, 15000).unref();
+  setInterval(push, 30 * 1000).unref();
+  // Candidate classes: this week's weekly test is opened (see routes/exam-sets.js).
+  const weekly = () => require('./routes/exam-sets').runWeekly().catch((e) => console.error('Weekly tests:', e.message));
+  setTimeout(weekly, 45000).unref();
+  setInterval(weekly, 60 * 60 * 1000).unref();
   setInterval(() => cleanSessions().catch((e) => console.error('Session cleanup:', e.message)), 60 * 60 * 1000).unref();
   const port = Number(process.env.PORT) || defaultPort;
   console.log(`Trusted proxy for client IP: ${trustProxy === false ? 'none' : trustProxy.join(', ')}`);

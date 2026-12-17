@@ -46,8 +46,9 @@ async function findByLogin(raw) {
   return rows.length === 1 ? rows[0] : undefined;
 }
 
-router.post('/login', loginLimit, async (req, res) => {
-  const { username, password, remember } = req.body || {}; // 'username' carries whatever the person typed: phone, email or username
+// The password check of a sign-in (web and the staff mobile app): the user, or an error.
+async function checkLogin(req) {
+  const { username, password } = req.body || {}; // 'username' carries whatever the person typed: phone, email or username
   if (!username || !password) throw new HttpError(400, 'Type your phone number, email or username, and your password.');
   const u = await findByLogin(username);
   const wrong = new HttpError(401, 'Wrong phone number, email, username or password. After several tries the account waits 15 minutes.');
@@ -76,11 +77,15 @@ router.post('/login', loginLimit, async (req, res) => {
   }
   addrFails.delete(key);
   if (!u.active) throw new HttpError(403, 'This account is switched off. Ask your administrator.');
-  if (u.must_change_password && u.temp_password_expires_at && new Date(u.temp_password_expires_at) < new Date())
+  if (u.must_change_password && u.temp_password_expires_at && new Date(u.temp_password_expires_at).getTime() < Date.now())
     throw new HttpError(403, `This temporary password has expired (it works for ${TEMP_HOURS} hours). Ask your administrator for a new one.`);
-  await db('users').where({ id: u.id }).update({ failed_logins: 0, locked_until: null, last_login_at: db.fn.now() });
+  return u;
+}
+
+router.post('/login', loginLimit, async (req, res) => {
+  const u = await checkLogin(req);
   // No SMS code at sign-in, and any number of devices may be signed in at once.
-  await finishLogin(req, res, u, !!remember);
+  await finishLogin(req, res, u, !!req.body?.remember);
   res.json({ ok: true, mustChangePassword: u.must_change_password });
 });
 
@@ -203,4 +208,4 @@ router.post('/forgot', loginLimit, async (req, res) => {
   res.json({ ok: true, message: 'If the details are right, your administrator will see your request and give you a temporary password in person.' });
 });
 
-module.exports = { router, endAllSessions };
+module.exports = { router, endAllSessions, checkLogin, loginLimit };

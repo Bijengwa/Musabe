@@ -22,7 +22,7 @@ const classLabel = (c) => [c.short_name || c.name, c.stream].filter(Boolean).joi
 const clean = (v, n) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, n);
 // Who can be given a subject to teach (2026-11-24): the Head Master / Mistress does not teach in class; the Academic,
 // Discipline and Second Master still do when they were teachers first.
-const TEACHING_ROLES = ['teacher', 'acad', 'disc', 'second'];
+const { TEACHING_ROLES } = require('../auth/roles');   // 2026-11-29: every school staff member except the Head Master, School Admin and Bursar
 const OWN = new Set(['ICT', 'KUANDIKA', 'FRENCH', 'CHINESE']); // the school's own subjects (no government syllabus)
 
 // Teachers of a school: main role, or an extra role, of Subject Teacher, Academic Master or Head Master.
@@ -203,6 +203,107 @@ router.patch('/subject/:id', requirePage('classlist', 'f'), async (req, res) => 
   if (what.length) await audit(req, 'class.subject', `${s.level} ${s.name}: ${what.join(', ')}`, { schoolId: s.school_id, detail: { subjectId: s.id } });
   publish({ topics: ['class', 'academic'], schoolId: s.school_id });
   res.json({ ok: true });
+});
+
+
+// ---------- Who teaches what, on Excel (2026-12-08) ----------
+// The Academic Master (or the Head Master, to look) downloads every class and subject of the school with its teacher,
+// corrects it in Excel and uploads it back. The upload is checked first (?dry=1) and shows each change; nothing is
+// saved until the Academic Master confirms. An empty Teacher cell means "no teacher yet".
+const { sendExcel, readExcel } = require('../lib/excel');
+const { uploadLimit } = require('../lib/guard');
+const { rankOf } = require('../lib/timetable-defaults');
+const keyOf = (v) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const schoolFor = (req) => {
+  const id = allSchools(req.user) ? Number(req.query.school) : req.user.school_id;
+  if (!id) throw new HttpError(400, 'Choose a school first (top of the page).');
+  return id;
+};
+async function allocation(schoolId) {
+  await ensureSubjects(schoolId);
+  const classes = (await db('classes').where({ school_id: schoolId, active: true }).whereNotNull('level').select('id', 'level', 'name', 'short_name', 'stream', 'curriculum'))
+    .sort((a, b) => rankOf(a.level) - rankOf(b.level) || classLabel(a).localeCompare(classLabel(b)));
+  const subjects = await db('academic_subjects').where({ school_id: schoolId, active: true }).orderBy('sn').orderBy('id').select('id', 'name', 'level', 'curriculum', 'parent_id');
+  const given = await db('class_subjects as cs').leftJoin('users as u', 'u.id', 'cs.teacher_id').whereIn('cs.class_id', classes.map((c) => c.id)).where('cs.active', true)
+    .select('cs.class_id', 'cs.subject_id', 'u.id as teacher_id', 'u.full_name', 'u.username');
+  const g = new Map(given.map((x) => [`${x.class_id}|${x.subject_id}`, x]));
+  const rows = [];
+  for (const c of classes) {
+    const curriculum = c.curriculum || levelOf(c.level)?.curriculum || null;
+    for (const s of subjects.filter((x) => x.level === c.level && x.curriculum === curriculum)) {
+      const t = g.get(`${c.id}|${s.id}`);
+      rows.push({ classId: c.id, subjectId: s.id, class: classLabel(c), subject: s.name, teacherId: t?.teacher_id || null, teacher: t?.full_name || '', username: t?.username || '' });
+    }
+  }
+  return rows;
+}
+
+// GET /api/class-subjects/allocation?school=ID — the list on the page; allocation.xlsx — the same on Excel.
+router.get('/allocation', requirePage('students'), async (req, res) => {
+  const rows = await allocation(schoolFor(req));
+  res.json({ rows, total: rows.length, withTeacher: rows.filter((r) => r.teacherId).length, canEdit: pageAccess(req.user.role, 'classlist') === 'f' });
+});
+router.get('/allocation.xlsx', requirePage('students'), async (req, res) => {
+  const schoolId = schoolFor(req);
+  const rows = await allocation(schoolId);
+  const teachers = await teachersOf(schoolId);
+  const users = new Map((await db('users').whereIn('id', teachers.map((t) => t.id)).select('id', 'username')).map((u) => [u.id, u.username]));
+  const sc = await db('schools').where({ id: schoolId }).first('short_name');
+  await sendExcel(res, `who-teaches-what-${keyOf(sc?.short_name).replace(/ /g, '-')}`, [
+    { name: 'Who teaches what', title: `${sc?.short_name || ''}: who teaches what`, columns: [
+      { header: 'Class', key: 'class', width: 12 }, { header: 'Subject', key: 'subject', width: 34 },
+      { header: 'Teacher', key: 'teacher', width: 30 }, { header: 'Username', key: 'username', width: 24 }], rows,
+      notes: ['One row for each subject of each class. Do not change the Class and Subject columns.',
+        'Write the teacher in the Username column (best: it is never the same for two people), or the full name in the Teacher column.',
+        'Leave both empty for "no teacher yet". The usernames of the teachers are on the sheet Teachers.',
+        'Upload the file on Students → Classes → Who teaches what. You see every change before it is saved.'] },
+    { name: 'Teachers', columns: [{ header: 'Teacher', key: 'name', width: 30 }, { header: 'Username', key: 'username', width: 24 }, { header: 'Role', key: 'role', width: 20 }],
+      rows: teachers.map((t) => ({ name: t.name, username: users.get(t.id), role: t.role })) },
+  ]);
+});
+
+// POST /api/class-subjects/allocation?school=ID[&dry=1] (raw .xlsx) — check, then save, the teachers of the file.
+router.post('/allocation', requirePage('classlist', 'f'), uploadLimit, express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const schoolId = schoolFor(req);
+  const dry = req.query.dry === '1';
+  const rows = await allocation(schoolId);
+  const byKey = new Map(rows.map((r) => [`${keyOf(r.class)}|${keyOf(r.subject)}`, r]));
+  const teachers = await teachersOf(schoolId);
+  const users = await db('users').whereIn('id', teachers.map((t) => t.id)).select('id', 'username', 'full_name');
+  const byUser = new Map(users.map((u) => [u.username.toLowerCase(), u]));
+  const byName = new Map();
+  for (const u of users) { const k = keyOf(u.full_name); byName.set(k, byName.has(k) ? null : u); }
+  const lines = await readExcel(req.body, 'subject');
+  const changes = []; const problems = []; const seen = new Set();
+  for (const l of lines) {
+    const r = byKey.get(`${keyOf(l.class)}|${keyOf(l.subject)}`);
+    if (!r) { problems.push(`Row ${l._row}: ${l.class || '(no class)'} ${l.subject || ''} is not a subject of a class of this school.`); continue; }
+    if (seen.has(r.classId + '|' + r.subjectId)) { problems.push(`Row ${l._row}: ${r.class} ${r.subject} is written twice.`); continue; }
+    seen.add(r.classId + '|' + r.subjectId);
+    // A row left as it was downloaded is not a change, even when that account may no longer teach.
+    if (r.teacherId && String(l.username || '').toLowerCase() === r.username.toLowerCase()) continue;
+    let t = null;
+    if (l.username) { t = byUser.get(String(l.username).toLowerCase()); if (!t) { problems.push(`Row ${l._row}: no teacher of this school has the username ${l.username}.`); continue; } }
+    else if (l.teacher) {
+      t = byName.get(keyOf(l.teacher));
+      if (t === undefined) { problems.push(`Row ${l._row}: no teacher of this school is called ${l.teacher}.`); continue; }
+      if (t === null) { problems.push(`Row ${l._row}: two teachers are called ${l.teacher}: write the username.`); continue; }
+    }
+    if ((t?.id || null) === (r.teacherId || null)) continue;
+    changes.push({ row: l._row, classId: r.classId, subjectId: r.subjectId, class: r.class, subject: r.subject, from: r.teacher || null, to: t?.full_name || null, teacherId: t?.id || null });
+  }
+  if (dry || problems.length) return res.status(dry ? 200 : 400).json({ changes, problems, error: !dry && problems.length ? `${problems.length} rows have a mistake. Fix them and upload again.` : undefined });
+  await db.transaction(async (trx) => {
+    for (const c of changes) {
+      const have = await trx('class_subjects').where({ class_id: c.classId, subject_id: c.subjectId }).first('id');
+      if (have) await trx('class_subjects').where({ id: have.id }).update({ teacher_id: c.teacherId, active: true, updated_at: trx.fn.now() });
+      else await trx('class_subjects').insert({ class_id: c.classId, subject_id: c.subjectId, teacher_id: c.teacherId, active: true, created_by: req.user.id });
+    }
+    if (changes.length) await audit(req, 'class.teachers', `Who teaches what loaded from Excel: ${changes.length} subjects changed`,
+      { schoolId, detail: { changes: changes.slice(0, 300).map((c) => ({ classId: c.classId, subjectId: c.subjectId, teacherId: c.teacherId })), userIds: [...new Set(changes.map((c) => c.teacherId).filter(Boolean))] } }, trx);
+  });
+  publish({ topics: ['class', 'academic'], schoolId });
+  res.json({ saved: changes.length });
 });
 
 router.topicsFor = topicsFor;

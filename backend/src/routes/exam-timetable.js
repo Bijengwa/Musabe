@@ -50,7 +50,7 @@ router.get('/grid', requirePage('year'), async (req, res) => {
 });
 
 // Check the boxes sent; returns clean cells.
-async function checkCells(schoolId, classIds, rawCells) {
+async function checkCells(schoolId, classIds, rawCells, year) {
   const all = await levelClasses(schoolId); const byId = new Map(all.map((c) => [c.id, c]));
   const ids = [...new Set((Array.isArray(classIds) ? classIds : []).map(Number))].filter((i) => byId.has(i));
   if (!ids.length) throw new HttpError(400, 'Choose the classes.');
@@ -61,6 +61,7 @@ async function checkCells(schoolId, classIds, rawCells) {
     const classId = Number(c.classId); const subjectId = Number(c.subjectId);
     if (!ids.includes(classId) || !subjectId) continue;
     if (!isDate(c.date)) throw new HttpError(400, `${label(byId.get(classId))}: a date is not valid.`);
+    if (!c.date.startsWith(`${year}-`)) throw new HttpError(400, `${label(byId.get(classId))}: ${c.date} is not in ${year}. Correct the date, or change the year of this exam.`);
     if (!isTime(c.starts) || !isTime(c.ends) || mins(c.ends) <= mins(c.starts)) throw new HttpError(400, `${label(byId.get(classId))}, ${c.date}: write the time, and the end after the start.`);
     if (!subs.get(classId).has(subjectId)) throw new HttpError(400, `${label(byId.get(classId))}: a subject does not belong to this class.`);
     const k1 = `${classId}|${c.date}|${c.starts}`; const k2 = `${classId}|${subjectId}|${c.date}`;
@@ -81,7 +82,7 @@ router.put('/grid', requirePage('year', 'f'), async (req, res) => {
   const schoolId = await tt.schoolOf(req); const b = req.body || {};
   const year = await yearOrCurrent(db, schoolId, b.year); const term = int(b.term, 1, 2, 'Term');
   const exam = clean(b.exam, 160); if (!exam) throw new HttpError(400, 'Write the name of the exam, for example Mid Term Exam.');
-  const { ids, cells } = await checkCells(schoolId, b.classIds, b.cells);
+  const { ids, cells } = await checkCells(schoolId, b.classIds, b.cells, year);
   let added = 0; let removed = 0;
   try {
     await db.transaction(async (trx) => {
@@ -191,10 +192,11 @@ function timeFrom(t) {
   return { starts: `${p(m[1])}:${m[2]}`, ends: `${p(m[3])}:${m[4]}` };
 }
 
-// POST /api/exam-timetable/excel?school= (raw .xlsx) — reads the file; writes nothing. The screen shows it, then Save.
+// POST /api/exam-timetable/excel?school=&year= (raw .xlsx) — reads the file; writes nothing. The screen shows it, then Save.
 router.post('/excel', requirePage('year', 'f'), uploadLimit, express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
   needWriter(req);
   const schoolId = await tt.schoolOf(req);
+  const year = int(req.query.year, 2000, 2100, 'Year');
   checkXlsx(req.body);
   const wb = new (ExcelJS().Workbook)();
   try { await wb.xlsx.load(req.body); } catch { throw new HttpError(400, 'This Excel file could not be opened. Save it again as .xlsx.'); }
@@ -219,6 +221,8 @@ router.post('/excel', requirePage('year', 'f'), uploadLimit, express.raw({ type:
     if (!vals.length) continue;
     const date = dateFrom(row.getCell(1).value); const tm = timeFrom(cellText(row.getCell(3).value));
     if (!date || !tm) { warnings.push(`Row ${r}: write a date (2027-03-15) and a time (08:00-09:30). Skipped.`); continue; }
+    // Kept, so the date can be corrected on the screen; it cannot be saved like this.
+    if (!date.startsWith(`${year}-`)) warnings.push(`Row ${r}: ${date} is not in ${year}. Correct this date in the table before you save.`);
     for (const { x, t } of vals) {
       const sub = x.subs.get(norm(t.replace(/\s*\(.*$/, '')));
       if (!sub) { warnings.push(`Row ${r}, ${label(x.cls)}: "${t}" is not a subject of this class. Skipped.`); continue; }

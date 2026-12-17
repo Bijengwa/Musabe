@@ -68,6 +68,17 @@ router.patch('/:id', requirePage('schools', 'f'), async (req, res) => {
   const data = readBody({ name: s.name, shortName: s.short_name, levels: s.levels, receiptPrefix: s.receipt_prefix, students: s.students,
     receiptTitle: s.receipt_title, receiptContact: s.receipt_contact, receiptSigner: s.receipt_signer, ...req.body });
   data.receipt_prefix = s.receipt_prefix; // kept as it is
+  // Switch a school off (2026-12-08): for a school added by mistake. Nothing is deleted. A school that still has pupils
+  // or active staff cannot be switched off.
+  if (typeof req.body?.active === 'boolean') {
+    if (req.user.role !== 'super') throw new HttpError(403, 'Only the Super Admin switches a school off or on.');
+    if (!req.body.active) {
+      const pupils = await db('students').where({ school_id: s.id, status: 'active' }).first('id');
+      const people = await db('users').where({ school_id: s.id, active: true }).first('id');
+      if (pupils || people) throw new HttpError(409, 'This school still has pupils or active staff. Switch them off first.');
+    }
+    data.active = req.body.active;
+  }
   // Next receipt number: to continue from the paper book (e.g. 463 after REC.0462). It can only go up, so no number is used twice.
   if (req.body?.nextReceiptNo !== undefined && req.body.nextReceiptNo !== '' && req.body.nextReceiptNo !== null) {
     const next = Number(String(req.body.nextReceiptNo).replace(/^rec\.?\s*/i, ''));
@@ -76,7 +87,7 @@ router.patch('/:id', requirePage('schools', 'f'), async (req, res) => {
     data.last_receipt_no = next - 1;
   }
   const [row] = await db('schools').where({ id: s.id }).update({ ...data, updated_at: db.fn.now() }).returning('*');
-  await audit(req, 'school.update', `Updated school ${row.name}`, { schoolId: row.id });
+  await audit(req, 'school.update', `${data.active === false ? 'Switched off' : 'Updated'} school ${row.name}`, { schoolId: row.id });
   res.json({ school: shape(row) });
 });
 

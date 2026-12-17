@@ -21,8 +21,18 @@ const RULES = [
   { actions: ['fee.approve'], roles: ['fm', 'bursar', 'head'], why: 'Fees approved' },
   { actions: ['bill.claim'], roles: ['acc', 'aacc'], why: 'Parents say they paid by mobile money' },
   { actions: ['holiday.declare', 'holiday.publish'], roles: ['second', 'acad', 'bursar'], why: 'Holiday declared / program published' },
+  // School calendar (2026-12-07): the approver hears what waits; the staff of a school hear what is published.
+  { actions: ['calendar.submit'], roles: ['adirector'], why: 'Calendars to approve' },
+  { actions: ['calendar.return'], roles: ['head', 'sadmin'], why: 'Your calendar was sent back' },
+  { actions: ['calendar.comment'], roles: ['head', 'sadmin'], why: 'Comments on your calendar' },
+  { actions: ['calendar.approve', 'calendar.shared', 'calendar.reminder'], roles: ['sadmin', 'head', 'second', 'acad', 'disc', 'teacher', 'bursar', 'librarian', 'sstore', 'patron'], why: 'School calendar' },
   { actions: ['finding.open'], roles: ['director', 'manager'], why: 'Audit findings opened' },
   { actions: ['fee.payment'], roles: ['acc', 'aacc'], why: 'Fee payments to confirm' },
+  // Scholarships, discounts and refunds (2026-12-08): the Finance Manager decides in the Director's name; the Director is told.
+  { actions: ['fee.award.ask', 'fee.refund.ask'], roles: ['fm'], why: 'Scholarships and refunds to decide' },
+  { actions: ['fee.award.approve', 'fee.award.reject', 'fee.award.cancel'], roles: ['director', 'bursar', 'head'], why: 'Scholarships and discounts decided' },
+  { actions: ['fee.refund.approve'], roles: ['acc', 'aacc', 'director', 'bursar'], why: 'Refunds to pay out' },
+  { actions: ['fee.refund.reject', 'fee.refund.cancel', 'fee.refund.paid'], roles: ['bursar', 'fm'], why: 'Refunds decided / paid' },
   // Items and prices: what the bursar charges and what the library holds.
   { actions: ['item.create', 'item.update', 'item.price', 'item.archive', 'item.restore', 'item.import'],
     roles: ['bursar', 'librarian', 'head', ...FINANCE, ...LEADERS], why: 'Prices you work with changed' },
@@ -55,6 +65,8 @@ const RULES = [
   { actions: ['lpo.certify'], roles: ['manager', 'fm'], why: 'LPOs to authorise' },
   { actions: ['lpo.certify', 'lpo.authorise', 'lpo.reject'], roles: ['amanager', 'storekeeper'], why: 'Your LPOs', own: true },
   { actions: ['supplier.paid'], roles: ['fm', 'manager'], why: 'Payments to suppliers' },
+  { actions: ['cashbook.day'], roles: ['acc'], why: 'Cash days to confirm' },
+  { actions: ['payroll.approve', 'payroll.paid'], roles: ['director', 'fm', 'manager'], why: 'Payroll approved / paid' },
   { actions: ['contract.create', 'contract.paid'], roles: ['acc'], why: 'Work agreements to check' },
   { actions: ['contract.create', 'contract.paid', 'contract.status'], roles: ['director'], why: 'Work agreements' },
   // Goods without a receipt (2026-11-21): the Finance Manager, the Manager and the Director, not their assistants.
@@ -131,10 +143,37 @@ const RULES = [
   { actions: ['duty.appoint', 'duty.remove'], roles: ['head'], why: 'Teachers on Duty of your school' },
   { actions: ['duty.report'], roles: ['second', 'head'], why: 'Duty reports to read' },
   { actions: ['duty.report_seen'], roles: ['teacher', 'acad'], why: 'Your duty report was read', own: true },
+  // Question bank (2026-12-08): the Academic Master checks what teachers send; the writer hears the answer.
+  { actions: ['bank.send'], roles: ['acad'], why: 'Questions to check' },
+  { actions: ['bank.approve', 'bank.return', 'bank.retire', 'bank.edit'], roles: ['teacher', 'disc'], why: 'Your questions in the bank', own: true },
+  // Support plans (2026-12-08): the academic leaders hear of new plans; the people on a plan hear what happens to it.
+  { actions: ['support.open'], roles: ['acad', 'head', 'disc'], why: 'Support plans opened' },
+  { actions: ['support.open', 'support.note', 'support.change', 'support.parent', 'support.close'], roles: ['teacher', 'acad', 'head', 'disc'], why: 'Support plans you are on', own: true },
+  // Discipline office and prefects (2026-12-08): the office hears of new cases; the Head Master of suspensions / expulsions
+  // to approve; the teacher who reported a case hears what was decided.
+  { actions: ['discipline.report'], roles: ['disc', 'second', 'head'], why: 'Discipline cases reported' },
+  { actions: ['discipline.ask_head'], roles: ['head'], why: 'Suspensions / expulsions to approve' },
+  { actions: ['discipline.head_approve', 'discipline.head_return'], roles: ['disc', 'second'], why: 'Head Master decisions on discipline' },
+  { actions: ['discipline.decide', 'discipline.head_approve', 'discipline.close', 'discipline.dismiss'], roles: ['teacher', 'acad'], why: 'Cases you reported', own: true },
+  { actions: ['prefect.results'], roles: ['head'], why: 'Prefect election results to approve' },
+  { actions: ['prefect.approve', 'prefect.appoint'], roles: ['disc', 'second', 'acad', 'teacher'], why: 'Prefects' },
+  { actions: ['prefect.return'], roles: ['disc', 'second'], why: 'Prefect election results sent back' },
+  // Holiday packages (2026-12-08): the Academic Master hears of work sent; the teacher of his/her work approved / returned.
+  { actions: ['hpack.work_send'], roles: ['acad'], why: 'Holiday work to approve' },
+  { actions: ['hpack.work_approve', 'hpack.work_return', 'hpack.work', 'hpack.give'], roles: ['teacher', 'acad', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Your holiday work', own: true },
+  { actions: ['absence.alerts', 'absence.withdraw'], roles: ['second'], why: 'Absence alerts sent to parents' },
+  { actions: ['pmsg.send'], roles: ['head'], why: 'A message was sent to parents' },
+  // Secondary report cards (2026-12-08): the Head Master hears of cards to approve; the Academic Master when they are out.
+  { actions: ['seccard.generate'], roles: ['head'], why: 'Secondary report cards to approve' },
+  { actions: ['seccard.release'], roles: ['acad'], why: 'Secondary report cards released' },
+  // Exam sets (2026-12-09): the subject teachers hear of papers made for them; the Academic Master when results are out.
+  { actions: ['examset.create', 'examset.classes'], roles: ['teacher', 'acad', 'disc', 'second'], why: 'Exam papers for you to mark', own: true },
+  { actions: ['examset.release'], roles: ['acad'], why: 'Exam results released' },
+  { actions: ['hpack.new'], roles: ['teacher', 'disc', 'second', 'librarian', 'sstore', 'patron'], why: 'Holiday packages to prepare' },
 ];
 
 const actionsFor = (role) => [...new Set(RULES.filter((r) => r.roles.includes(role)).flatMap((r) => r.actions))];
-// "own: true" rules: only when the change is about this person (detail.userId), e.g. the bursar's own daily money.
+// "own: true" rules: only when the change is about this person (detail.userId, or one of detail.userIds), e.g. the bursar's own daily money.
 const ownOnly = (role) => {
   const own = new Set(RULES.filter((r) => r.own && r.roles.includes(role)).flatMap((r) => r.actions));
   for (const r of RULES) if (!r.own && r.roles.includes(role)) r.actions.forEach((a) => own.delete(a));
@@ -148,7 +187,7 @@ function forRole(w, user, role, schoolId) {
   if (!actions.length) return w.whereRaw('false');
   const own = ownOnly(role);
   w.whereIn('a.action', actions);
-  if (own.length) w.andWhere((x) => x.whereNotIn('a.action', own).orWhereRaw(`a.detail ->> 'userId' = ?`, [String(user.id)]));
+  if (own.length) w.andWhere((x) => x.whereNotIn('a.action', own).orWhereRaw(`a.detail ->> 'userId' = ?`, [String(user.id)]).orWhereRaw(`a.detail -> 'userIds' @> ?::jsonb`, [JSON.stringify([user.id])]));
   if (ROLES[role]?.scope !== 'all') {
     w.andWhere((x) => x.where('a.school_id', schoolId).orWhereRaw(`a.detail -> 'schoolIds' @> ?::jsonb`, [JSON.stringify([schoolId])]));
   }
@@ -174,6 +213,17 @@ const LINKS = [
   [/^(supplier|pricelist)\./, ['suppliers', '/suppliers']],
   [/^lpo\./, ['lpo', '/lpo']],
   [/^contract\./, ['contracts', '/contracts']],
+  [/^payroll\./, ['payroll', '/payroll']],
+  [/^cashbook\./, ['cashbook', '/cashbook']],
+  [/^bank\./, ['bank', '/bank']],
+  [/^support\./, ['support', '/support']],
+  [/^discipline\./, ['discipline', '/discipline']],
+  [/^prefect\./, ['prefects', '/prefects']],
+  [/^hpack\./, ['holiday', '/holiday']],
+  [/^absence\./, ['rollcall', '/rollcall']],
+  [/^pmsg\./, ['messages', '/messages']],
+  [/^seccard\./, ['academics', '/academics?tab=secondary']],
+  [/^examset\./, ['marks', '/marks']],
   [/^vehicle\./, ['vehicles', '/vehicles']],
   [/^count\./, ['counts', '/counts']],
   [/^issue\./, ['issue', '/issue']],
@@ -181,6 +231,9 @@ const LINKS = [
   [/^payment\./, ['payments', '/payments'], ['requisitions', '/requisitions']],
   [/^idcard\./, ['home', '/profile']],
   [/^bill\./, ['bills', '/control-numbers']],
+  [/^fee\.award\./, ['fees', '/fees?tab=awards']],
+  [/^fee\.refund\./, ['fees', '/fees?tab=refunds']],
+  [/^fee\./, ['fees', '/fees']],
   [/^money\./, ['money', '/money']],
   [/^(auth|user)\./, ['staff', '/staff']],
   [/^school\./, ['schools', '/schools']],
@@ -189,6 +242,7 @@ const LINKS = [
   [/^duty\.report/, ['duty', '/duty?tab=report']],
   [/^duty\./, ['duty', '/duty']],
   [/^rollcall\./, ['rollcall', '/rollcall']],
+  [/^(calendar|event)\./, ['schoolyear', '/school-year']],
 ];
 function linkFor(action, role) {
   const row = LINKS.find(([re]) => re.test(action));

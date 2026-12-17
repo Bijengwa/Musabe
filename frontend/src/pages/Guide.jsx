@@ -12,11 +12,13 @@ export default function Guide() {
   const [book, setBook] = useState(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
+  const [role, setRole] = useState('');
   useEffect(() => {
     let live = true;
-    api.get('/help/guide').then((d) => { if (live) { setBook(d); setError(''); } }).catch((e) => { if (live) setError(e.message); });
+    const path = role ? `/help/guide?role=${encodeURIComponent(role)}` : '/help/guide';
+    api.get(path).then((d) => { if (live) { setBook(d); setError(''); } }).catch((e) => { if (live) setError(e.message); });
     return () => { live = false; };
-  }, []);
+  }, [role]);
 
   const query = q.trim().toLowerCase();
   const groups = useMemo(() => {
@@ -34,7 +36,15 @@ export default function Guide() {
 
   return (
     <div className="guide">
-      <PageHead title="My guide book" sub={book ? `${book.label}. Only the pages of the role you are using now.` : 'The pages of the role you are using now.'} />
+      <PageHead title="My guide book" sub={book ? `${book.label}. Only the pages of the role you are using now.` : 'The pages of the role you are using now.'}>
+        {book?.roles?.length > 0 && (
+          <label className="g-role">Role
+            <select value={role || book.role} onChange={(e) => setRole(e.target.value)} aria-label="Whose guide book">
+              {book.roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+            </select>
+          </label>
+        )}
+      </PageHead>
       <ErrorNote error={error} />
       {!book && !error && <Panel><p className="muted">Opening your book…</p></Panel>}
       {book && (

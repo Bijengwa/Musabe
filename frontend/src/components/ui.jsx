@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const P = {
   home: 'M3 11l9-8 9 8M5 10v10h14V10', building: 'M4 21V6l8-3 8 3v15M9 21v-5h6v5M8 9h1M15 9h1M8 13h1M15 13h1',
@@ -80,12 +81,12 @@ export function ConfirmProvider({ children }) {
   const [q, setQ] = useState(null);
   const ask = useCallback((o) => new Promise((resolve) => setQ({ ...(typeof o === 'string' ? { body: o } : o), resolve })), []);
   const done = (v) => { q.resolve(v); setQ(null); };
-  return <ConfirmCtx.Provider value={ask}>{children}{q && (
+  return <ConfirmCtx.Provider value={ask}>{children}{q && createPortal(  // on <body>, so it is never hidden behind a dialog that asked for it
     <Modal title={q.title || 'Are you sure?'} onClose={() => done(false)} footer={<>
       <button className="btn" onClick={() => done(false)}>{q.cancel || 'Cancel'}</button>
       <button className={`btn ${q.danger ? 'danger-bg' : 'p'}`} autoFocus onClick={() => done(true)}>{q.ok || 'Confirm'}</button></>}>
       <p>{q.body}</p>
-    </Modal>)}</ConfirmCtx.Provider>;
+    </Modal>, document.body)}</ConfirmCtx.Provider>;
 }
 export const useConfirm = () => useContext(ConfirmCtx);
 
@@ -99,7 +100,7 @@ export function ToastProvider({ children }) {
     const f = (message, o = {}) => {
       const n = ++toastId;
       const type = o.type || 'info';
-      const ms = o.action ? 7000 : type === 'error' ? 6000 : 3200;
+      const ms = type === 'error' ? 10000 : o.action ? 7000 : 3200;
       setList((l) => [...l.slice(-3), { id: n, message, type, action: o.action }]);
       setTimeout(() => dismiss(n), ms);
     };

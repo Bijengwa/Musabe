@@ -68,7 +68,7 @@ export type School = { id: number; name: string; shortName: string; code: string
 export type Child = {
   id: number; fullName: string; firstName: string; admissionNo: string; sex: 'M' | 'F'; status: 'active' | 'left';
   class: string; classFull: string; school: School; photo: number | null;
-  itemsWaiting: number; bills: number; billsTotal: number; unread: number; borrowed: number;
+  itemsWaiting: number; bills: number; billsTotal: number; unread: number; borrowed: number; feesDue?: number;
   idCard: string | { no: number; issuedAt: string } | null;
 };
 export type Me = { parent: Parent; children: Child[]; requestsPending: number };
@@ -83,8 +83,34 @@ export type Bill = {
   status: 'pending' | 'paid' | 'cancelled' | 'expired'; lines: { item: string; qty: number; amount: number }[];
 };
 export type Issued = { id: number; number: string; at: string; item: string; unit: string; qty: number; comesBack: boolean; returned: 'good' | 'damaged' | 'lost' | null; returnedAt: string | null };
-export type Notice = { id: number; childId: number | null; child: string; childFull: string; school: string; kind: 'given' | 'issued' | 'returned' | 'receipt' | 'report' | 'announce'; title: string; body: string; ref: string | null; at: string; unread: boolean; link: 'results' | null };
-export type ResultPaper = { id: number; title: string; subject: string; year: number; term: number; total: number; max: number; percent: number; grade: string | null };
-export type ResultCard = { id: number; year: number; term: number; total: number; average: number; position: number | null; outOf: number | null; grade: string | null; subjects: { subject: string; total: number; max: number; percent: number; grade: string }[] };
-export type ChildFees = { year: number; due: number; paid: number; balance: number; lines: { name: string; amount: number; term: number }[]; payments: { id: number; number: string; amount: number; method: string; paidOn: string; status: string }[] };
+export type Notice = { id: number; childId: number; child: string; childFull: string; school: string; kind: 'given' | 'issued' | 'returned' | 'receipt' | 'calendar' | 'report' | 'support' | 'discipline' | 'holiday' | 'absence' | 'message' | 'announce'; title: string; body: string; ref: string | null; at: string; unread: boolean; link?: 'results' | null };
+export type SchoolCalendar = {
+  year: number; approvedAt: string | null;
+  terms: { term: number; opensOn: string; closesOn: string; breakFrom: string | null; breakTo: string | null }[];
+  holidays: { name: string; fromDate: string; toDate: string; childStays: boolean }[];
+  events: { id: number; title: string; category: string; startsOn: string; endsOn: string; startTime: string | null; endTime: string | null; place: string | null; note: string | null; cancelled?: boolean }[];
+};
 export type Request = { id: number; childName: string; admissionNo: string | null; className: string | null; relation: string; status: 'pending' | 'done' | 'rejected'; answer: string | null; school: string; at: string };
+
+// ---------- School pages (2026-12-09) ----------
+export type Fees = {
+  years: number[]; year: number; due: number; off: number; net: number; paid: number; refunded: number; held: number; balance: number; residence: string | null;
+  lines: { name: string; term: number; amount: number }[];
+  awards: { kind: 'scholarship' | 'discount'; feeName: string | null; percent: number | null; amount: number | null; off: number; sponsor: string | null }[];
+  payments: { number: string; amount: number; method: string; reference: string | null; term: number | null; paidOn: string; confirmed: boolean }[];
+  refunds: { number: string; amount: number; paid: boolean }[];
+};
+export type CardSubject = { subject: string; percent: number | null; grade: string | null; points?: number | null; remark?: string | null };
+export type ReportCard = {
+  kind: 'primary' | 'secondary'; id: number; year: number; term: number; className: string; average: number | null; grade: string | null;
+  position: number | null; outOf: number | null; formPosition?: number | null; formOutOf?: number | null; points?: number | null; division?: string | null;
+  daysPresent?: number | null; daysOpen?: number | null; subjects: CardSubject[]; teacherRemark: string | null; headRemark: string | null; releasedAt: string | null;
+};
+export type ExamResult = { key: string; name: string; year: number; term: number; releasedAt: string | null; average: number | null;
+  papers: { id: number; subject: string; percent: number | null; grade: string | null; absent: boolean }[] };
+export type Results = { cards: ReportCard[]; exams: ExamResult[] };
+export type RollStatus = 'P' | 'L' | 'A' | 'S' | 'R';
+export type Attendance = { year: number; term: number; from: string; to: string; years: number[]; days: number; counts: Record<RollStatus, number>; percent: number | null;
+  missed: { day: string; status: RollStatus; note: string | null }[] };
+export type HolidayPack = { id: number; title: string; note: string | null; givenOn: string; dueOn: string; closed: boolean;
+  works: { id: number; subject: string; teacher: string; instructions: string | null; file: { id: number; name: string } | null; outOf: number | null; returned: boolean | null; mark: number | null; comment: string | null }[] };

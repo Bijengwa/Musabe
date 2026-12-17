@@ -25,7 +25,7 @@ export default function IntAudit() {
     return Promise.all([api.get(`/intaudit/checks${q}`), api.get('/intaudit/findings')]).then(([a, b]) => { setC(a); setF(b); setError(''); }).catch((e) => setError(e.message));
   }, [school]);
   useEffect(() => { load(); }, [load]);
-  useLive(['finding', 'receipt', 'stock'], load);
+  useLive(['finding', 'receipt', 'stock', 'fees'], load);
   const total = c ? c.checks.reduce((s, x) => s + x.count, 0) : 0;
   return (
     <>
@@ -38,7 +38,7 @@ export default function IntAudit() {
       <Tabs tabs={[['checks', 'Checks'], ['open', 'Open findings'], ['closed', 'Closed']]} value={tab} onChange={setTab} />
       {!c || !f ? <Loading /> : tab === 'checks' ? c.checks.map((k) => (
         <Panel key={k.key} title={`${k.title} (${k.count})`} flush>
-          <p className="small muted" style={{ margin: '8px 12px' }}><span className={`pill ${TONE[k.severity]}`}>{k.severity}</span> {k.why}{k.amount ? ` Total: ${tsh(k.amount)}.` : ''}</p>
+          <p className="small muted" style={{ margin: '8px 12px' }}><span className={`pill ${TONE[k.severity]}`}>{k.severity}</span> {k.why}{k.amount ? ` Total: ${tsh(k.amount)}.` : ''}{k.shown < k.count ? ` Showing the largest ${k.shown} of ${k.count}. The Excel file has all of them.` : ''}</p>
           {!k.count ? <p className="small" style={{ margin: '0 12px 12px' }}>Nothing found.</p> : (
             <div className="tw"><table className="stafftable"><thead><tr><th>School</th><th>What</th><th>Detail</th><th>Amount</th><th /></tr></thead>
               <tbody>{k.items.map((i) => (

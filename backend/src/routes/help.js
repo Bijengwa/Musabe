@@ -5,7 +5,7 @@
 const express = require('express');
 const { HttpError } = require('../lib/util');
 const { requireAuth } = require('../auth/session');
-const { ROLES, ACCESS } = require('../auth/roles');
+const { ROLES, ACCESS, SCHOOL_ROLES } = require('../auth/roles');
 const NOTES = require('../help/pages');
 const { guideFor } = require('../help/book');
 const db = require('../db');
@@ -41,16 +41,28 @@ ${notesFor(user.role)}
 
 // Same page filter as GET /auth/me: a subject teacher sees duty and roll call only while on duty,
 // and My teaching is hidden for a leader who is not assigned to a class.
+// Everyone reads their own book. The head office may open any role's book, and the Head Master or
+// School Admin may open a school role's book, so they can print it for their staff.
+const ANY_BOOK = ['super', 'director', 'adirector', 'manager', 'hr'];
+const SCHOOL_BOOKS = ['head', 'sadmin'];
+const booksFor = (me) => (ANY_BOOK.includes(me) ? Object.keys(ROLES) : SCHOOL_BOOKS.includes(me) ? SCHOOL_ROLES : [me]);
+
 router.get('/guide', async (req, res) => {
-  const pages = { ...(ACCESS[req.user.role] || {}) };
-  if (req.user.school_id) {
+  const may = booksFor(req.user.role);
+  const role = req.query.role ? String(req.query.role) : req.user.role;
+  if (!ROLES[role]) throw new HttpError(404, 'No such role.');
+  if (!may.includes(role)) throw new HttpError(403, 'You can open the guide book of your own role only.');
+  const pages = { ...(ACCESS[role] || {}) };
+  if (role === req.user.role && req.user.school_id) {
     if (req.user.role === 'teacher' && !(await require('../lib/duty').onDuty(db, req.user.id, req.user.school_id, require('../lib/duty').today()))) {
       delete pages.duty;
       delete pages.rollcall;
     }
     if (pages.teaching && req.user.role !== 'teacher' && !(await db('class_subjects').where({ teacher_id: req.user.id, active: true }).first('id'))) delete pages.teaching;
   }
-  res.json(guideFor(req.user.role, pages));
+  const book = guideFor(role, pages);
+  book.roles = may.length > 1 ? may.map((k) => ({ key: k, label: ROLES[k].label })) : [];
+  res.json(book);
 });
 
 router.post('/chat', async (req, res) => {

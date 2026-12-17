@@ -127,3 +127,33 @@ test('Older Academics tabs: one row per stream, subjects of the class only, teac
   assert.ok(!r.json.teachers.some((t) => t.id === P.otherTeacher.id));
   assert.equal((await as('bursar', 'GET', `/api/class-subjects/teachers?school=${school.id}`)).status, 403);
 });
+
+test('who teaches what: download on Excel, check the upload, then save it', { skip }, async () => {
+  const ExcelJS = require('exceljs');
+  const p4 = await makeClass('P4', 'WT', 'new');
+  const me = await db('users').where({ id: P.teacher.id }).first('username');
+  const label = [p4.short_name, p4.stream].join(' ');
+  let r = await as('acad', 'GET', '/api/class-subjects/allocation');
+  const maths = r.json.rows.find((x) => x.classId === p4.id && /Math/i.test(x.subject));
+  assert.ok(maths && !maths.teacherId, 'every subject of the class is listed, with no teacher yet');
+  const file = async (rows) => {
+    const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Who teaches what');
+    ws.addRow(['Class', 'Subject', 'Teacher', 'Username']); for (const x of rows) ws.addRow(x);
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  };
+  const post = async (who, q, rows) => request({ port, method: 'POST', path: `/api/class-subjects/allocation${q}`, cookie: P[who].cookie, rawBody: await file(rows) });
+  assert.equal((await post('teacher', '', [[label, maths.subject, '', me.username]])).status, 403);
+  r = await post('acad', '?dry=1', [[label, maths.subject, '', me.username], [label, 'Astrology', '', ''], [label, maths.subject, '', 'nobody.here']]);
+  assert.equal(r.status, 200); assert.equal(r.json.changes.length, 1); assert.equal(r.json.problems.length, 2);
+  assert.equal((await post('acad', '', [[label, 'Astrology', '', '']])).status, 400, 'a file with a mistake is not saved');
+  r = await post('acad', '', [[label, maths.subject, '', me.username]]);
+  assert.deepEqual([r.status, r.json.saved], [200, 1]);
+  assert.equal((await db('class_subjects').where({ class_id: p4.id, subject_id: maths.subjectId }).first('teacher_id')).teacher_id, P.teacher.id);
+  const x = await as('acad', 'GET', '/api/class-subjects/allocation.xlsx');
+  assert.equal(x.status, 200);
+  // A row left as downloaded is no mistake, even when that teacher's account has since been switched off.
+  await db('users').where({ id: P.teacher.id }).update({ active: false });
+  r = await post('acad', '?dry=1', [[label, maths.subject, '', me.username]]);
+  assert.deepEqual([r.json.changes.length, r.json.problems.length], [0, 0]);
+  await db('users').where({ id: P.teacher.id }).update({ active: true });
+});

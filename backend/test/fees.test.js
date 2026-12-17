@@ -105,3 +105,12 @@ test('balances: due, paid and what is left; a new amount closes the old line onl
   const x = await as('bursar', 'GET', `/api/fees/balances/export.xlsx?year=${YEAR}`);
   assert.equal(x.status, 200);
 });
+
+test('NHIF: shown with the 2027 structure, added to one child once', { skip }, async () => {
+  const s = await as('acc', 'GET', `/api/fees/structure?school=${school.id}&year=2027`);
+  assert.deepEqual(s.json.nhif, { name: 'BIMA (NHIF)', amount: 50400, term: 1 });
+  assert.equal((await as('acc', 'GET', `/api/fees/structure?school=${school.id}&year=${YEAR}`)).json.nhif, null);
+  const body = { studentId: kidDay.id, year: 2027, name: 'BIMA (NHIF)', amount: 50400, term: 1 };
+  assert.equal((await as('acc', 'POST', '/api/fees/charges', body)).status, 201);
+  assert.equal((await as('acc', 'POST', '/api/fees/charges', { ...body, name: 'NHIF' })).status, 409);
+});

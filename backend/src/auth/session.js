@@ -23,7 +23,8 @@ const cookieOpts = (maxAge) => ({
   ...(maxAge ? { maxAge } : {}),
 });
 
-async function startSession(req, res, userId, remember) {
+// The staff mobile app (2026-12-09) gets the token in the reply (cookie: false) and sends it as 'Authorization: Bearer'.
+async function startSession(req, res, userId, remember, { cookie = true } = {}) {
   const token = crypto.randomBytes(32).toString('hex');
   const ttl = remember ? LONG : SHORT;
   await db('sessions').insert({
@@ -33,11 +34,12 @@ async function startSession(req, res, userId, remember) {
     ip: req.ip,
     user_agent: (req.get('user-agent') || '').slice(0, 255),
   });
-  res.cookie(COOKIE, token, cookieOpts(remember ? ttl : undefined));
+  if (cookie) res.cookie(COOKIE, token, cookieOpts(remember ? ttl : undefined));
+  return token;
 }
 
 async function endSession(req, res) {
-  const token = req.cookies?.[COOKIE];
+  const token = req.cookies?.[COOKIE] || bearerOf(req);
   if (token) await db('sessions').where({ id: sha256(token) }).del();
   res.clearCookie(COOKIE, cookieOpts());
 }
@@ -49,10 +51,13 @@ async function endAllSessions(userId, trx = db) {
   return n;
 }
 
-// Reads the cookie and puts the signed-in user on req.user (or null).
+// The token of the staff mobile app: 'Authorization: Bearer <64 hex>' (a browser never sends it on its own).
+const bearerOf = (req) => { const m = /^Bearer ([a-f0-9]{64})$/.exec(req.get('authorization') || ''); return m ? m[1] : null; };
+
+// Reads the cookie (or the mobile app's token) and puts the signed-in user on req.user (or null).
 async function loadUser(req, _res, next) {
   req.user = null;
-  const token = req.cookies?.[COOKIE];
+  const token = req.cookies?.[COOKIE] || bearerOf(req);
   if (!token) return next();
   const row = await db('sessions as s')
     .join('users as u', 'u.id', 's.user_id')

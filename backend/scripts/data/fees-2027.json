@@ -1,0 +1,2287 @@
+{
+ "source": "docs/jan 2027.docx (letters MALIPO YA KUFUNGUA SHULE JANUARI 2027), read 2026-12-08",
+ "note": "Health insurance (NHIF / BIMA) is left out: the accountants add it per child. Where the letter has two rates, the first is used. F4 has no letter: it uses F3. P7 has no letter: it uses P6. Parts: 1 January, 2 April, 3 July, 4 September.",
+ "classes": [
+  {
+   "level": "F3",
+   "residence": "all",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1200000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1200000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1200000
+    },
+    {
+     "name": "JUNE PROGRAM",
+     "part": 2,
+     "amount": 200000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 160000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 100000
+    },
+    {
+     "name": "RULED PAPER",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "MAABARA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "MAABARA",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "F1",
+   "residence": "all",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1200000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1200000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1200000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 100000
+    },
+    {
+     "name": "JUNE PROGRAM",
+     "part": 2,
+     "amount": 200000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "RULED PAPER",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "DAWA ZA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "MAABARA",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "MAABARA",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "MAHAFALI",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "F2",
+   "residence": "all",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 900000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 900000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 900000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 900000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "RULED PAPER",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "DAWA ZA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "MAABARA",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "MAABARA",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "MAHAFALI",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P6",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1000000
+    },
+    {
+     "name": "JUNI PROGRAMU",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 110000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P6",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1000000
+    },
+    {
+     "name": "JUNI PROGRAMU",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 110000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 30000
+    },
+    {
+     "name": "SARE ZA KUSHINDIA 2",
+     "part": 1,
+     "amount": 62000
+    },
+    {
+     "name": "TRUCK SUIT 1 PAIR",
+     "part": 1,
+     "amount": 31000
+    },
+    {
+     "name": "MASHUKA JOZI 2",
+     "part": 1,
+     "amount": 60000
+    },
+    {
+     "name": "BLANKET 1",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "NDOO NA BESENI",
+     "part": 1,
+     "amount": 8000
+    },
+    {
+     "name": "CHANDARUA",
+     "part": 1,
+     "amount": 8000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P5",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1000000
+    },
+    {
+     "name": "JUNI PROGRAMU",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 110000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P5",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1000000
+    },
+    {
+     "name": "JUNI PROGRAMU",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 110000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 30000
+    },
+    {
+     "name": "SARE ZA KUSHINDIA 2",
+     "part": 1,
+     "amount": 62000
+    },
+    {
+     "name": "TRUCK SUIT 1 PAIR",
+     "part": 1,
+     "amount": 31000
+    },
+    {
+     "name": "MASHUKA JOZI 2",
+     "part": 1,
+     "amount": 60000
+    },
+    {
+     "name": "BLANKET 1",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "NDOO NA BESENI",
+     "part": 1,
+     "amount": 8000
+    },
+    {
+     "name": "CHANDARUA",
+     "part": 1,
+     "amount": 8000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P4",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 750000
+    },
+    {
+     "name": "JUNI PROGRAMU",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P4",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 675000
+    },
+    {
+     "name": "JUNI PROGRAMU",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    }
+   ]
+  },
+  {
+   "level": "P3",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1000000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "JUNE PROGRAM",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 100000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P3",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1000000
+    },
+    {
+     "name": "JUNE PROGRAM",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 100000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 30000
+    },
+    {
+     "name": "SARE ZA KUSHINDIA 2",
+     "part": 1,
+     "amount": 62000
+    },
+    {
+     "name": "TRUCK SUIT 1 PAIR",
+     "part": 1,
+     "amount": 31000
+    },
+    {
+     "name": "MASHUKA JOZI 2",
+     "part": 1,
+     "amount": 60000
+    },
+    {
+     "name": "BLANKET 1",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "NDOO NA BESENI",
+     "part": 1,
+     "amount": 8000
+    },
+    {
+     "name": "CHANDARUA",
+     "part": 1,
+     "amount": 8000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P2",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 750000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P2",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 675000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    }
+   ]
+  },
+  {
+   "level": "P1",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 750000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MTIHANI",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "P1",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 675000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MTIHANI",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    }
+   ]
+  },
+  {
+   "level": "PP2",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 750000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "SARE ZA SHULE 2 PAIRS",
+     "part": 1,
+     "amount": 80000
+    },
+    {
+     "name": "SWETA 2",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "MKANDA (WAVULANA)",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "SOKSI 4 PAIRS",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "PP2",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 675000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "SARE ZA SHULE (2 PAIRS)",
+     "part": 1,
+     "amount": 80000
+    },
+    {
+     "name": "SOKSI 4PAIRS",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "SWETA 2",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "MKANDA (WAVULANA)",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    }
+   ]
+  },
+  {
+   "level": "PP1",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 750000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 750000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "DAWA ZA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ]
+  },
+  {
+   "level": "PP1",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 675000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    }
+   ]
+  },
+  {
+   "level": "BABY",
+   "residence": "all",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 675000
+    },
+    {
+     "name": "ADA",
+     "part": 4,
+     "amount": 675000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA KIMASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 20000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 25000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 4,
+     "amount": 25000
+    }
+   ]
+  },
+  {
+   "level": "F4",
+   "residence": "all",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1200000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1200000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1200000
+    },
+    {
+     "name": "JUNE PROGRAM",
+     "part": 2,
+     "amount": 200000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 160000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 100000
+    },
+    {
+     "name": "RULED PAPER",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "MAABARA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "MAABARA",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ],
+   "copiedFrom": "F3"
+  },
+  {
+   "level": "P7",
+   "residence": "boarding",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1000000
+    },
+    {
+     "name": "JUNI PROGRAMU",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 110000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ],
+   "copiedFrom": "P6"
+  },
+  {
+   "level": "P7",
+   "residence": "day",
+   "lines": [
+    {
+     "name": "ADA",
+     "part": 1,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 2,
+     "amount": 1000000
+    },
+    {
+     "name": "ADA",
+     "part": 3,
+     "amount": 1000000
+    },
+    {
+     "name": "JUNI PROGRAMU",
+     "part": 2,
+     "amount": 150000
+    },
+    {
+     "name": "MITIHANI",
+     "part": 1,
+     "amount": 110000
+    },
+    {
+     "name": "HUDUMA YA KWANZA",
+     "part": 1,
+     "amount": 50000
+    },
+    {
+     "name": "KUKODI GODORO",
+     "part": 1,
+     "amount": 20000
+    },
+    {
+     "name": "MADAFTARI",
+     "part": 1,
+     "amount": 70000
+    },
+    {
+     "name": "MAJARADIO",
+     "part": 1,
+     "amount": 10000
+    },
+    {
+     "name": "REAM",
+     "part": 1,
+     "amount": 36000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 2,
+     "amount": 50000
+    },
+    {
+     "name": "ZIARA ZA MASOMO",
+     "part": 3,
+     "amount": 50000
+    },
+    {
+     "name": "MAHAFALI P.7",
+     "part": 3,
+     "amount": 150000
+    },
+    {
+     "name": "DAWA YA MBU",
+     "part": 1,
+     "amount": 15000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 1,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 2,
+     "amount": 35000
+    },
+    {
+     "name": "NIDO & BLUE BAND",
+     "part": 3,
+     "amount": 30000
+    },
+    {
+     "name": "SARE ZA KUSHINDIA 2",
+     "part": 1,
+     "amount": 62000
+    },
+    {
+     "name": "TRUCK SUIT 1 PAIR",
+     "part": 1,
+     "amount": 31000
+    },
+    {
+     "name": "MASHUKA JOZI 2",
+     "part": 1,
+     "amount": 60000
+    },
+    {
+     "name": "BLANKET 1",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "NDOO NA BESENI",
+     "part": 1,
+     "amount": 8000
+    },
+    {
+     "name": "CHANDARUA",
+     "part": 1,
+     "amount": 8000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 1,
+     "amount": 30000
+    },
+    {
+     "name": "POCKET MONEY",
+     "part": 3,
+     "amount": 20000
+    }
+   ],
+   "copiedFrom": "P6"
+  }
+ ]
+}
