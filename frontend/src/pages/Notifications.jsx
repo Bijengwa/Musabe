@@ -3,7 +3,7 @@
 //   "All activity", the full record that used to be the Activity page.
 // - Filter by type (Messages, Money & fees, Stock & sales …), each with its own icon and colour.
 // - Opening one marks only that one as read; "Mark all as read" is a button of its own.
-// - Some can be answered right here (Reply, Mark as done, Say no …).
+// - Some can be answered right here (Reply, Mark as done). Approving only opens the record ("Open to approve").
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
@@ -54,7 +54,7 @@ export default function Notifications() {
   };
 
   // A notification set aside leaves the list at once; one read in the Unread tab stays until the list is loaded again.
-  const visible = useMemo(() => (items || []).filter((i) => (tab === 'done' ? i.done : !i.done)), [items, tab]);
+  const visible = useMemo(() => (items || []).filter((i) => (tab === 'done' ? i.done : !i.done) && (tab !== 'todo' || !i.gone)), [items, tab]);
   const groups = useMemo(() => {
     const out = [];
     for (const i of visible) { const g = dayGroup(i.at); const last = out[out.length - 1]; if (last?.label === g) last.items.push(i); else out.push({ label: g, items: [i] }); }

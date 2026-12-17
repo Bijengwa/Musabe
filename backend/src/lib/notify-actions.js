@@ -2,10 +2,13 @@
 // some can be answered right there, without opening another page:
 // - a comment on the school calendar (Head Master, School Admin): Reply, Mark as done;
 // - a reply to a calendar comment (Assistant Director, or the school): Reply;
-// - a parent asking to see a child in the parents' app (School Admin): Link the child (opens the page), Say no (with an answer);
+// - a parent asking to see a child in the parents' app (School Admin): Open request (the decision is made on the page);
 // - a duty report (Second Master, Head Master): Reply (a note to the Teacher on Duty), Mark as read.
 // Each button calls the same API as the page it belongs to, so the same rules and checks apply.
 // A button is offered only while it still makes sense (the comment is not done yet, the request still waits...).
+// Every other notification gets one "Open" button to the record itself (a requisition, an order, an LPO...).
+// Nothing is approved, signed or refused from a notification: "Open to approve" opens the record, and the person
+// approves it there, where they can see all of it (2026-12-17, the owner's rule).
 //
 // Shape: { key, label, type: 'post' | 'reply' | 'open', url (API path after /api), body, field (reply text goes in body[field]),
 //          placeholder, to (page, for 'open'), tone: 'primary' | 'danger' | '' }
@@ -37,16 +40,14 @@ async function actionsFor(rows, user) {
     }
   }
 
-  // Parents' app requests: the School Admin links the child (on the page, to choose the child) or says no here.
+  // Parents' app requests: the School Admin checks the phone and the child on the page, and decides there.
   const pr = want('parent.request').filter(({ d }) => d.requestId);
   if (pr.length && roles.some((r) => pageAccess(r, 'students') === 'f')) {
     const waiting = new Set((await db('parent_requests').whereIn('id', pr.map(({ d }) => d.requestId)).where({ status: 'pending' }).select('id')).map((x) => x.id));
     for (const { r, d } of pr) {
-      if (!waiting.has(d.requestId)) { out.set(r.id, [{ key: 'open', label: 'See requests', type: 'open', to: '/students/parents' }]); continue; }
-      out.set(r.id, [
-        { key: 'link', label: 'Link the child', type: 'open', to: '/students/parents', tone: 'primary' },
-        { key: 'no', label: 'Say no', type: 'reply', url: `/parent-requests/${d.requestId}/reject`, field: 'answer', placeholder: 'Answer for the parent (they read it in the app)…', tone: 'danger' },
-      ]);
+      out.set(r.id, [waiting.has(d.requestId)
+        ? { key: 'open', label: 'Open to answer', type: 'open', to: '/students/parents', tone: 'primary' }
+        : { key: 'open', label: 'See requests', type: 'open', to: '/students/parents' }]);
     }
   }
 
@@ -73,4 +74,84 @@ async function actionsFor(rows, user) {
   return out;
 }
 
-module.exports = { actionsFor, detailOf };
+// Where "Open" goes: the record itself when the page can show one, else the page. Only pages this person may open.
+const DEEP = [
+  // [action, page, detail key, table, link to the record, link to the list]
+  [/^order\./, 'orders', 'orderId', 'orders', (id) => `/orders/${id}`, '/orders'],
+  [/^requisition\./, 'requisitions', 'requisitionId', 'requisitions', (id) => `/requisitions/${id}`, '/requisitions'],
+  [/^(requisition|order)\./, 'orders', 'orderId', 'orders', (id) => `/orders/${id}`, '/orders'],
+  [/^payment\./, 'payments', 'paymentId', 'payment_requests', (id) => `/payments/${id}`, '/payments'],
+  [/^payment\./, 'requisitions', 'requisitionId', 'requisitions', (id) => `/requisitions/${id}`, '/requisitions'],
+  [/^purchase\./, 'purchases', 'purchaseId', 'purchases', (id) => `/purchases/form/${id}`, '/purchases'],
+  [/^lpo\./, 'lpo', 'lpoId', 'lpos', (id) => `/lpo/${id}`, '/lpo'],
+  [/^contract\./, 'contracts', 'contractId', 'contracts', (id) => `/contracts/${id}`, '/contracts'],
+  [/^payroll\./, 'payroll', 'runId', 'payroll_runs', (id) => `/payroll/run/${id}`, '/payroll'],
+  [/^discipline\./, 'discipline', 'caseId', 'discipline_cases', (id) => `/discipline/${id}`, '/discipline'],
+  [/^prefect\./, 'prefects', 'electionId', 'prefect_elections', (id) => `/prefects/election/${id}`, '/prefects'],
+  [/^hpack\./, 'holiday', 'packageId', 'holiday_packages', (id) => `/holiday/${id}`, '/holiday'],
+  [/^bank\./, 'bank', 'bankPaperId', 'bank_papers', (id) => `/bank/paper/${id}`, '/bank'],
+  [/^examset\./, 'marks', 'examSetId', 'exam_sets', (id) => `/marks?set=${id}`, '/marks'],
+  [/^support\./, 'support', 'planId', 'support_plans', (id) => `/support/${id}`, '/support'],
+  [/^(requisition|order)\./, 'orders', null, null, null, '/orders'],
+  [/^grn\./, 'grn', null, null, null, '/grn'],
+  [/^note\./, 'notes', null, null, null, '/notes'],
+  [/^finding\./, 'intaudit', null, null, null, '/intaudit'],
+  [/^holiday\./, 'schoolyear', null, null, null, '/school-year'],
+  [/^count\./, 'counts', null, null, null, '/counts'],
+  // Sold while the library has none: the store-keeper sends the stock (Send stock).
+  [/^receipt\.short$/, 'stockin', null, null, null, '/stock-in'],
+  [/^issue\./, 'stock', null, null, null, '/stock'],
+];
+const rolesOf = (user) => (user.roles?.length ? user.roles.map((x) => x.role) : [user.role]);
+
+// Where "Open" goes, for a page of notifications: the record itself when it still exists, else the list.
+// Only pages this person may open. Returns Map(audit id → { to, gone }).
+async function openLinks(rows, user) {
+  const { linkFor } = require('./notify');
+  const roles = rolesOf(user);
+  const plan = new Map(); const want = new Map(); // table → Set(ids)
+  for (const r of rows) {
+    const d = detailOf(r);
+    const row = DEEP.find(([re, page, key]) => re.test(r.action) && roles.some((x) => pageAccess(x, page)) && (!key || d[key]));
+    if (row) {
+      const [, , key, table, one, list] = row;
+      const id = key ? Number(d[key]) : null;
+      plan.set(r.id, { table, id, one, list });
+      if (table && id) want.set(table, (want.get(table) || new Set()).add(id));
+      continue;
+    }
+    const l = roles.map((role) => linkFor(r.action, role)).find(Boolean);
+    if (l) plan.set(r.id, { list: l });
+  }
+  const alive = new Map();
+  for (const [table, ids] of want) alive.set(table, new Set((await db(table).whereIn('id', [...ids]).pluck('id')).map(Number)));
+  const out = new Map();
+  for (const [aid, p] of plan) {
+    if (!p.table) out.set(aid, { to: p.list });
+    else if (alive.get(p.table)?.has(p.id)) out.set(aid, { to: p.one(p.id) });
+    else out.set(aid, { to: p.list, gone: true }); // removed since: open the list instead
+  }
+  return out;
+}
+
+// The words on "Open", from what the person has to do ("Requisitions to sign" gives "Open to sign").
+function openLabel(why, todo) {
+  if (!todo) return 'Open';
+  const w = String(why || '').toLowerCase();
+  const verbs = [[/decide/, 'Open to decide'], [/approve|authori[sz]e/, 'Open to approve'], [/\bsign/, 'Open to sign'], [/certify/, 'Open to certify'],
+    [/confirm|receive|coming to your|not yet confirmed/, 'Open to confirm'], [/waiting for approval/, 'Open to approve'], [/check|count|say they paid|goods to check/, 'Open to check'], [/answer|stock requests waiting/, 'Open to answer'],
+    [/correct|sent back/, 'Open to correct'], [/\bmark\b|papers for you/, 'Open to mark'], [/prepare/, 'Open to prepare'], [/to read/, 'Open to read'],
+    [/give|pay out|money to/, 'Open to give out'], [/buy|order|send/, 'Open to buy or send']];
+  return (verbs.find(([re]) => re.test(w)) || [null, 'Open'])[1];
+}
+
+// Add the "Open" button where a notification has none yet. Work waiting for you: the main (green) button.
+// When the record was removed since, the button opens the list and the notification no longer needs you.
+function withOpen(list, link, why, todo) {
+  if (!link?.to || list.some((a) => a.type === 'open')) return list;
+  if (link.gone) return [...list, { key: 'open', label: 'Open the list', type: 'open', to: link.to }];
+  const main = todo && !list.some((a) => a.tone === 'primary');
+  return [...list, { key: 'open', label: openLabel(why, todo), type: 'open', to: link.to, tone: main ? 'primary' : '' }];
+}
+
+module.exports = { actionsFor, detailOf, openLinks, openLabel, withOpen };

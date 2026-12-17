@@ -9,7 +9,7 @@ const { requireAuth } = require('../auth/session');
 const { ROLES } = require('../auth/roles');
 const { HttpError } = require('../lib/util');
 const { forUser, linkFor, KINDS, kindOf, whereKind, whyFor, todoActions } = require('../lib/notify');
-const { actionsFor } = require('../lib/notify-actions');
+const { actionsFor, openLinks, withOpen } = require('../lib/notify-actions');
 const { publish } = require('../realtime');
 
 const router = express.Router();
@@ -60,7 +60,7 @@ router.get('/', async (req, res) => {
   ]);
   const more = rows.length > limit;
   const page = rows.slice(0, limit);
-  const actions = await actionsFor(page, user);
+  const [actions, links] = await Promise.all([actionsFor(page, user), openLinks(page, user)]);
   const roles = rolesOf(user);
   const kinds = new Map();
   for (const r of byAction) {
@@ -72,9 +72,11 @@ router.get('/', async (req, res) => {
     kinds: [...KINDS, { key: 'other', label: 'Other', icon: 'bell' }].filter((k) => kinds.has(k.key)).map((k) => ({ key: k.key, label: k.label, icon: k.icon, ...kinds.get(k.key) })),
     items: page.map((r) => {
       const k = kindOf(r.action); const w = whyFor(r.action, roles);
+      const link = links.get(r.id);
+      const todo = w.todo && !link?.gone; // the record was removed since: nothing left to do
       return { id: r.id, at: r.at, kind: k.key, kindLabel: k.label, icon: k.icon, summary: r.summary, school: r.school, by: r.by, byRole: ROLES[r.role]?.label,
-        why: w.why, todo: w.todo, unread: !r.done_at && (r.unread === true || (!r.read_at && new Date(r.at) > new Date(seenLine(user)))), done: !!r.done_at,
-        link: linkFor(r.action, user.role), actions: actions.get(r.id) || [] };
+        why: w.why, todo, gone: !!link?.gone, unread: !r.done_at && (r.unread === true || (!r.read_at && new Date(r.at) > new Date(seenLine(user)))), done: !!r.done_at,
+        link: link?.to || linkFor(r.action, user.role), actions: withOpen(actions.get(r.id) || [], link, w.why, todo) };
     }),
   });
 });
