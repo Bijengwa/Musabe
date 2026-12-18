@@ -139,8 +139,8 @@ function PackagePage() {
   const gone = d.works.filter((w) => w.status === 'withdrawn');
   const notReady = live.filter((w) => w.status !== 'approved').length;
   const done = (msg) => { setModal(null); toast(msg); load(); };
-  const printClass = cls || String(d.classes[0]?.id || live[0]?.classId || '');
-  const classOptions = d.classes.length ? d.classes : [...new Map(live.map((w) => [w.classId, { id: w.classId, label: w.className }])).values()];
+  const classOptions = d.classes;
+  const printClass = cls || String(classOptions[0]?.id || '');
   const after = p.status !== 'draft';
   return (
     <>
@@ -206,7 +206,7 @@ function PackagePage() {
             ))}</tbody></table></div>
         )}
       </Panel>
-      {gone.length > 0 && <p className="small muted">Withdrawn: {gone.map((w) => `${w.subject}, ${w.className} (${w.reviewNote})`).join('; ')}.</p>}
+      {gone.length > 0 && <p className="small muted">Withdrawn: {gone.map((w) => `${w.subject}, ${w.className}${w.reviewNote ? ` (${w.reviewNote})` : ''}`).join('; ')}.</p>}
 
       {modal?.kind === 'edit' && <PackageForm meta={meta} part={part} p={p} onClose={() => setModal(null)} onDone={() => done('Package saved')} />}
       {modal?.kind === 'work' && <WorkForm pkg={p} w={modal.w} pair={modal.pair} office={d.office} part={part} onClose={() => setModal(null)} onDone={(m) => done(m)} />}

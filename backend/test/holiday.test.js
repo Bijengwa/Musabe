@@ -177,6 +177,9 @@ test('holiday reads: unpublished work and marks stay with the owner, the Academi
     assert.ok(r.json.pupils.some((p) => p.admissionNo));
   }
 
+  const patronPkg = await as('patron', 'GET', `/api/holiday/${id}`);
+  assert.deepEqual(patronPkg.json.classes, [], 'no booklet class when nothing here may be printed');
+  assert.ok((await as('teacher', 'GET', `/api/holiday/${id}`)).json.classes.some((c) => c.id === cls.id));
   for (const who of ['patron', 'librarian', 'sstore']) {
     const row = await bodyOf(who, w1);
     const row2 = await bodyOf(who, w2);
@@ -254,4 +257,10 @@ test('holiday reads: unpublished work and marks stay with the owner, the Academi
   assert.equal((await request({ port, path: `/api/holiday/files/${patronFile}`, cookie: P.teacher.cookie })).status, 403);
   assert.equal((await as('librarian', 'GET', `/api/holiday/works/${r.json.id}/marks`)).status, 403);
   assert.match((await bodyOf('acad', r.json.id)).instructions, /Boarding duties/);
+
+  const reason = `PRIVATE${tag}`;
+  assert.equal((await as('teacher2', 'POST', `/api/holiday/works/${w2}/withdraw`, { reason })).status, 200);
+  assert.match((await bodyOf('teacher2', w2)).reviewNote, new RegExp(reason));
+  assert.equal((await bodyOf('patron', w2)).reviewNote, null, 'a hidden withdrawn reason is omitted, not sent as text');
+  assert.match((await bodyOf('acad', w2)).reviewNote, new RegExp(reason));
 });
