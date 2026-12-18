@@ -307,8 +307,12 @@ for (const r of ['disc', 'second', 'head']) Object.assign(ACCESS[r], { disciplin
 ACCESS.teacher.discipline = 'f'; ACCESS.teacher.prefects = 'v';
 Object.assign(ACCESS.acad, { discipline: 'v', prefects: 'v' });
 for (const r of ['super', 'director', 'adirector', 'manager']) Object.assign(ACCESS[r], { discipline: 'v', prefects: 'v' });
-// Holiday packages (2026-12-08): every person who teaches writes the work of his/her own classes and subjects; the
-// Academic Master approves, gives the package out and closes it. The Head Master and the leaders look.
+// Holiday packages (2026-12-08): every person who teaches writes the work of his/her own classes and subjects.
+// That includes a Librarian, School Store-keeper or Patron when they have been given a class (the role guide:
+// they teach, and they write that holiday work). It is not a duty to review other teachers' packages. The server
+// (routes/holiday.js) shows them only their own unpublished work and only the marks of the work they teach.
+// The Academic Master approves, gives the package out and closes it. The Head Master and the leaders look at every
+// work, file and mark list.
 for (const r of TEACHING_ROLES) ACCESS[r].holiday = 'f';
 for (const r of ['head', 'super', 'director', 'adirector', 'manager']) ACCESS[r].holiday = 'v';
 // Messages to parents, ready for WhatsApp (2026-12-08): the school offices, the bursar and the head office write and send them.

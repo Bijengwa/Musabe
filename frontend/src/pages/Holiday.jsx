@@ -139,8 +139,8 @@ function PackagePage() {
   const gone = d.works.filter((w) => w.status === 'withdrawn');
   const notReady = live.filter((w) => w.status !== 'approved').length;
   const done = (msg) => { setModal(null); toast(msg); load(); };
-  const printClass = cls || String(d.classes[0]?.id || live[0]?.classId || '');
-  const classOptions = d.classes.length ? d.classes : [...new Map(live.map((w) => [w.classId, { id: w.classId, label: w.className }])).values()];
+  const classOptions = d.classes;
+  const printClass = cls || String(classOptions[0]?.id || '');
   const after = p.status !== 'draft';
   return (
     <>
@@ -150,7 +150,7 @@ function PackagePage() {
           {d.office && p.status === 'draft' && <button className="btn p" onClick={() => setModal({ kind: 'give' })} disabled={!live.some((w) => w.status === 'approved')} title={live.some((w) => w.status === 'approved') ? undefined : 'Approve some work first'}><Icon name="check" /> Give out</button>}
           {d.office && p.status === 'given' && <button className="btn" onClick={() => setModal({ kind: 'close' })}>Close (marking finished)</button>}
           {d.office && p.status === 'draft' && <button className="btn" onClick={() => setModal({ kind: 'cancel' })}>Cancel</button>}
-          {after && <ExcelButton href={`/api/holiday/${p.id}/export.xlsx${qs(part)}`} label="Marks (Excel)" />}
+          {after && d.canExportMarks && <ExcelButton href={`/api/holiday/${p.id}/export.xlsx${qs(part)}`} label="Marks (Excel)" />}
         </div>
       </PageHead>
       {back}
@@ -191,7 +191,7 @@ function PackagePage() {
                   {w.status === 'returned' && w.reviewNote && <div className="small" style={{ color: 'var(--bad)' }}>Returned: {w.reviewNote}</div>}
                 </td>
                 <td className="n">{w.outOf ?? '—'}</td>
-                {after ? <><td className="n">{w.back} / {w.pupils}<div className="small muted">{w.marked} marked</div></td><td className="n">{w.average ?? '—'}</td></>
+                {after ? <><td className="n">{w.canSeeMarks ? <>{w.back} / {w.pupils}<div className="small muted">{w.marked} marked</div></> : '—'}</td><td className="n">{w.canSeeMarks ? (w.average ?? '—') : '—'}</td></>
                   : <td><span className={`pill ${WORK_TONE[w.status]}`}>{w.statusLabel}</span></td>}
                 <td className="nowrap">
                   <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
@@ -199,14 +199,14 @@ function PackagePage() {
                     {w.canEdit && <button className="btn sm" onClick={() => setModal({ kind: 'work', w })}><Icon name="edit" /> {w.status === 'sent' ? 'Change' : 'Edit'}</button>}
                     {d.office && p.status === 'draft' && w.status === 'approved' && <button className="btn sm" onClick={() => setModal({ kind: 'review', w })}>Return</button>}
                     {w.canWithdraw && <button className="btn sm" onClick={() => setModal({ kind: 'withdraw', w })}>Withdraw</button>}
-                    {after && <button className={`btn sm${w.canMark ? ' p' : ''}`} onClick={() => navigate(`../work/${w.id}`)}>{w.canMark ? 'Marks' : 'See marks'}</button>}
+                    {after && w.canSeeMarks && <button className={`btn sm${w.canMark ? ' p' : ''}`} onClick={() => navigate(`../work/${w.id}`)}>{w.canMark ? 'Marks' : 'See marks'}</button>}
                   </div>
                 </td>
               </tr>
             ))}</tbody></table></div>
         )}
       </Panel>
-      {gone.length > 0 && <p className="small muted">Withdrawn: {gone.map((w) => `${w.subject}, ${w.className} (${w.reviewNote})`).join('; ')}.</p>}
+      {gone.length > 0 && <p className="small muted">Withdrawn: {gone.map((w) => `${w.subject}, ${w.className}${w.reviewNote ? ` (${w.reviewNote})` : ''}`).join('; ')}.</p>}
 
       {modal?.kind === 'edit' && <PackageForm meta={meta} part={part} p={p} onClose={() => setModal(null)} onDone={() => done('Package saved')} />}
       {modal?.kind === 'work' && <WorkForm pkg={p} w={modal.w} pair={modal.pair} office={d.office} part={part} onClose={() => setModal(null)} onDone={(m) => done(m)} />}

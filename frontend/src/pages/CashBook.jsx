@@ -29,12 +29,14 @@ function useAccounts() {
 
 function Home() {
   const [sp, setSp] = useSearchParams();
-  const tab = sp.get('tab') || 'accounts';
   const acc = useAccounts();
+  const asked = sp.get('tab') || 'accounts';
+  const tab = acc.d?.cashOnly && asked === 'bank' ? 'accounts' : asked;
+  const tabs = [['accounts', 'Accounts'], ['book', 'Cash book'], ['day', 'Cashier day book'], ...(acc.d?.cashOnly ? [] : [['bank', 'Bank reconciliation']])];
   return (
     <>
-      <PageHead title="Cash book" sub="Money in and out of every cash box, bank account and mobile-money number; the cashier's day; the bank reconciliation." />
-      <Tabs tabs={[['accounts', 'Accounts'], ['book', 'Cash book'], ['day', 'Cashier day book'], ['bank', 'Bank reconciliation']]} value={tab} onChange={(t) => setSp({ tab: t })} label="Cash book sections" />
+      <PageHead title="Cash book" sub={acc.d?.cashOnly ? 'The cash boxes, and closing the day. Bank and mobile-money books are kept by the Accountant office.' : 'Money in and out of every cash box, bank account and mobile-money number; the cashier\'s day; the bank reconciliation.'} />
+      <Tabs tabs={tabs} value={tab} onChange={(t) => setSp({ tab: t })} label="Cash book sections" />
       <div role="tabpanel" aria-labelledby={`tab-${tab}`} style={{ marginTop: 16 }}>
         <ErrorNote error={acc.error} />
         {!acc.d ? <Loading rows={5} columns={4} /> : tab === 'accounts' ? <Accounts {...acc} /> : tab === 'book' ? <Book {...acc} /> : tab === 'day' ? <DayBook {...acc} /> : <Bank {...acc} />}
@@ -51,8 +53,8 @@ function Accounts({ d, load }) {
     <>
       <div className="kpis">
         <Kpi tone="hi" label="Cash in hand" value={money(total('cash'))} />
-        <Kpi label="In the bank" value={money(total('bank'))} />
-        <Kpi label="Mobile money" value={money(total('mobile'))} />
+        {!d.cashOnly && <Kpi label="In the bank" value={money(total('bank'))} />}
+        {!d.cashOnly && <Kpi label="Mobile money" value={money(total('mobile'))} />}
       </div>
       <Panel flush title="Accounts" sub="Balances today, from the opening balance and every line since." right={d.canManage && <button className="btn p" onClick={() => setEdit({})}><Icon name="plus" />Add account</button>}>
         {!d.accounts.length ? <Empty title="No accounts yet" steps={d.canManage ? ['Add each cash box (Administration cash, the bursar of each school), bank account and mobile-money number.', 'Tick which money already recorded in the system goes through it (fees in cash, salaries by bank...).', 'Give the opening balance on the day the book starts.'] : undefined}>{d.canManage ? 'Add the first account.' : 'The Accountant adds the accounts.'}</Empty> : (
