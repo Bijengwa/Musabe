@@ -11,7 +11,7 @@
 // - prefect_elections + prefect_candidates: candidates per post; votes are cast on paper and the totals typed in; the
 //   Head Master approves the results; the winners become the prefects of that year and term.
 // - prefects: who holds which post, for which year and term, elected or appointed; ended (never deleted) when replaced.
-const KINDS = "'given','issued','returned','receipt','report','calendar','support'";
+const KINDS = "'given','issued','returned','receipt','report','announce','calendar','support'";
 const check = async (knex, kinds, valid = true) => {
   await knex.raw('ALTER TABLE parent_notices DROP CONSTRAINT IF EXISTS parent_notices_chk');
   await knex.raw(`ALTER TABLE parent_notices ADD CONSTRAINT parent_notices_chk CHECK (kind IN (${kinds}))${valid ? '' : ' NOT VALID'}`);

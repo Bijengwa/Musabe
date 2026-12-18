@@ -62,7 +62,9 @@ test('Suppliers and price lists: procurement keeps them, with the photo of the p
   assert.equal(r.status, 201, JSON.stringify(r.json));
   const pl = r.json.priceList; assert.match(pl.number, /^PRL\.\d{4}$/); assert.equal(pl.lines[1].price, 4000);
   assert.equal((await raw('keeper', `/api/suppliers/price-lists/${pl.id}/file`, Buffer.from('not a picture'))).status, 400);
-  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+  // A fake photo (photo header, then junk) is refused; a tiny real JPEG is saved.
+  assert.equal((await raw('keeper', `/api/suppliers/price-lists/${pl.id}/file`, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]))).status, 400);
+  const jpg = Buffer.from('/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAP/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKAA/9k=', 'base64');
   assert.equal((await raw('amanager', `/api/suppliers/price-lists/${pl.id}/file`, jpg)).status, 403, 'only the one who entered it');
   assert.equal((await raw('keeper', `/api/suppliers/price-lists/${pl.id}/file`, jpg)).status, 200);
   assert.equal((await raw('keeper', `/api/suppliers/price-lists/${pl.id}/file`, jpg)).status, 409, 'never replaced');

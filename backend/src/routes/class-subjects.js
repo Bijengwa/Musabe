@@ -12,6 +12,7 @@ const { ROLES, pageAccess } = require('../auth/roles');
 const { publish } = require('../realtime');
 const { CURRICULA, levelOf } = require('../lib/levels');
 const { ensureSchoolSubjects } = require('../lib/subjects');
+const { TEACHING_WEEKS } = require('../lib/curriculum');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -85,11 +86,18 @@ router.get('/class/:id', requirePage('students'), async (req, res) => {
   for (const s of rows) {
     const { syllabus, topics } = await topicsFor(s, c.level);
     const items = topics.length ? Number((await db('syllabus_items').whereIn('topic_id', topics.map((t) => t.id)).count('* as n'))[0].n) : 0;
+    const syllabusPeriods = topics.reduce((a, t) => a + (t.periods || 0), 0) || null;
+    const perWeek = s.periods_per_week || null;
+    const available = perWeek ? perWeek * TEACHING_WEEKS : null;
     subjects.push({ id: s.id, name: s.name, shortName: s.short_name || s.code, sn: s.sn, parentId: s.parent_id, active: s.active,
       onReport: s.on_report, builtIn: s.built_in, syllabus: syllabusOut(syllabus), parts: s.syllabus_parts || [],
+      countsInTotal: s.counts_in_total !== false, nationalExam: s.national_exam !== false, schoolOnly: !!s.school_only,
+      timetableOnly: !!s.timetable_only, electiveGroup: s.elective_group || null, note: s.subject_note || s.periods_note || null,
+      periodsPerWeek: perWeek, periodsNote: s.periods_note || null,
       // No syllabus: 'own' = the school's own subject; 'missing' = a government subject whose syllabus book is not loaded yet.
       noSyllabus: syllabus ? null : (curriculum === 'old' && !OWN.has(s.short_name) ? 'missing' : 'own'),
-      topics: topics.length, activities: items, periods: topics.reduce((a, t) => a + (t.periods || 0), 0) || null,
+      topics: topics.length, activities: items, periods: syllabusPeriods,
+      availablePeriods: available, periodsOver: !!(syllabusPeriods && available && syllabusPeriods > available),
       teacher: tBy.get(s.id) || null });
   }
   const canEdit = pageAccess(req.user.role, 'classlist') === 'f';
@@ -125,7 +133,7 @@ router.get('/subject/:id/syllabus', requirePage('students'), async (req, res) =>
     subject: { id: s.id, name: s.name, shortName: s.short_name || s.code, level, parent: parent?.name || null,
       parts: parts.map((p) => ({ id: p.id, name: p.name, shortName: p.short_name })) },
     syllabus: syllabusOut(syllabus),
-    topics: topics.map((t) => ({ id: t.id, mainNo: t.main_no, main: t.main_text, no: t.no, text: t.text, periods: t.periods, items: byTopic.get(t.id) || [] })),
+    topics: topics.map((t) => ({ id: t.id, mainNo: t.main_no, main: t.main_text, no: t.no, text: t.text, periods: t.periods, gapNote: t.gap_note || null, items: byTopic.get(t.id) || [] })),
   });
 });
 
@@ -178,6 +186,11 @@ router.patch('/subject/:id', requirePage('classlist', 'f'), async (req, res) => 
   if (b.shortName !== undefined) { ch.short_name = clean(b.shortName, 20).toUpperCase() || null; ch.code = ch.short_name; }
   if (b.active !== undefined) ch.active = !!b.active;
   if (b.onReport !== undefined) ch.on_report = !!b.onReport;
+  if (b.periodsPerWeek !== undefined) {
+    const n = b.periodsPerWeek === null || b.periodsPerWeek === '' ? null : Number(b.periodsPerWeek);
+    if (n !== null && (!Number.isInteger(n) || n < 0 || n > 20)) throw new HttpError(400, 'Periods per week is a whole number from 0 to 20.');
+    ch.periods_per_week = n;
+  }
   if (!Object.keys(ch).length) return res.json({ ok: true });
   if (ch.name && ch.name.toLowerCase() !== s.name.toLowerCase()) {
     const twin = await db('academic_subjects').where({ school_id: s.school_id, level: s.level, curriculum: s.curriculum }).whereRaw('lower(name) = lower(?)', [ch.name]).whereNot('id', s.id).first('id');

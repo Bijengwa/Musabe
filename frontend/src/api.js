@@ -6,7 +6,7 @@ export class ApiError extends Error {
 }
 
 // Saves that write a parent notice or message to parents.
-const PARENT_SEND = /^\/(?:messages|academic\/papers\/[^/]+\/release|academic\/report-cards\/release|exam-sets\/[^/]+\/release|secondary-cards\/release|discipline\/[^/]+\/parent|receipts\/[^/]+\/give|receipts|bills\/[^/]+\/paid)$/;
+const PARENT_SEND = /^\/(?:messages|learn\/announcements|academic\/papers\/[^/]+\/release|academic\/report-cards\/release|exam-sets\/[^/]+\/release|secondary-cards\/release|discipline\/[^/]+\/parent|receipts\/[^/]+\/give|receipts|bills\/[^/]+\/paid)$/;
 
 function sendsToParent(method, path, body) {
   if (method !== 'POST') return false;

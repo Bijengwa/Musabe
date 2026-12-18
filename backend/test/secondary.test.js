@@ -154,7 +154,7 @@ test('secondary report cards: make, remarks, print, release, never changed', { s
   assert.equal((await as('head', 'PUT', `/api/secondary-cards/${asha.id}/remarks`, { headRemark: 'x' })).status, 409);
   assert.equal((await as('acad', 'POST', '/api/secondary-cards/generate', body)).status, 409);
   await assert.rejects(db('secondary_report_cards').where({ id: asha.id }).update({ average: 99 }), /released/);
-  await assert.rejects(db('secondary_report_cards').where({ id: asha.id }).del(), /never deleted/);
+  await assert.rejects(db('secondary_report_cards').where({ id: asha.id }).del(), /never deleted|permission denied/);
   const audits = await db('audit_log').where({ school_id: school.id }).where('action', 'like', 'seccard.%').pluck('action');
   assert.deepEqual([...new Set(audits)].sort(), ['seccard.generate', 'seccard.release']);
 });

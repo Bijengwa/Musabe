@@ -39,7 +39,8 @@ test('The Head Master closes the year: pupils move up or repeat, and the planned
   const f1 = await klass('F1'); const f2 = await klass('F2');
   const pupil = async (n) => (await db('students').insert({ school_id: school.id, class_id: f1.id, admission_no: `${tag}-${n}`, first_name: 'PUPIL', last_name: `${tag}${n}`, full_name: `PUPIL ${n} ${tag}`, sex: 'M', status: 'active', created_by: P.acad.id }).returning('*'))[0];
   const a = await pupil(1); const b = await pupil(2);
-  await db('school_years').insert([{ school_id: school.id, year: 2090, status: 'open', opened_by: P.head.id }, { school_id: school.id, year: 2091, status: 'planned', opened_by: P.head.id }]);
+  await db('academic_years').where({ school_id: school.id, status: 'current' }).update({ status: 'planned' });
+  await db('academic_years').insert([{ school_id: school.id, year: 2090, status: 'current', opened_by: P.head.id }, { school_id: school.id, year: 2091, status: 'planned', opened_by: P.head.id }]);
   let r = await as('acad', 'PUT', '/api/years/2090/decisions', { decisions: [{ studentId: a.id, decision: 'promote' }, { studentId: b.id, decision: 'repeat' }] });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   r = await as('head', 'POST', '/api/years/2090/close', {});
@@ -47,6 +48,6 @@ test('The Head Master closes the year: pupils move up or repeat, and the planned
   assert.equal(r.json.promote, 1);
   assert.equal((await db('students').where({ id: a.id }).first()).class_id, f2.id);
   assert.equal((await db('students').where({ id: b.id }).first()).class_id, f1.id);
-  const years = await db('school_years').where({ school_id: school.id }).orderBy('year').pluck('status');
-  assert.deepEqual(years, ['closed', 'open']);
+  const years = await db('academic_years').where({ school_id: school.id }).whereIn('year', [2090, 2091]).orderBy('year').pluck('status');
+  assert.deepEqual(years, ['closed', 'current']);
 });

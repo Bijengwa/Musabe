@@ -1,5 +1,7 @@
 # Deployment notes (VPS)
 
+The Ubuntu / IONOS steps, HTTPS and the encrypted backup scripts are in [deployment-ionos.md](deployment-ionos.md). This file is the short checklist.
+
 Short checklist for putting the system on the real server. Local setup: `running-locally.md`.
 
 ## 1. Backend `.env` (production)
@@ -17,6 +19,8 @@ psql -U postgres -d musabe_db -v ON_ERROR_STOP=1 -f db/provision-roles.sql
 npm test   # only against a TEST database (TEST_DATABASE_URL)
 cd ../frontend && npm ci && npm run build
 ```
+
+`npm run migrate` runs as `musabe_owner`. Production has not launched (January 2027), so the school-year branch's migrations were renumbered to `20261212_064` … `20261212_091`, after `063_curriculum`. A database that already applied the old numbers from that branch (`060_lessons_many_kinds_files` through the two files both named `086`) must be dropped and created again before this migrate. A database that has only `main` through `063_curriculum` migrates forward. Then run `provision-roles.sql` again.
 
 ## 3. Nginx (page headers)
 The API sets its own security headers. The page (`frontend/dist`) needs these in the Nginx `server` block:

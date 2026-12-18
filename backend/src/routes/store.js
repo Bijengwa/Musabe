@@ -12,7 +12,7 @@ const express = require('express');
 const db = require('../db');
 const { HttpError, audit } = require('../lib/util');
 const { requireAuth, requirePage } = require('../auth/session');
-const { ROLES, ISSUERS, STORE_ITEM_MAKERS, CARD_ISSUERS, pageAccess } = require('../auth/roles');
+const { ROLES, ISSUERS, FOOD_ISSUER, STORE_ITEM_MAKERS, CARD_ISSUERS, pageAccess } = require('../auth/roles');
 const { sendExcel, readExcel } = require('../lib/excel');
 const { uploadLimit } = require('../lib/guard');
 const { codeFor, parseCode } = require('../lib/codes');
@@ -34,9 +34,12 @@ const anyPage = (...pages) => (req, _res, next) => {
   next();
 };
 const issuer = (req, _res, next) => {
-  if (!ISSUERS.includes(req.user.role)) throw new HttpError(403, 'Only the librarian (school library) or the store-keeper (main store) does this.');
+  if (!ISSUERS.includes(req.user.role)) throw new HttpError(403, 'Only a store-keeper or the librarian gives things out.');
   next();
 };
+// Food is the main store (school_id null). Everything else is the person's school.
+const issueStore = (user) => (user.role === FOOD_ISSUER ? null : user.school_id);
+const SCHOOL_ISSUE = ['stationery', 'uniform', 'book', 'exercise_book', 'cleaning', 'laboratory', 'equipment', 'other'];
 
 // The store a person works in or looks at: a school library (there is no main store since 2026-11-16).
 // School staff: own school. Administration: the school chosen with ?school=<id>; nothing chosen = undefined (all).
@@ -45,7 +48,7 @@ function storeOf(user, wanted) {
   return Number(wanted) || undefined;
 }
 const inStore = (q, col, store) => (store === undefined ? q : store === null ? q.whereNull(col) : q.where(col, store));
-const storeName = async (store) => (store == null ? 'All schools' : (await db('schools').where({ id: store }).first('short_name'))?.short_name || 'School');
+const storeName = async (store) => (store === undefined ? 'All schools' : store === null ? 'Main store' : (await db('schools').where({ id: store }).first('short_name'))?.short_name || 'School');
 
 // ---------- People with an ID ----------
 const STUDENT_COLS = ['s.id', 's.full_name', 's.admission_no', 's.status', 's.school_id', 'c.name as class_name', 'c.short_name as class_short', 'c.stream as class_stream', 'sc.short_name as school'];
@@ -218,7 +221,7 @@ router.get('/cards', requirePage('labels'), async (req, res) => {
 async function resolve(user, raw) {
   const p = parseCode(raw);
   if (!p) throw new HttpError(400, 'This is not a barcode the system knows. Scan again.');
-  const store = storeOf(user);
+  const store = user.role === FOOD_ISSUER ? null : storeOf(user);
   const card = async (kind, id) => (await require('./idcards').states(kind, [id]))[codeFor(kind, id)] || null;
   if (p.type === 'student') { const s = await findStudent(user, p.id); return { ...studentOut(s), card: await card('student', s.id), holding: await holding('student', s.id) }; }
   if (p.type === 'staff') { const u = await findStaff(user, p.id); return { ...staffOut(u), card: await card('staff', u.id), holding: await holding('staff', u.id) }; }
@@ -259,7 +262,7 @@ router.get('/people', anyPage('issue', 'labels'), async (req, res) => {
 // ---------- Issue: give out by scanning ----------
 router.post('/issues', requirePage('issue', 'f'), issuer, async (req, res) => {
   const b = req.body || {};
-  const store = storeOf(req.user);
+  const store = issueStore(req.user);
   const key = /^[\w-]{8,40}$/.test(b.key || '') ? b.key : null;
   if (key) {
     const done = await db('issues').where({ client_key: key, issued_by: req.user.id }).first('id');
@@ -275,6 +278,11 @@ router.post('/issues', requirePage('issue', 'f'), issuer, async (req, res) => {
     person = await findStaff(req.user, Number(b.staffId) || 0);
     if (!person.active) throw new HttpError(400, `The account of ${person.full_name} is switched off.`);
     toName = person.full_name; toDetail = [ROLES[person.role]?.label, person.school].filter(Boolean).join(' · ');
+  } else if (toKind === 'dept') {
+    if (req.user.role !== FOOD_ISSUER) throw new HttpError(403, 'Only the administration store-keeper issues to a place. Food goes to the kitchen from the main store.');
+    toName = clean(b.toName, 80);
+    if (toName.length < 2) throw new HttpError(400, 'Name the place, for example Kitchen.');
+    toDetail = 'Place';
   } else throw new HttpError(400, 'Scan the ID of the student or staff person who receives it.');
   const note = clean(b.note, 200) || null;
 
@@ -297,6 +305,11 @@ router.post('/issues', requirePage('issue', 'f'), issuer, async (req, res) => {
         if (items.length !== want.size) throw new HttpError(400, 'One of the items is not in the list. Scan again.');
         for (const i of items) {
           if (i.returnable) throw new HttpError(400, `${i.name} comes back after use: scan the barcode of the piece itself (MC…), not the item.`);
+          if (i.category === 'food' && req.user.role !== FOOD_ISSUER) throw new HttpError(403, `${i.name} is food. The administration store-keeper issues it from the main store to the kitchen.`);
+          if (req.user.role === FOOD_ISSUER && i.category !== 'food') throw new HttpError(403, `${i.name} is not food. The school store-keeper or the librarian issues stationery, books and things students buy.`);
+          if (req.user.role === 'sstore' && !SCHOOL_ISSUE.includes(i.category)) throw new HttpError(403, `${i.name} is not issued by the school store-keeper.`);
+          if (req.user.role === 'librarian' && i.category === 'food') throw new HttpError(403, 'The librarian does not issue food.');
+          if (req.user.role === FOOD_ISSUER && toKind !== 'dept') throw new HttpError(400, 'Food is issued to a place (the kitchen), not to a person.');
           lines.push({ item_id: i.id, item_name: i.name, unit: i.unit, qty: want.get(i.id), copy_id: null });
         }
       }
@@ -304,6 +317,7 @@ router.post('/issues', requirePage('issue', 'f'), issuer, async (req, res) => {
         const copies = await trx('item_copies as c').join('items as i', 'i.id', 'c.item_id').whereIn('c.id', [...copyIds]).forUpdate('c').select('c.*', 'i.name as item', 'i.unit');
         if (copies.length !== copyIds.size) throw new HttpError(400, 'One of the scanned pieces is not known. Scan again.');
         for (const c of copies) {
+          if (req.user.role === FOOD_ISSUER) throw new HttpError(403, 'The administration store-keeper issues food by quantity to the kitchen, not pieces to a person.');
           if (c.school_id !== store) throw new HttpError(409, `${codeFor('copy', c.id)} (${c.item}) is not in your store.`);
           if (c.status !== 'in') throw new HttpError(409, `${codeFor('copy', c.id)} (${c.item}) is ${c.status === 'out' ? 'already given out: scan it back in first' : c.status}.`);
           lines.push({ item_id: c.item_id, item_name: c.item, unit: c.unit, qty: 1, copy_id: c.id });
@@ -328,10 +342,11 @@ router.post('/issues', requirePage('issue', 'f'), issuer, async (req, res) => {
       const what = [...perItem.values()].map((x) => `${x.qty} × ${x.name}`).join(', ');
       // The parents' app will tell the parents what their child received.
       if (toKind === 'student') await require('../lib/parents').notice(trx, { studentId: person.id, schoolId: person.school_id, kind: 'issued', ref: number,
-        title: 'Received from the library', body: `${person.full_name} received ${what} from the library (${number}).` });
-      await audit(req, 'issue.create', `${number}: gave ${what} to ${toName}${toDetail ? ` (${toDetail})` : ''} from the library`,
+        title: 'Received from the school', body: `${person.full_name} received ${what} (${number}).` });
+      const from = store == null ? 'the main store' : 'the school';
+      await audit(req, 'issue.create', `${number}: gave ${what} to ${toName}${toDetail ? ` (${toDetail})` : ''} from ${from}`,
         { schoolId: store, detail: { issueId: iid, userId: toKind === 'staff' ? person.id : undefined } }, trx);
-      if (low.length) await audit(req, 'stock.low', `Low stock at the library: ${low.join(', ')}`, { schoolId: store }, trx);
+      if (low.length) await audit(req, 'stock.low', `Low stock at ${from}: ${low.join(', ')}`, { schoolId: store }, trx);
       return iid;
     });
   } catch (e) {

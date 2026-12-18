@@ -1,14 +1,15 @@
-// School places (2026-11-24). Each school keeps two places:
-// - Library: books, exercise books, stationery (the Librarian).
-// - School store: uniforms, cleaning, laboratory, food, equipment, other (the School Store-keeper).
-// The item category decides the place, so stock stays one row per school and item and nothing old breaks.
-const LIBRARY_CATEGORIES = ['book', 'exercise_book', 'stationery'];
+// School places. The item category decides the place.
+// - Library: books and exercise books (the Librarian). Not food.
+// - School store: uniforms (things students buy), stationery, school-use books' companions, cleaning, laboratory, equipment (the School Store-keeper).
+// - Main store: food. The administration store-keeper issues it to a place such as the kitchen. It is not a school GRN place.
+const LIBRARY_CATEGORIES = ['book', 'exercise_book'];
+const FOOD_CATEGORY = 'food';
 const PLACES = {
   library: { label: 'Library', code: 'LIB', keeper: 'librarian' },
   school_store: { label: 'School store', code: 'ST', keeper: 'sstore' },
 };
-const placeOf = (category) => (LIBRARY_CATEGORIES.includes(category) ? 'library' : 'school_store');
-const categoriesOf = (place) => (place === 'library' ? LIBRARY_CATEGORIES : ['uniform', 'laboratory', 'food', 'cleaning', 'equipment', 'other']);
+const placeOf = (category) => (category === FOOD_CATEGORY ? 'main' : LIBRARY_CATEGORIES.includes(category) ? 'library' : 'school_store');
+const categoriesOf = (place) => (place === 'library' ? LIBRARY_CATEGORIES : place === 'main' ? [FOOD_CATEGORY] : ['uniform', 'stationery', 'laboratory', 'cleaning', 'equipment', 'other']);
 
 // Which places a person works in (only the keepers; everybody else sees both).
 function placesOfRole(role, roles = [role]) {
@@ -37,6 +38,7 @@ async function makeGrns(trx, delivery, school, by) {
   for (const l of lines) (byPlace[placeOf(l.category)] ||= []).push(l);
   const made = [];
   for (const [place, ls] of Object.entries(byPlace)) {
+    if (place === 'main' || !PLACES[place]) continue; // food stays in the main store; it has no school GRN
     if (await trx('grns').where({ delivery_id: delivery.id, place }).first()) continue;
     const seq = await nextSeq(trx, 'grns', delivery.school_id, place);
     const number = placeNo(school.receipt_prefix, place, 'GRN', seq);
@@ -47,4 +49,4 @@ async function makeGrns(trx, delivery, school, by) {
   return made;
 }
 
-module.exports = { PLACES, LIBRARY_CATEGORIES, placeOf, categoriesOf, placesOfRole, placeNo, nextSeq, makeGrns };
+module.exports = { PLACES, LIBRARY_CATEGORIES, FOOD_CATEGORY, placeOf, categoriesOf, placesOfRole, placeNo, nextSeq, makeGrns };

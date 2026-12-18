@@ -20,7 +20,7 @@ test('Expanded academic setup: subject syllabus, teacher assignment, teaching lo
  // A date outside the year of the exam is refused, by the single slot and by the grid.
  r=await as('acad','POST','/api/academic/exam-timetable',{schoolId:school.id,classId:cls.id,subjectId:subject.id,year:2027,term:1,title:'Midterm Exam',examDate:'2026-03-09',startsAt:'08:00',endsAt:'10:00'});assert.equal(r.status,400,JSON.stringify(r.json));assert.match(r.json.error,/not in 2027/);
  r=await as('acad','PUT','/api/exam-timetable/grid',{schoolId:school.id,year:2027,term:1,exam:'Set one',classIds:[cls.id],cells:[{classId:cls.id,subjectId:subject.id,date:'2026-03-09',starts:'08:00',ends:'10:00'}]});assert.equal(r.status,400,JSON.stringify(r.json));assert.match(r.json.error,/not in 2027/);
- r=await as('acad','GET','/api/academic/exam-timetable?school='+school.id+'&year=2026&term=1');assert.equal(r.status,200,JSON.stringify(r.json));assert.equal(r.json.entries.length,1);
+ r=await as('acad','GET','/api/academic/exam-timetable?school='+school.id+'&year=2026&term=1');assert.equal(r.status,200,JSON.stringify(r.json));assert.equal(r.json.entries.filter(e=>e.className.includes(`E${tag}`.slice(0,20))).length,1);
 });
 
 test('Academic subject, timetable and lesson plan workflow',{skip},async()=>{assert.equal((await as('bursar','POST','/api/academic/subjects',{schoolId:school.id,name:'Mathematics',stage:'primary'})).status,403);let r=await as('acad','POST','/api/academic/subjects',{schoolId:school.id,name:`Math ${tag}`,stage:'primary'});assert.equal(r.status,201,JSON.stringify(r.json));const subject=r.json.subject;const [cls]=await db('classes').insert({school_id:school.id,level:'P1',name:'PRIMARY ONE',short_name:'P 1',stream:`A${tag}`.slice(0,20),curriculum:'new',created_by:P.acad.id}).returning('*');r=await as('acad','POST','/api/academic/timetable',{schoolId:school.id,classId:cls.id,subjectId:subject.id,teacherId:P.teacher.id,year:2026,term:1,day:1,period:1,room:'Room 1'});assert.equal(r.status,201,JSON.stringify(r.json));r=await as('teacher','POST','/api/academic/plans',{schoolId:school.id,classId:cls.id,subjectId:subject.id,teacherId:P.teacher.id,year:2026,term:1,week:1,topic:'Numbers',objectives:'Count numbers',submit:true});assert.equal(r.status,201,JSON.stringify(r.json));r=await as('acad','POST',`/api/academic/plans/${r.json.plan.id}/review`,{approve:true});assert.equal(r.status,200)});
@@ -77,4 +77,18 @@ test('decimal marks: Excel, on-screen entry and corrections keep halves', {skip}
   assert.equal(r.json.students.find((s) => s.id === s1.id).total, 14); assert.equal(r.json.students.find((s) => s.id === s2.id).total, 20.25);
   const t = await request({ port, path: `/api/academic/papers/${paper.id}/template.xlsx`, cookie: P.teacher.cookie, binary: true });
   assert.equal(t.status, 200);
+  // Saving the same marks again keeps the Academic Master's check; a real change clears it.
+  await db('academic_exam_papers').where({ id: paper.id }).update({ checked_by: P.acad.id, checked_at: db.fn.now() });
+  r = await as('teacher', 'PUT', `/api/academic/papers/${paper.id}/marks`, { rows: [{ studentId: s2.id, marks: { 1: 8.5, 2: 11.75 } }] });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal((await db('academic_exam_papers').where({ id: paper.id }).first()).checked_by, P.acad.id, 'nothing changed, the check stays');
+  r = await as('teacher', 'PUT', `/api/academic/papers/${paper.id}/marks`, { rows: [{ studentId: s2.id, marks: { 1: 8, 2: 11.75 } }] });
+  assert.equal((await db('academic_exam_papers').where({ id: paper.id }).first()).checked_by, null, 'a changed mark needs a new check');
+  // A correction on a pupil marked absent makes the pupil present, so the mark counts.
+  r = await as('teacher', 'PUT', `/api/academic/papers/${paper.id}/marks`, { rows: [{ studentId: s1.id, absent: true }] });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  r = await as('teacher', 'POST', `/api/academic/papers/${paper.id}/corrections`, { studentId: s1.id, questionSn: 1, newMarks: 5, reason: 'Was there' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const fixed = await db('academic_exam_marks').where({ paper_id: paper.id, student_id: s1.id }).first();
+  assert.equal(fixed.absent, false); assert.equal(Number(fixed.total), 5);
 });

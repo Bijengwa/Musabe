@@ -9,7 +9,7 @@
 // - parent_messages: one per message sent. Never changed, never deleted.
 // - parent_message_children: the pupils the message was for (their parents got it in the app).
 // - parent_message_shares: each copy / share into a group / chat with one parent, with who did it and when.
-const KINDS = "'given','issued','returned','receipt','report','calendar','support','discipline','holiday','absence'";
+const KINDS = "'given','issued','returned','receipt','report','announce','calendar','support','discipline','holiday','absence'";
 const check = async (knex, kinds, valid = true) => {
   await knex.raw('ALTER TABLE parent_notices DROP CONSTRAINT IF EXISTS parent_notices_chk');
   await knex.raw(`ALTER TABLE parent_notices ADD CONSTRAINT parent_notices_chk CHECK (kind IN (${kinds}))${valid ? '' : ' NOT VALID'}`);

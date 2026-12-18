@@ -2226,7 +2226,7 @@
 "mainNo": "1.0",
 "main": "Demonstrate mastery of scientific theories",
 "no": "1.2",
-"text": "Demostrarte a basic understanding of types of energy and their uses",
+"text": "Demonstrate a basic understanding of types of energy and their uses",
 "periods": 45,
 "items": [
 {
@@ -6130,7 +6130,7 @@
 "mainNo": "1.0",
 "main": "Kumudu stadi za msingi za lugha ya Kiarabu",
 "no": "1.3",
-"text": "1.3Kumudu sarufi na msamiati sahili",
+"text": "Kumudu sarufi na msamiati sahili",
 "periods": 12,
 "items": [
 {
@@ -6146,7 +6146,7 @@
 {
 "level": "P6",
 "mainNo": "2.0",
-"main": "2.0Kuonesha uelewa wa taarifa katika mazungumzo na maandishi",
+"main": "Kuonesha uelewa wa taarifa katika mazungumzo na maandishi",
 "no": "2.1",
 "text": "Kusikiliza na kuelewa taarifa",
 "periods": 12,
@@ -6168,7 +6168,7 @@
 {
 "level": "P6",
 "mainNo": "2.0",
-"main": "2.0Kuonesha uelewa wa taarifa katika mazungumzo na maandishi",
+"main": "Kuonesha uelewa wa taarifa katika mazungumzo na maandishi",
 "no": "2.2",
 "text": "Kusoma na kuelewa matini sahili",
 "periods": 10,
@@ -6190,9 +6190,9 @@
 {
 "level": "P6",
 "mainNo": "2.0",
-"main": "2.0Kuonesha uelewa wa taarifa katika mazungumzo na maandishi",
+"main": "Kuonesha uelewa wa taarifa katika mazungumzo na maandishi",
 "no": "2.3",
-"text": "Kvunaofahamika",
+"text": "Kuonesha mwitiko sahihi katika muktadha wa kimawasiliano unaofahamika",
 "periods": 10,
 "items": [
 {

@@ -226,7 +226,7 @@ router.get('/feed', requirePage('calendar'), async (req, res) => {
       .select('h.id', 'h.school_id', 'h.name', D('h.from_date', 'from'), D('h.to_date', 'to'), 'p.id as programId'),
     db('academic_exam_timetable as e').join('classes as c', 'c.id', 'e.class_id').whereIn('e.school_id', ids).where('e.year', year)
       .select('e.school_id', 'e.term', 'e.title', D('e.exam_date', 'd'), 'c.level'),
-    db('school_years').distinct('year').orderBy('year'),
+    db('academic_years').distinct('year').orderBy('year'),
   ]);
   const [stay, files, groups, approvals] = await Promise.all([
     db('holiday_program_classes as pc').join('classes as c', 'c.id', 'pc.class_id').whereIn('pc.program_id', holidays.map((h) => h.programId).filter(Boolean)).select('pc.program_id', 'c.level'),

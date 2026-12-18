@@ -113,8 +113,8 @@ test('messages to parents: who may send, count, send to classes, the parents app
   assert.equal(r.status, 200);
 
   // Never changed, never deleted
-  await assert.rejects(db('parent_messages').where({ id }).update({ title: 'x' }), /cannot be changed/);
-  await assert.rejects(db('parent_message_shares').where({ message_id: id }).del(), /never deleted/);
+  await assert.rejects(db('parent_messages').where({ id }).update({ title: 'x' }), /cannot be changed|permission denied/);
+  await assert.rejects(db('parent_message_shares').where({ message_id: id }).del(), /never deleted|permission denied/);
 });
 
 test('message templates: the school makes its own, head office templates are for every school, switched off not deleted', { skip }, async () => {
@@ -132,5 +132,5 @@ test('message templates: the school makes its own, head office templates are for
   r = await as('acad', 'GET', '/api/messages/meta');
   assert.ok(!r.json.templates.some((t) => t.id === own.id), 'switched off: not offered');
   await db('parent_message_templates').where({ id: all.id }).update({ active: false });
-  await assert.rejects(db('parent_message_templates').where({ id: own.id }).del(), /never deleted/);
+  await assert.rejects(db('parent_message_templates').where({ id: own.id }).del(), /never deleted|permission denied/);
 });

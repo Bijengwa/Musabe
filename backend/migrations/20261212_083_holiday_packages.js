@@ -8,7 +8,7 @@
 // - holiday_files: the files (PDF or Word only, checked in lib/docfile.js), kept in the database, never changed or deleted.
 // - holiday_marks: for each pupil and work: brought back or not, the mark (decimals allowed), a comment. Written while
 //   the package is given out; after it is closed nothing changes. Changes go to the audit log.
-const KINDS = "'given','issued','returned','receipt','report','calendar','support','discipline'";
+const KINDS = "'given','issued','returned','receipt','report','announce','calendar','support','discipline'";
 const check = async (knex, kinds, valid = true) => {
   await knex.raw('ALTER TABLE parent_notices DROP CONSTRAINT IF EXISTS parent_notices_chk');
   await knex.raw(`ALTER TABLE parent_notices ADD CONSTRAINT parent_notices_chk CHECK (kind IN (${kinds}))${valid ? '' : ' NOT VALID'}`);

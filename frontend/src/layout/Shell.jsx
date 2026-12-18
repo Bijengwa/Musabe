@@ -1,3 +1,4 @@
+import HelpChat from '../components/HelpChat';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import QuietLink from '../components/quietLink';
@@ -123,6 +124,7 @@ export default function Shell() {
           {/* A page that is still downloading shows its skeleton here; the menu and top bar stay. */}
           <Suspense key={pathname.split('/')[1] || 'home'} fallback={<PageSkeleton kpis />}><Outlet /></Suspense>
         </main>
+        <HelpChat />
         <Shortcuts />
       </div>
       {tip && <div className="sidetip" style={{ top: tip.y }} role="tooltip">{tip.text}</div>}
@@ -178,8 +180,6 @@ function RoleSwitch({ onDone }) {
   );
 }
 
-// Top-right: the person's initials. Opens a small menu with profile and settings.
-// Sign out and Light/Dark are only on the Settings page.
 function MessageStatus() {
   const sending = useParentSending();
   return (
@@ -191,6 +191,8 @@ function MessageStatus() {
   );
 }
 
+// Top-right: the person's initials. Profile, settings, this role's guide, and help.
+// Sign out and Light/Dark are only on the Settings page.
 function UserMenu({ onSuggest }) {
   const { user } = useAuth();
   const sending = useParentSending();
@@ -213,7 +215,7 @@ function UserMenu({ onSuggest }) {
         <Avatar name={user.fullName} size="sm" />
       </button>
       {open && (
-        <div className="udrop" role="menu">
+        <div className="udrop" role="menu" aria-label="My account">
           <div className="uhead">
             <Avatar name={user.fullName} />
             <div>
@@ -232,6 +234,9 @@ function UserMenu({ onSuggest }) {
           <div className="ugroup">
             <button type="button" role="menuitem" className="uitem" onClick={() => { shut(); onSuggest(); }}>
               <MessageIcon active={sending} size={22} /><span>Toa maoni</span>
+            </button>
+            <button type="button" role="menuitem" className="uitem" onClick={() => { shut(); window.dispatchEvent(new Event('musabe:open-help')); }}>
+              <Icon name="chat" /><span>Help</span>
             </button>
           </div>
         </div>

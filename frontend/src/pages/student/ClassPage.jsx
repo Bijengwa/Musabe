@@ -96,6 +96,9 @@ function SubjectRow({ no, s, d, part, parentShort, saving, onTeacher, onOpen, on
         {part && <span className="pill sm" title="Taught on its own, marked together on the report">part of {parentShort}</span>}
         {!s.active && <span className="pill sm">Off</span>}
         {!s.onReport && !part && <span className="pill sm" title="Not shown on the report card">not on report</span>}
+        {s.schoolOnly && <span className="pill sm" title="Not in the total, the position, or a national exam">school only</span>}
+        {s.periodsPerWeek ? <span className="pill sm">{s.periodsPerWeek}/wk</span> : null}
+        {s.periodsOver && <span className="pill sm" title={`The syllabus estimates ${s.periods} periods. ${s.periodsPerWeek} a week for 35 weeks holds ${s.availablePeriods}.`}>over the week</span>}
       </td>
       <td data-l="Short"><span className="mono">{s.shortName || '—'}</span></td>
       <td data-l="Syllabus">{s.syllabus
@@ -148,7 +151,7 @@ function SyllabusModal({ subject, cls, onClose }) {
               {g.topics.map((t) => (
                 <div key={t.id} className="syl-topic">
                   <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <b>{t.no} {t.text}</b>{t.periods ? <span className="pill sm">{t.periods} periods</span> : null}
+                    <b>{t.no} {t.text}</b>{t.periods ? <span className="pill sm">{t.periods} periods</span> : null}{t.gapNote ? <span className="small muted"> {t.gapNote}</span> : null}
                   </div>
                   {t.items.length > 0 && <ul>{t.items.map((it) => <li key={it.id}>{it.text}{it.periods && t.items.some((x) => x.id !== it.id && x.periods) ? <span className="muted"> · {it.periods} periods</span> : null}</li>)}</ul>}
                 </div>

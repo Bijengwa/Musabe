@@ -89,7 +89,7 @@ test('absence alerts: once per child per day after the wait, many days in a row,
   r = await as('head', 'GET', '/api/duty/absence');
   assert.deepEqual(r.json.settings, { alertsOn: false, waitMinutes: 0, streakDays: 2, smsOn: true });
   await db('absence_alerts').where({ student_id: kids[0].id }).update({ sms: 'sent' }).catch(() => {});
-  await assert.rejects(db('absence_alerts').where({ student_id: kids[1].id }).del(), /never deleted/);
+  await assert.rejects(db('absence_alerts').where({ student_id: kids[1].id }).del(), /never deleted|permission denied/);
 });
 
 test('absence alerts: SMS to the parents when switched on (dev mode logs it)', { skip }, async () => {

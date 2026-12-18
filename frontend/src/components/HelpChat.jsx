@@ -18,6 +18,11 @@ export default function HelpChat() {
   const [error, setError] = useState('');
   const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy, open]);
+  useEffect(() => {
+    const openIt = () => setOpen(true);
+    window.addEventListener('musabe:open-help', openIt);
+    return () => window.removeEventListener('musabe:open-help', openIt);
+  }, []);
   const send = async (e) => {
     e?.preventDefault();
     const q = text.trim();

@@ -21,6 +21,7 @@ export function parentSending() {
   return inflight > 0 || Date.now() < until;
 }
 
+// Call when a parent-notice request starts. Call the returned function with true if it saved.
 export function trackParentSend() {
   inflight += 1;
   emit();
@@ -31,6 +32,7 @@ export function trackParentSend() {
   };
 }
 
+// Server told us notices were written (other people, or this tab after the save).
 export function pulseParentSend(ms = 5200) {
   hold(ms);
 }

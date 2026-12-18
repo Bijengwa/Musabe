@@ -33,3 +33,4 @@
 .sidefoot .msg-icon { --msg-paper: var(--side-bg, #0d2219); --msg-hole: var(--side-bg, #0d2219) }
 .hc-fab .msg-icon { --msg-paper: transparent; --msg-hole: #146b42; color: #fff }
 :root[data-theme="dark"] .hc-fab .msg-icon { --msg-hole: #0f5a38 }
+.btn.p .msg-icon { --msg-paper: transparent; --msg-hole: var(--primary); color: var(--primary-ink) }

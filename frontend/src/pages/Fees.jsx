@@ -3,6 +3,7 @@
 // 2026-12-08: scholarships and discounts (the school asks, the Finance Manager decides in the Director's name) and refunds
 // (the Bursar asks, the Finance Manager approves, the Accountant pays out).
 import { useCallback, useEffect, useState } from 'react';
+import { useAcademicYear } from '../academicYear';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
@@ -24,9 +25,10 @@ export default function Fees() {
   const tab = TABS.some(([k]) => k === sp.get('tab')) ? sp.get('tab') : (user.role === 'fm' || ['manager', 'director'].includes(user.role) ? 'structure' : 'payments');
   const setTab = (t) => setSp({ tab: t }, { replace: true });
   const [scope, setScope] = useScope();   // the school chosen at the top of the page, else the first one
-  const [year, setYear] = useState(new Date().getFullYear() + 1);
   const admin = !user.school?.id;
   const school = admin ? String(scope || schools[0]?.id || '') : String(user.school.id);
+  const [year, setYear] = useState(null);
+  useAcademicYear(school, year, setYear);
   return (
     <>
       <PageHead title="Fees" sub="The Finance Manager sets the fees, the Manager approves, the Bursar records what parents pay, the Accountant confirms.">
@@ -34,12 +36,12 @@ export default function Fees() {
         <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} style={{ width: 90 }} aria-label="Year" />
       </PageHead>
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
-      {school && tab === 'structure' && <Structure school={school} year={year} />}
-      {school && tab === 'payments' && <Payments school={school} year={year} />}
-      {school && tab === 'balances' && <Balances school={school} year={year} />}
-      {school && tab === 'awards' && <Awards school={school} year={year} />}
-      {school && tab === 'refunds' && <Refunds school={school} year={year} />}
-      {school && tab === 'bsmart' && <Bsmart school={school} year={year} />}
+      {school && year && tab === 'structure' && <Structure school={school} year={year} />}
+      {school && year && tab === 'payments' && <Payments school={school} year={year} />}
+      {school && year && tab === 'balances' && <Balances school={school} year={year} />}
+      {school && year && tab === 'awards' && <Awards school={school} year={year} />}
+      {school && year && tab === 'refunds' && <Refunds school={school} year={year} />}
+      {school && year && tab === 'bsmart' && <Bsmart school={school} year={year} />}
     </>
   );
 }

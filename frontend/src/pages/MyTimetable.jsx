@@ -4,17 +4,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useLive } from '../live';
 import { Empty, ErrorNote, Panel } from '../components/ui';
-import { nowTerm } from '../term';
+import { useAcademicYear } from '../academicYear';
 
 const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const bd = { border: '1px solid var(--line, #d1d5db)', padding: '6px 8px', textAlign: 'center', fontSize: 13, minWidth: 96 };
 
 export default function MyTimetable() {
-  const [year, setYear] = useState(() => nowTerm().year);
-  const [term, setTerm] = useState(() => nowTerm().term);
+  const [year, setYear] = useState(null);
+  useAcademicYear('', year, setYear);
+  const [term, setTerm] = useState(1);
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  const load = useCallback(() => api.get(`/timetable/mine?year=${year}&term=${term}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [year, term]);
+  const load = useCallback(() => year ? api.get(`/timetable/mine?year=${year}&term=${term}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)) : Promise.resolve(), [year, term]);
   useEffect(() => { load(); }, [load]);
   useLive(['academic', 'class'], load);
   const today = new Date().getDay() || 7; // 1 = Monday

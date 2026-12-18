@@ -1,6 +1,6 @@
 // Choose which child a drawer item (calendar, receipts, ...) should open.
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import ChildPhoto from '@/components/child-photo';
@@ -16,11 +16,12 @@ export default function PickChild() {
   const tab: ChildTab = isChildTab(raw) ? raw : 'overview';
   const { me, kids, error, reload } = useChildren();
 
-  useEffect(() => {
+  // Only while this screen is shown: a list that arrives after the parent has moved on must not pull them back here.
+  useFocusEffect(useCallback(() => {
     const list = me?.children ?? [];
     if (list.length !== 1) return;
     router.replace({ pathname: '/child/[id]', params: { id: String(list[0].id), tab } });
-  }, [me, tab]);
+  }, [me, tab]));
 
   const waiting = !me || kids.length === 1;
   return (

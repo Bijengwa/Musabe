@@ -24,6 +24,8 @@ export default function FeesScreen() {
     if (asked) setPicked(asked);
   }
   const id = kids.some((c) => c.id === picked) ? picked : (kids.find((c) => (c.feesDue || 0) > 0)?.id || kids[0]?.id || 0);
+  // Keep the child first shown: after a payment and a refresh the page stays on that child, it does not jump to another.
+  if (id && id !== picked) setPicked(id);
 
   const pull = async () => { await refresh(); setNonce((n) => n + 1); };
 

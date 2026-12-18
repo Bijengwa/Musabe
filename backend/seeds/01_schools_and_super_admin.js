@@ -24,6 +24,11 @@ exports.seed = async (knex) => {
   for (const s of SCHOOLS) {
     await knex('schools').insert(s).onConflict('code').ignore();
   }
+  // Migrations run first, so these three schools are not there yet when the curriculum migration
+  // loads 2027 terms and subjects. Load them now. Safe to run again.
+  const { loadSchoolCurriculum } = require('../src/lib/subjects');
+  const rows = await knex('schools').whereIn('code', SCHOOLS.map((s) => s.code)).select('id', 'code');
+  for (const school of rows) await loadSchoolCurriculum(knex, school.id, school.code);
 
   const username = process.env.SUPERADMIN_USERNAME || 'superadmin';
   const exists = await knex('users').whereRaw('lower(username) = ?', [username.toLowerCase()]).first();

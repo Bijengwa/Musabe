@@ -16,6 +16,7 @@ function schedule(schoolId) {
   }, 250));
 }
 
+// Tell signed-in staff that parent notices were just written. Pass the transaction when you have one.
 function pulse(schoolId, trx) {
   const go = () => schedule(schoolId ?? null);
   if (trx && trx.executionPromise) trx.executionPromise.then(go, () => {});

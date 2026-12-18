@@ -11,6 +11,7 @@ const { checkXlsx } = require('../lib/excel');
 const { uploadLimit } = require('../lib/guard');
 const { rankOf, LEVEL_NAMES } = require('../lib/timetable-defaults');
 const tt = require('./timetable');
+const { yearOrCurrent } = require('../lib/academic-year');
 const cls = require('./class-subjects');
 
 const router = express.Router();
@@ -36,7 +37,7 @@ async function levelClasses(schoolId) {
 // GET /api/exam-timetable/grid?school=&year=&term=&exam=
 router.get('/grid', requirePage('year'), async (req, res) => {
   const schoolId = await tt.schoolOf(req);
-  const year = int(req.query.year, 2000, 2100, 'Year'); const term = int(req.query.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, req.query.year); const term = int(req.query.term, 1, 2, 'Term');
   const exams = (await db('academic_exam_timetable').where({ school_id: schoolId, year, term }).distinct('title').orderBy('title')).map((x) => x.title);
   const exam = clean(req.query.exam, 160) || exams[0] || '';
   const classes = [];
@@ -79,7 +80,7 @@ async function checkCells(schoolId, classIds, rawCells, year) {
 router.put('/grid', requirePage('year', 'f'), async (req, res) => {
   needWriter(req);
   const schoolId = await tt.schoolOf(req); const b = req.body || {};
-  const year = int(b.year, 2000, 2100, 'Year'); const term = int(b.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, b.year); const term = int(b.term, 1, 2, 'Term');
   const exam = clean(b.exam, 160); if (!exam) throw new HttpError(400, 'Write the name of the exam, for example Mid Term Exam.');
   const { ids, cells } = await checkCells(schoolId, b.classIds, b.cells, year);
   let added = 0; let removed = 0;
@@ -114,7 +115,7 @@ const FILL = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } }
 // GET /api/exam-timetable/template.xlsx?school=&year=&term=&exam=&classes=1,2,3 (empty = the whole school)
 router.get('/template.xlsx', requirePage('year'), async (req, res) => {
   const schoolId = await tt.schoolOf(req);
-  const year = int(req.query.year, 2000, 2100, 'Year'); const term = int(req.query.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, req.query.year); const term = int(req.query.term, 1, 2, 'Term');
   const exam = clean(req.query.exam, 160);
   const want = String(req.query.classes || '').split(',').map(Number).filter(Boolean);
   const classes = (await levelClasses(schoolId)).filter((c) => !want.length || want.includes(c.id));
@@ -238,7 +239,7 @@ router.post('/excel', requirePage('year', 'f'), uploadLimit, express.raw({ type:
 // GET /api/exam-timetable/mine?school=&year=&term=&exam=  (the teacher's own papers: where he teaches the subject, or is an invigilator)
 router.get('/mine', requirePage('year'), async (req, res) => {
   const schoolId = await tt.schoolOf(req);
-  const year = int(req.query.year, 2000, 2100, 'Year'); const term = int(req.query.term, 1, 2, 'Term');
+  const year = await yearOrCurrent(db, schoolId, req.query.year); const term = int(req.query.term, 1, 2, 'Term');
   const exams = (await db('academic_exam_timetable').where({ school_id: schoolId, year, term }).distinct('title').orderBy('title')).map((x) => x.title);
   const exam = clean(req.query.exam, 160) || exams[0] || '';
   const rows = exam ? await db('academic_exam_timetable as e').join('classes as c', 'c.id', 'e.class_id').join('academic_subjects as s', 's.id', 'e.subject_id')

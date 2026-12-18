@@ -268,7 +268,11 @@ test('One wrong row: fix it on the review page, skip it, or save the good rows a
   const r3 = wb.worksheets[0].getRow(2).values;
   assert.ok(r3.includes(ADM('F3')) && r3.includes('GRACE TIBAIJUKA'));
   // The left-out file, fixed, uploads again normally.
-  wb.worksheets[0].getRow(2).getCell(wb.worksheets[0].getRow(1).values.indexOf('Guardian 1 Phone')).value = '0754777003';
+
+  const leftHead = wb.worksheets[0].getRow(1).values;
+  const phoneCol = leftHead.indexOf('Guardian 1 Phone');
+  wb.worksheets[0].getRow(2).getCell(phoneCol > 0 ? phoneCol : 9).value = '0754777003';
+
   const again = await upload('sadmin', `/api/students/imports?class=${cls2.id}`, Buffer.from(await wb.xlsx.writeBuffer()));
   const rev2 = (await as('sadmin', 'GET', `/api/students/imports/${again.json.id}`)).json;
   assert.equal(rev2.summary.errors, 0, JSON.stringify(rev2.lines.map((l) => l.errors)));

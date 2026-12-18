@@ -21,7 +21,7 @@ const NAV = [
     ['support', 'support', 'Support plans'], ['acadprogress', 'acadprogress', 'Teachers & syllabus'], ['year', 'year', 'Year progress']]],
   ['students', 'Students', [['students', 'students', 'Students'], ['studentmoney', 'students', 'Students', 'Fees & receipts'], ['classlist', 'student-classes', 'Classes'], ['messages', 'messages', 'Messages to parents'],
     ['interviews', 'interviews', 'Admission interviews']]],
-  ['school', 'School life', [['schoolyear', 'schoolyear', 'School year & calendar'], ['calendar', 'schoolyear', 'School year & calendar'],
+  ['school', 'School life', [['schoolyear', 'schoolyear', 'School year & calendar'], ['calendar', 'schoolyear', 'School year & calendar'], ['acyear', 'acyear', 'Academic year'],
     ['promotion', 'promotion', 'Promotion'], ['rollcall', 'rollcall', 'Roll call'], ['duty', 'duty', 'Teacher on Duty'], ['discipline', 'discipline', 'Discipline office'],
     ['prefects', 'prefects', 'Prefects']]],
   ['money', 'Fees & money', [['fees', 'fees', 'Fees'], ['payments', 'payments', 'Payment requests'], ['requisitions', 'requisitions', 'Payment requisitions'],
@@ -105,11 +105,12 @@ function accountPart(f) {
 }
 
 // The book of `role` for `user`. `mine`: the reader's own role (their name and account are used). `facts`: their account.
-function bookFor(role, user, { mine, schoolName, facts } = {}) {
+// `pages`: the pages this reader can open now, when narrower than the role's (a teacher not on duty, a leader with no class).
+function bookFor(role, user, { mine, schoolName, facts, pages } = {}) {
   const roleLabel = (mine && roleLabelFor(role, user.gender)) || ROLES[role].label;
   const w = wordsFor(user, mine, roleLabel, schoolName);
   const f = (s) => fill(s, w);
-  const access = ACCESS[role] || {};
+  const access = pages || ACCESS[role] || {};
   const r = GUIDE.roles[role] || { intro: '', daily: [] };
   const entry = (key, p, extra = {}) => ({ key, title: p.title, what: f(p.what), steps: p.steps.map(f), tips: (p.tips || []).map(f), ...extra });
   const seen = new Set();

@@ -152,7 +152,9 @@ export default function Login() {
           <button className="lg-btn" disabled={busy || code.length !== 6}>{busy ? <><span className="lg-spin" /> Please wait…</> : 'Confirm and sign in'}</button>
           <button type="button" className="lg-back" onClick={again}>Send the code again</button>
           <button type="button" className="lg-back" onClick={() => { setCh(null); setCode(''); setError(''); setNote(''); }}>Back to sign in</button>
+          <GuideLink lang={lang} onOpen={() => setGuideOpen(true)} />
         </form>
+        {guideOpen && <LoginGuideModal lang={lang} onClose={() => setGuideOpen(false)} />}
       </div>
     );
   }
@@ -227,13 +229,7 @@ export default function Login() {
 
         {forgot && <button type="button" className="lg-back" onClick={flip}>Back to sign in</button>}
 
-        <button type="button" className="lg-guide" onClick={() => setGuideOpen(true)} data-no-t>
-          <Icon name="book" />
-          <span>
-            <b>{lang === 'sw' ? 'Mwongozo wa matumizi' : 'User guide'}</b>
-            <small>{lang === 'sw' ? 'Jinsi ya kuingia na mahali pa kupata My guide book' : 'How to sign in and where to find My guide book'}</small>
-          </span>
-        </button>
+        <GuideLink lang={lang} onOpen={() => setGuideOpen(true)} />
 
         <ul className="lg-schools" aria-label="Musabe schools">
           {SCHOOLS.map(([c, n]) => <li key={c}><i className={`dot d-${c}`} />{n}</li>)}
@@ -241,5 +237,19 @@ export default function Login() {
       </form>
       {guideOpen && <LoginGuideModal lang={lang} onClose={() => setGuideOpen(false)} />}
     </div>
+  );
+}
+
+// The User guide button on the sign-in page and on the 6-digit code page. It opens LoginGuideModal.
+function GuideLink({ lang, onOpen }) {
+  const sw = lang === 'sw';
+  return (
+    <button type="button" className="lg-guide" onClick={onOpen} data-no-t>
+      <Icon name="book" />
+      <span>
+        <b>{sw ? 'Mwongozo wa matumizi' : 'User guide'}</b>
+        <small>{sw ? 'Jinsi ya kuingia na mahali pa kupata My guide book' : 'How to sign in and where to find My guide book'}</small>
+      </span>
+    </button>
   );
 }

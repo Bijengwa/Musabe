@@ -5,13 +5,18 @@
 // - support_notes: the plan's diary, written once and never changed: progress notes (better / same / worse), reviews,
 //   meetings or calls with the parent, notices sent to the parents app, changes to the plan, the closing.
 // The parent can be told through the parents app (parent_notices kind 'support').
-const KINDS = "'given','issued','returned','receipt','report','calendar'";
+const KINDS = "'given','issued','returned','receipt','report','calendar','announce'";
 const check = async (knex, kinds, valid = true) => {
   await knex.raw('ALTER TABLE parent_notices DROP CONSTRAINT IF EXISTS parent_notices_chk');
   await knex.raw(`ALTER TABLE parent_notices ADD CONSTRAINT parent_notices_chk CHECK (kind IN (${kinds}))${valid ? '' : ' NOT VALID'}`);
 };
 
 exports.up = async (knex) => {
+  // Migration 061 created a short support_plans table. The fuller plan replaces it. Nothing is in production yet.
+  if (await knex.schema.hasTable('support_plans')) {
+    await knex.raw('ALTER TABLE support_plans DROP CONSTRAINT IF EXISTS support_plans_chk');
+    await knex.schema.dropTable('support_plans');
+  }
   await knex.schema.createTable('support_plans', (t) => {
     t.increments('id');
     t.integer('school_id').notNullable().references('id').inTable('schools').onDelete('RESTRICT');

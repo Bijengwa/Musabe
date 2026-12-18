@@ -5,7 +5,7 @@
 const express = require('express');
 const { HttpError } = require('../lib/util');
 const { requireAuth } = require('../auth/session');
-const { ROLES, ACCESS, roleLabelFor } = require('../auth/roles');
+const { ROLES, ACCESS, SCHOOL_ROLES, roleLabelFor } = require('../auth/roles');
 const NOTES = require('../help/pages');
 
 const router = express.Router();
@@ -71,7 +71,6 @@ router.post('/chat', async (req, res) => {
 // Admin, Director, Assistant Director, Manager, HR) may open any role's book; the Head Master and the School Admin
 // those of the school roles, to print them for their staff.
 const GUIDE = require('../help/guide');
-const { SCHOOL_ROLES } = require('../auth/roles');
 const ANY_BOOK = ['super', 'director', 'adirector', 'manager', 'hr'];
 const SCHOOL_BOOKS = ['head', 'sadmin'];
 const booksFor = (me) => (ANY_BOOK.includes(me) ? Object.keys(ROLES) : SCHOOL_BOOKS.includes(me) ? SCHOOL_ROLES : [me]);
@@ -94,13 +93,24 @@ async function factsFor(u) {
     onPayroll: emp > 0, payslips: n };
 }
 
+// Same page filter as GET /auth/me: a subject teacher sees duty and roll call only while on duty,
+// and My teaching is hidden for a leader who is not assigned to a class.
+async function pagesNow(u) {
+  const pages = { ...(ACCESS[u.role] || {}) };
+  if (!u.school_id) return pages;
+  const duty = require('../lib/duty');
+  if (u.role === 'teacher' && !(await duty.onDuty(db, u.id, u.school_id, duty.today()))) { delete pages.duty; delete pages.rollcall; }
+  if (pages.teaching && u.role !== 'teacher' && !(await db('class_subjects').where({ teacher_id: u.id, active: true }).first('id'))) delete pages.teaching;
+  return pages;
+}
+
 async function bookOf(req) {
   const may = booksFor(req.user.role);
   const role = req.query.role ? String(req.query.role) : req.user.role;
   if (!ROLES[role]) throw new HttpError(404, 'No such role.');
   if (!may.includes(role)) throw new HttpError(403, 'You can open the guide book of your own role only.');
   const mine = role === req.user.role;
-  const book = bookFor(role, req.user, { mine, schoolName: req.user.school_name, facts: mine ? await factsFor(req.user) : null });
+  const book = bookFor(role, req.user, { mine, schoolName: req.user.school_name, facts: mine ? await factsFor(req.user) : null, pages: mine ? await pagesNow(req.user) : null });
   return { book, may };
 }
 

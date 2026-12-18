@@ -25,7 +25,9 @@ const secondary = [
   { key: 'F1', name: 'FORM ONE', short: 'F 1', curriculum: 'new' },
   { key: 'F2', name: 'FORM TWO', short: 'F 2', curriculum: 'new' },
   { key: 'F3', name: 'FORM THREE', short: 'F 3', curriculum: 'new' },
-  { key: 'F4', name: 'FORM FOUR', short: 'F 4', curriculum: 'old' },      // 2027: last group on the old curriculum
+  { key: 'F4', name: 'FORM FOUR', short: 'F 4', curriculum: 'old' },      // graduates unless the school also runs Form 5
+  { key: 'F5', name: 'FORM FIVE', short: 'F 5', curriculum: 'new' },
+  { key: 'F6', name: 'FORM SIX', short: 'F 6', curriculum: 'new' },       // graduates
 ];
 
 // Levels of each school, by schools.code. A school not listed here gets every level.

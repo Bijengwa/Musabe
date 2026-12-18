@@ -8,7 +8,7 @@ const express = require('express');
 const db = require('../db');
 const { HttpError, audit } = require('../lib/util');
 const { requireAuth, requirePage } = require('../auth/session');
-const { ROLES, ISSUERS, PURCHASE_CONFIRMERS } = require('../auth/roles');
+const { ROLES, ISSUERS, FOOD_ISSUER, PURCHASE_CONFIRMERS } = require('../auth/roles');
 const { sendExcel } = require('../lib/excel');
 const stock = require('../lib/stock');
 const { storeOf, inStore, storeName } = require('./store');
@@ -30,8 +30,11 @@ function monday(d) {
   return x.toISOString().slice(0, 10);
 }
 const addDays = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-// Administration chooses the school (there is no main store).
-const viewStore = (user, wanted) => storeOf(user, wanted);
+// "main" is the administration food store (school_id null). A school id is that school's store.
+// Only administration may pick the main store. School staff always stay on their own school (storeOf),
+// so ?school=main from a librarian, school store-keeper or Head shows their own school, never the main store.
+const viewStore = (user, wanted) => (wanted === 'main' && allSchools(user) ? null : storeOf(user, wanted));
+const countStore = (user) => (user.role === FOOD_ISSUER ? null : storeOf(user));
 
 function list(user, f = {}) {
   const store = viewStore(user, f.school);
@@ -63,7 +66,7 @@ router.get('/', requirePage('counts'), async (req, res) => {
   const rows = await list(req.user, req.query).orderByRaw("c.status = 'pending' desc").orderBy('c.id', 'desc').limit(200);
   const mine = ISSUERS.includes(req.user.role);
   let doneThisWeek = null;
-  if (mine) doneThisWeek = !!(await inStore(db('stock_counts').where({ week_start: monday(today()) }).whereNot({ status: 'rejected' }), 'school_id', storeOf(req.user)).first());
+  if (mine) doneThisWeek = !!(await inStore(db('stock_counts').where({ week_start: monday(today()) }).whereNot({ status: 'rejected' }), 'school_id', countStore(req.user)).first());
   res.json({ counts: await withLines(rows, req.user), canCount: mine, canDecide: PURCHASE_CONFIRMERS.includes(req.user.role), doneThisWeek, week: monday(today()),
     categories: CATEGORIES.map((c) => ({ key: c, label: CATEGORY_LABEL[c] })) });
 });
@@ -71,7 +74,7 @@ router.get('/', requirePage('counts'), async (req, res) => {
 // What to count: every item this store holds or ever held (no expected numbers: the keeper counts first).
 router.get('/sheet', requirePage('counts', 'f'), async (req, res) => {
   if (!ISSUERS.includes(req.user.role)) throw new HttpError(403, 'The keeper of the store counts.');
-  const store = storeOf(req.user);
+  const store = countStore(req.user);
   const q = inStore(db('stock_levels as l').join('items as i', 'i.id', 'l.item_id'), 'l.school_id', store);
   if (CATEGORIES.includes(req.query.category)) q.where('i.category', req.query.category);
   const rows = await q.orderBy('i.category').orderBy('i.name').select('i.id', 'i.name', 'i.unit', 'i.category');
@@ -81,8 +84,10 @@ router.get('/sheet', requirePage('counts', 'f'), async (req, res) => {
 router.post('/', requirePage('counts', 'f'), async (req, res) => {
   if (!ISSUERS.includes(req.user.role)) throw new HttpError(403, 'The keeper of the store counts. The accountant office confirms.');
   const b = req.body || {};
-  const store = storeOf(req.user);
+  const store = countStore(req.user);
   const category = CATEGORIES.includes(b.category) ? b.category : null;
+  if (req.user.role === FOOD_ISSUER && category && category !== 'food') throw new HttpError(403, 'The administration store-keeper counts food in the main store.');
+  if (req.user.role === 'librarian' && category === 'food') throw new HttpError(403, 'Food is counted by the administration store-keeper, in the main store.');
   const got = new Map();
   for (const l of Array.isArray(b.lines) ? b.lines : []) {
     const id = Number(l?.itemId), n = Number(l?.counted);
@@ -142,7 +147,7 @@ router.post('/:id/decide', requirePage('counts', 'f'), async (req, res) => {
 // ---------- Weekly ledger ----------
 async function ledger(user, f = {}) {
   const store = viewStore(user, f.school);
-  if (store == null) throw new HttpError(400, 'Choose a school.');
+  if (store === undefined) throw new HttpError(400, 'Choose a school, or the main store (school=main) for food.');
   const week = monday(isDate(f.week) ? f.week : today());
   const end = addDays(week, 7);
   const DAY = `(m.at AT TIME ZONE '${TZ}')::date`;

@@ -1,6 +1,6 @@
 // 061 (2026-11-29): the school year, promotion decisions, and where each student has studied.
-// - school_years: a school's year is OPEN (the Head Master opened it) or CLOSED (after the end-of-year exams, when it is known
-//   who passes to the next class and who repeats). Only one year is open at a time in a school. Every open/close/reopen is logged.
+// The school's year is academic_years (one current year). This migration adds class history, the year log,
+// promotion decisions, and topic cover. Closing the year is still a Head's action, never a date.
 // - year_decisions: for each student, promote / repeat / graduate, decided by the Academic Master (or the Head Master)
 //   before the year is closed. Closing applies them: students move class, graduates leave. Nothing is erased: the old class stays in the history.
 // - student_class_history: every class and stream a student has been in, with the dates. Written by a database trigger, so every way of
@@ -28,33 +28,33 @@ exports.up = async (knex) => {
         END IF;
         RETURN NEW;
       END IF;
+      -- Dates are whole days and both ends count, so one day never belongs to two classes: the old class ends the
+      -- day before the move, and a class that was only opened today is corrected in place.
       IF OLD.class_id IS DISTINCT FROM NEW.class_id OR OLD.status IS DISTINCT FROM NEW.status THEN
-        UPDATE student_class_history SET to_date = d WHERE student_id = NEW.id AND to_date IS NULL;
         IF NEW.class_id IS NOT NULL AND NEW.status = 'active' THEN
-          INSERT INTO student_class_history (student_id, school_id, class_id, from_date) VALUES (NEW.id, NEW.school_id, NEW.class_id, d);
+          UPDATE student_class_history SET class_id = NEW.class_id, school_id = NEW.school_id
+            WHERE student_id = NEW.id AND to_date IS NULL AND from_date >= d;
+          IF NOT FOUND THEN
+            UPDATE student_class_history SET to_date = d - 1 WHERE student_id = NEW.id AND to_date IS NULL;
+            INSERT INTO student_class_history (student_id, school_id, class_id, from_date) VALUES (NEW.id, NEW.school_id, NEW.class_id, d);
+          END IF;
+        ELSE
+          UPDATE student_class_history SET to_date = GREATEST(from_date, d - 1) WHERE student_id = NEW.id AND to_date IS NULL;
         END IF;
       END IF;
       RETURN NEW;
     END $$ LANGUAGE plpgsql`);
+  // Old pupils: the day they joined their class was never kept. Pupils move class when a year closes, so today's class
+  // is dated from 1 January of the school's current year, or of the year the pupil was added if that is later.
   await knex.raw(`INSERT INTO student_class_history (student_id, school_id, class_id, from_date)
-    SELECT id, school_id, class_id, date_trunc('year', created_at)::date FROM students WHERE class_id IS NOT NULL AND status = 'active'`);
+    SELECT s.id, s.school_id, s.class_id,
+      make_date(GREATEST(extract(year from (s.created_at AT TIME ZONE 'Africa/Dar_es_Salaam'))::int,
+        COALESCE((SELECT max(y.year) FROM academic_years y WHERE y.school_id = s.school_id AND y.status = 'current'), 0)), 1, 1)
+    FROM students s WHERE s.class_id IS NOT NULL AND s.status = 'active'`);
   await knex.raw('CREATE TRIGGER students_class_history AFTER INSERT OR UPDATE OF class_id, status ON students FOR EACH ROW EXECUTE FUNCTION musabe_student_class_history()');
 
-  await knex.schema.createTable('school_years', (t) => {
-    t.increments('id');
-    t.integer('school_id').notNullable().references('id').inTable('schools');
-    t.integer('year').notNullable();
-    t.string('status', 6).notNullable().defaultTo('open');
-    t.integer('opened_by').notNullable().references('id').inTable('users');
-    t.timestamp('opened_at', { useTz: true }).notNullable().defaultTo(knex.fn.now());
-    t.integer('closed_by').references('id').inTable('users');
-    t.timestamp('closed_at', { useTz: true });
-    t.unique(['school_id', 'year']);
-  });
-  await knex.raw(`ALTER TABLE school_years ADD CONSTRAINT school_years_chk CHECK (status IN ('open','closed') AND year BETWEEN 2000 AND 2100)`);
-  await knex.raw("CREATE UNIQUE INDEX school_years_one_open ON school_years (school_id) WHERE status = 'open'");
-  await knex.raw('CREATE TRIGGER school_years_no_delete BEFORE DELETE ON school_years FOR EACH ROW EXECUTE FUNCTION musabe_no_delete()');
-
+  // The year itself is academic_years (migration 062): planned, current, or closed. This migration adds the
+  // history and the promotion decisions that sit on that year. There is no second year table.
   await knex.schema.createTable('school_year_log', (t) => {
     t.increments('id');
     t.integer('school_id').notNullable().references('id').inTable('schools');
@@ -64,7 +64,7 @@ exports.up = async (knex) => {
     t.integer('by').notNullable().references('id').inTable('users');
     t.timestamp('at', { useTz: true }).notNullable().defaultTo(knex.fn.now());
   });
-  await knex.raw("ALTER TABLE school_year_log ADD CONSTRAINT school_year_log_chk CHECK (action IN ('open','close','reopen'))");
+  await knex.raw("ALTER TABLE school_year_log ADD CONSTRAINT school_year_log_chk CHECK (action IN ('create','open','close','reopen'))");
   await knex.raw('CREATE TRIGGER school_year_log_no_delete BEFORE DELETE ON school_year_log FOR EACH ROW EXECUTE FUNCTION musabe_no_delete()');
   await knex.raw('CREATE TRIGGER school_year_log_no_update BEFORE UPDATE ON school_year_log FOR EACH ROW EXECUTE FUNCTION musabe_no_delete()');
 
@@ -101,7 +101,6 @@ exports.down = async (knex) => {
   await knex.schema.dropTableIfExists('student_topic_cover');
   await knex.schema.dropTableIfExists('year_decisions');
   await knex.schema.dropTableIfExists('school_year_log');
-  await knex.schema.dropTableIfExists('school_years');
   await knex.raw('DROP TRIGGER IF EXISTS students_class_history ON students');
   await knex.schema.dropTableIfExists('student_class_history');
   await knex.raw('DROP FUNCTION IF EXISTS musabe_student_class_history()');

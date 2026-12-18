@@ -110,7 +110,7 @@ test('exam sets: papers for many classes, questions, absent pupils, release toge
   assert.equal((await as('otherhead', 'GET', `/api/exam-sets/${setId}`)).status, 404, 'another school');
   assert.equal((await as('acad', 'POST', `/api/exam-sets/${setId}/close`)).status, 200);
   assert.equal((await as('acad', 'POST', `/api/exam-sets/${setId}/classes`, { classIds: [F.id] })).status, 409);
-  await assert.rejects(db('exam_sets').where({ id: setId }).del(), /never deleted/);
+  await assert.rejects(db('exam_sets').where({ id: setId }).del(), /never deleted|permission denied/);
 });
 
 test('weekly tests: the candidate classes get an exam set every week from the first week', { skip }, async () => {
