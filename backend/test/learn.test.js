@@ -70,3 +70,12 @@ test('the Head can send an announcement the parent feed is built to show', { ski
   assert.equal(row.student_id, null);
   assert.equal((await as('teacher', 'POST', '/api/learn/announcements', { title: 'No', body: 'Teachers do not announce to every parent.' })).status, 403);
 });
+
+// "Students to watch" used to fail (503) because it asked roll calls for a column that does not exist (2026-12-16).
+test('Students to watch opens for the Head Master and the Academic Master', { skip }, async () => {
+  for (const who of ['head', 'acad']) {
+    const r = await as(who, 'GET', '/api/learn/watch');
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.ok(Array.isArray(r.json.low) && Array.isArray(r.json.absent));
+  }
+});

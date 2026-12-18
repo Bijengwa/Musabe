@@ -24,6 +24,7 @@ const allSchools = (u) => ROLES[u.role]?.scope === 'all';
 const clean = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+const thisYear = () => Number(today().slice(0, 4));
 const schoolOf = (u, wanted) => (allSchools(u) ? (Number(wanted) || null) : u.school_id);
 const METHODS = { cash: 'Cash', bank: 'Bank', mobile: 'Mobile money' };
 // When a fee is paid (2026-12-10): the parts of the year on the opening-payment letters. Some classes pay in 3 parts

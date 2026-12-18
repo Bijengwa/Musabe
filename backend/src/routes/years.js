@@ -185,7 +185,9 @@ router.post('/:year/close', async (req, res) => {
     moves.get(dest.toClassId).push(s.id);
     enrol.push({ student_id: s.id, class_id: s.class_id, result: 'promoted' });
   }
-  const counts = { promote: studs.filter((s) => s.decision === 'promote').length, repeat: studs.filter((s) => s.decision === 'repeat').length, graduate: leaving.length };
+  // Count what really happens: a pupil marked "promote" in the last class this school runs (Form Four with no Form Five)
+  // graduates, and is counted once, as graduated.
+  const counts = { promote: enrol.filter((e) => e.result === 'promoted').length, repeat: enrol.filter((e) => e.result === 'repeated').length, graduate: leaving.length };
   await db.transaction(async (trx) => {
     for (const [classId, ids] of moves) await trx('students').whereIn('id', ids).update({ class_id: classId, updated_by: req.user.id, updated_at: trx.fn.now() });
     if (leaving.length) await trx('students').whereIn('id', leaving).update({ status: 'left', note: `Graduated ${year}`, updated_by: req.user.id, updated_at: trx.fn.now() });

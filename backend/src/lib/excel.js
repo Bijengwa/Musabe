@@ -35,6 +35,11 @@ function checkXlsx(buffer) {
     if (buffer.readUInt32LE(ptr + 24) > MAX_UNPACKED) throw tooBig(); // the size the file itself says
     if (packed === 0xffffffff || local === 0xffffffff) throw tooBig(); // zip64: far beyond an ordinary school file
     if (local + 30 > buffer.length || buffer.readUInt32LE(local) !== 0x04034b50) throw damaged();
+    // The names of the parts: an ordinary workbook has no macros, ActiveX, embedded programs or odd paths.
+    const name = buffer.toString('latin1', ptr + 46, ptr + 46 + buffer.readUInt16LE(ptr + 28));
+    if (/(^|\/)(vbaProject|vbaData)|(^|\/)(activeX|embeddings)\//i.test(name))
+      throw new HttpError(400, 'This Excel file has macros or hidden programs inside, so it is not accepted. Save it as an ordinary Excel Workbook (.xlsx) and upload it again.');
+    if (/^[\\/]|\\|(^|\/)\.\.(\/|$)|^[a-z]:/i.test(name)) throw damaged();
     const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
     if (start + packed > buffer.length) throw damaged();
     if (method === 0) total += packed;
