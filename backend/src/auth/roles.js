@@ -283,11 +283,17 @@ const isSchoolRole = (r) => SCHOOL_ROLES.includes(r);
 const pageAccess = (role, page) => ACCESS[role]?.[page] || null;
 
 // Can `actor` manage (edit, reset, switch off) the account `target`?
+// Every role the person holds counts, not only the main one (2026-12-18, security audit): a School Admin must not reset the
+// password of a teacher who is also an Accountant or a Super Admin, and then sign in as that person.
+// target.extra_roles = the person's active extra roles ([{ role, school_id }]). If the caller did not load them, the answer
+// is "no", so a forgotten load can never let someone through.
 function canManage(actor, target) {
   if (!actor || !target || actor.id === target.id) return false;
   const allowed = CREATES[actor.role];
-  if (!allowed || !allowed.includes(target.role)) return false;
-  if (actor.role === 'sadmin') return target.school_id === actor.school_id;
+  if (!allowed || !Array.isArray(target.extra_roles)) return false;
+  const all = [{ role: target.role, school_id: target.school_id }, ...target.extra_roles];
+  if (!all.every((r) => allowed.includes(r.role))) return false;
+  if (actor.role === 'sadmin') return all.every((r) => r.school_id === actor.school_id);
   return true;
 }
 
