@@ -244,6 +244,8 @@ DECLARE
     "store_folders":        "SELECT, INSERT, UPDATE",
     "store_book_items":     "SELECT, INSERT, UPDATE",
     "store_book_entries":   "SELECT, INSERT",
+    "mcc_costs":            "SELECT, INSERT, UPDATE, DELETE",
+    "mcc_usage":            "SELECT, INSERT",
     "knex_migrations":      "",
     "knex_migrations_lock": ""
   }';
