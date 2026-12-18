@@ -1,5 +1,6 @@
 // Comments of the Assistant Director, under the calendar. What is shown, and what a new comment is about, follows the
 // view: a day, a month, or the whole year. The school marks each one as done.
+// Replies (2026-12-17): the school and the Assistant Director answer under a comment (also from Notifications).
 import { useState } from 'react';
 import { api } from '../../api';
 import { ErrorNote, fmtWhen, useConfirm } from '../ui';
@@ -12,9 +13,12 @@ export function Comments({ view, year, month, day, school, list, error, reload, 
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
+  const [answering, setAnswering] = useState(null); // comment id being answered
+  const [answer, setAnswer] = useState('');
   const target = view === 'day' ? { scope: 'day', day } : view === 'month' ? { scope: 'month', month: month + 1 } : { scope: 'year' };
   const monthStart = `${year}-${String(month + 1).padStart(2, '0')}`;
-  const shown = (list || []).filter((c) => (view === 'day' ? c.day === day
+  const replies = (list || []).filter((c) => c.replyTo);
+  const shown = (list || []).filter((c) => !c.replyTo).filter((c) => (view === 'day' ? c.day === day
     : view === 'month' ? c.month === month + 1 || (c.day || '').startsWith(monthStart) : true));
   const run = async (work) => {
     setBusy(true); setFailed('');
@@ -23,6 +27,10 @@ export function Comments({ view, year, month, day, school, list, error, reload, 
   const add = (e) => {
     e.preventDefault();
     run(async () => { await api.post('/calendar/comments', { schoolId: school, year, body: text, ...target }); setText(''); });
+  };
+  const sendAnswer = (e, c) => {
+    e.preventDefault();
+    run(async () => { await api.post(`/calendar/comments/${c.id}/reply`, { body: answer }); setAnswer(''); setAnswering(null); });
   };
   const remove = async (c) => {
     if (await confirm({ title: 'Remove this comment?', body: c.body, ok: 'Remove', danger: true })) run(() => api.del(`/calendar/comments/${c.id}`));
@@ -41,7 +49,20 @@ export function Comments({ view, year, month, day, school, list, error, reload, 
               {c.scope === 'year' ? <b>{about(c, year)}</b> : <button type="button" className="cal-link" onClick={() => onGo(c)}>{about(c, year)}</button>}
               <p>{c.body}</p>
               <span className="small muted">{c.by}, {fmtWhen(c.at)}{c.doneAt ? ` · Done by ${c.doneBy}, ${fmtWhen(c.doneAt)}` : ''}</span>
+              {replies.filter((r) => r.replyTo === c.id).map((r) => (
+                <div key={r.id} className="cal-reply"><p>{r.body}</p><span className="small muted">{r.by}, {fmtWhen(r.at)}</span></div>
+              ))}
+              {answering === c.id && (
+                <form className="cal-replyform" onSubmit={(e) => sendAnswer(e, c)}>
+                  <textarea autoFocus value={answer} rows={2} maxLength={1000} placeholder="Write your reply…" onChange={(e) => setAnswer(e.target.value)} />
+                  <span className="row" style={{ gap: 6 }}>
+                    <button className="btn sm p" disabled={busy || answer.trim().length < 2}>Send reply</button>
+                    <button type="button" className="btn sm" onClick={() => setAnswering(null)}>Cancel</button>
+                  </span>
+                </form>
+              )}
             </div>
+            {(canWrite || canApprove) && answering !== c.id && <button type="button" className="btn sm" disabled={busy} onClick={() => { setAnswering(c.id); setAnswer(''); }}>Reply</button>}
             {canWrite && <button type="button" className="btn sm" disabled={busy} onClick={() => run(() => api.post(`/calendar/comments/${c.id}/done`, { done: !c.doneAt }))}>{c.doneAt ? 'Open again' : 'Mark as done'}</button>}
             {canApprove && c.mine && <button type="button" className="btn sm" disabled={busy} onClick={() => remove(c)}>Remove</button>}
           </li>

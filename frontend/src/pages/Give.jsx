@@ -18,7 +18,7 @@ export default function Give() {
   const [q, setQ] = useState(() => params.get('q') || ''); // from the home page: Give on one receipt
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [giving, setGiving] = useState(null); // receipt id
+  const [giving, setGiving] = useState(() => Number(params.get('give')) || null); // receipt id (?give=: from a notification)
   const [view, setView] = useState(null);
   const [who, setWho] = useState(null);       // the student whose ID card was scanned
   const [scanError, setScanError] = useState('');

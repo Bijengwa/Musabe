@@ -1,6 +1,7 @@
 // Receipts: every receipt, live. Administration sees all schools (or the one chosen at the top);
 // school staff see their own school. Late = paid but items not fully given after the set hours.
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { useLive } from '../live';
@@ -21,7 +22,8 @@ export default function Receipts() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState(null);
+  const [search] = useSearchParams();
+  const [open, setOpen] = useState(() => Number(search.get('receipt')) || null); // ?receipt=: from a notification
 
   const params = new URLSearchParams();
   if (status) params.set('status', status);

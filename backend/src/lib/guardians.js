@@ -49,6 +49,16 @@ function relationOf(v) {
   return map[t] || null;
 }
 
+// When a list gives only the parent's name and phone, no relationship (B-SMART, old class lists), 2026-12-16:
+// a guardian whose names are the child's middle name and surname is the father (ABDUKARIM FADHILI SIKWALA -> FADHILI SIKWALA).
+// Anyone else stays "guardian" until the school writes the real relationship.
+function guessRelation(guardianName, child) {
+  const g = up(guardianName).split(' ').filter(Boolean);
+  const middle = up(child?.middleName).split(' ').filter(Boolean)[0];
+  const last = up(child?.lastName);
+  return g.length >= 2 && middle && last && g[0] === middle && g[g.length - 1] === last ? 'father' : 'guardian';
+}
+
 // Check one list (from the form, the bulk editor or one Excel row).
 // Returns { list: [{ id?, full_name, phone, relationship }], errors: [text] }. Never throws.
 function check(input) {
@@ -157,4 +167,4 @@ const out = (g) => ({
 const FIRST_NAME = '(SELECT g.full_name FROM student_guardians g WHERE g.student_id = s.id ORDER BY g.position, g.id LIMIT 1)';
 const FIRST_PHONE = '(SELECT g.phone FROM student_guardians g WHERE g.student_id = s.id ORDER BY g.position, g.id LIMIT 1)';
 
-module.exports = { RELATIONS, LABEL, TITLES, MAX, nameOf, phoneOf, relationOf, check, clean, samePerson, save, text, same, forStudents, out, FIRST_NAME, FIRST_PHONE };
+module.exports = { RELATIONS, LABEL, TITLES, MAX, nameOf, phoneOf, relationOf, guessRelation, check, clean, samePerson, save, text, same, forStudents, out, FIRST_NAME, FIRST_PHONE };

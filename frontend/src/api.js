@@ -5,11 +5,8 @@ export class ApiError extends Error {
   constructor(status, message, data) { super(message); this.status = status; this.data = data || {}; }
 }
 
-// Saves that always write a parent notice: announcement, released results, a receipt, giving paid items,
-// and confirming a control number (that writes the receipt). Issuing or returning is included only when
-// the person is a student. A place, the kitchen, or a staff member does not tell a parent. Returns and
-// Issue Notes tell the server, which pulses parentmsg only when a student notice was saved.
-const PARENT_SEND = /^\/(?:learn\/announcements|academic\/papers\/[^/]+\/release|academic\/report-cards\/release|receipts\/[^/]+\/give|receipts|bills\/[^/]+\/paid)$/;
+// Saves that write a parent notice or message to parents.
+const PARENT_SEND = /^\/(?:messages|learn\/announcements|academic\/papers\/[^/]+\/release|academic\/report-cards\/release|exam-sets\/[^/]+\/release|secondary-cards\/release|discipline\/[^/]+\/parent|receipts\/[^/]+\/give|receipts|bills\/[^/]+\/paid)$/;
 
 function sendsToParent(method, path, body) {
   if (method !== 'POST') return false;
@@ -42,7 +39,7 @@ async function request(method, path, body) {
     ok = true;
     return data;
   } finally {
-    end?.(ok);
+    if (end) end(ok);
   }
 }
 

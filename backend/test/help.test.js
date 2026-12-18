@@ -32,7 +32,7 @@ test.before(async () => {
   if (!URL) return;
   ({ server, port } = await listen(app));
   const em = await db('schools').where({ code: 'pre' }).first();
-  for (const [key, role, school] of [['keeper', 'storekeeper', null], ['bursar', 'bursar', em.id]]) {
+  for (const [key, role, school] of [['keeper', 'storekeeper', null], ['bursar', 'bursar', em.id], ['super', 'super', null]]) {
     const username = `${key}_${tag}`.toLowerCase();
     const [u] = await db('users').insert({ full_name: `Test ${key} ${tag}`, username, role, school_id: school, password_hash: await bcrypt.hash(password, 4), must_change_password: false }).returning('id');
     const r = await request({ port, method: 'POST', path: '/api/auth/login', body: { username, password } });
@@ -78,4 +78,91 @@ test('guide book: own role only, the right pages, view-only marked', { skip }, a
   assert.equal((await as('keeper', 'GET', '/api/help/guide?role=bursar')).status, 403);
   assert.equal((await as('keeper', 'GET', '/api/help/guide?role=storekeeper')).status, 200);
   assert.equal((await as('keeper', 'GET', '/api/help/guide?role=nobody')).status, 404);
+});
+
+// The personal guide book (2026-12-17)
+test('guide book: the menu in the book is the sidebar of the app (frontend/src/nav.js): groups, labels, order, routes', async () => {
+  const path = require('path');
+  const { pathToFileURL } = require('url');
+  const web = await import(pathToFileURL(path.join(__dirname, '../../frontend/src/nav.js')).href);
+  const book = require('../src/help/book');
+  const G = require('../src/help/guide');
+  const { ROLES, ACCESS } = require('../src/auth/roles');
+  const items = new Map(web.ALL_PAGES.map((i) => [i.key, i]));
+  // Every group: the same id and label, and every item in it is in the same group of the sidebar, with the same label.
+  assert.deepEqual(book.NAV.map(([id]) => id), web.NAV.map((g) => g.id), 'the groups, in the order of the sidebar');
+  for (const [id, label, list] of book.NAV) {
+    const g = web.NAV.find((x) => x.id === id);
+    assert.equal(label, g.group, `group ${id}: label`);
+    for (const [key, navKey, itemLabel] of list) {
+      const i = g.items.find((x) => x.key === navKey);
+      assert.ok(i, `${key}: menu item "${navKey}" is in the group "${g.group}" of nav.js`);
+      assert.equal(itemLabel, i.label, `${key}: the label of the menu item`);
+      assert.ok(i.path && items.get(navKey) === i, `${key}: the menu item has a route (${i.path})`);
+    }
+  }
+  // Each role's menu order, and the items hidden from a role.
+  for (const role of Object.keys(ROLES)) {
+    assert.deepEqual(book.navFor(role).map(([id]) => id), web.navFor(role).map((g) => g.id), `${role}: the order of the menu`);
+  }
+  for (const i of web.ALL_PAGES.filter((x) => x.hideFor)) assert.deepEqual(book.HIDE[i.key], i.hideFor, `${i.key}: hidden for the same roles`);
+  // Every page of the guide that a role can open has its place in the menu.
+  const placed = new Set(Object.keys(book.MENU));
+  for (const key of Object.keys(G.pages)) {
+    if (Object.values(ACCESS).some((a) => a[key])) assert.ok(placed.has(key), `${key}: the guide says where it is in the menu`);
+  }
+  // The pages every person has, named in "My account", are in the app with the same words.
+  const mine = web.MY_PAGES.map((p) => p.label);
+  for (const w of ['My profile', 'Settings', 'My guide book']) assert.ok(mine.includes(w), `"${w}" is in the top-right menu`);
+});
+
+test('guide book: written to the reader, with the badge letters', () => {
+  const { bookFor, initialsOf } = require('../src/help/book');
+  assert.equal(initialsOf('Mr Kapele John Mussa'), 'KM');
+  const b = bookFor('acc', { full_name: 'Kapele Mussa' }, { mine: true });
+  assert.equal(b.reader.initials, 'KM');
+  assert.match(b.hello, /Hello Kapele/);
+  assert.ok(b.always.steps.some((s) => s.includes('**KM** badge')));
+  assert.ok(!JSON.stringify(b).match(/\{(name|first|initials|school)\}/), 'no words left to fill in');
+  const other = bookFor('bursar', { full_name: 'Kapele Mussa' }, { mine: false });
+  assert.equal(other.reader, null);
+  assert.doesNotMatch(JSON.stringify(other), /Kapele/, 'another role\'s book has no reader name');
+});
+
+test('guide book: "My account" is written from the reader\'s own account', () => {
+  const { bookFor } = require('../src/help/book');
+  const me = { full_name: 'Kapele Mussa' };
+  const none = bookFor('acc', me, { mine: true, facts: { hasSignature: false, hasPin: false, phone: '', email: '', away: false, canBeAway: false, roles: ['Accountant'], onPayroll: false, payslips: 0 } });
+  assert.ok(none.todo.some((t) => /not set your signing PIN/.test(t)), 'no PIN: told to set it');
+  assert.ok(none.todo.some((t) => /not saved your signature/.test(t)));
+  const text = none.always.steps.join(' ');
+  assert.match(text, /round badge with your initials \*\*KM\*\*/);
+  assert.match(text, /click your name \*\*Kapele Mussa\*\*/);
+  assert.doesNotMatch(text, /Am I in the office|Working as|My payslips/, 'only what this person has');
+  const all = bookFor('manager', me, { mine: true, facts: { hasSignature: true, hasPin: true, phone: '0712345678', email: '', away: true, canBeAway: true, roles: ['Manager', 'Accountant (BOYS)'], onPayroll: true, payslips: 3 } });
+  assert.deepEqual(all.todo, []);
+  const t2 = all.always.steps.join(' ');
+  assert.match(t2, /Am I in the office/);
+  assert.match(t2, /Working as/);
+  assert.match(t2, /3 payslips/);
+  assert.match(t2, /phone \*\*0712345678\*\*/);
+});
+
+test('guide book comments: own book only, length, only saved (nobody in the school is told)', { skip }, async () => {
+  let r = await as('bursar', 'POST', '/api/help/guide/comments', { section: 'sell', text: 'Step 3 is not clear.' });
+  assert.equal(r.status, 201);
+  const id = r.json.id;
+  assert.equal((await as('bursar', 'POST', '/api/help/guide/comments', { section: 'stockin', text: 'Not my page' })).status, 400, 'a part of another role');
+  assert.equal((await as('bursar', 'POST', '/api/help/guide/comments', { section: 'sell', text: 'x' })).status, 400);
+  assert.equal((await as('bursar', 'POST', '/api/help/guide/comments', { section: 'sell', text: 'y'.repeat(1001) })).status, 400);
+  assert.equal((await request({ port, method: 'POST', path: '/api/help/guide/comments', body: { section: 'sell', text: 'hello there' } })).status, 401);
+  r = await as('bursar', 'GET', '/api/help/guide');
+  assert.ok(r.json.comments.some((c) => c.id === id && c.section === 'sell'), 'the writer sees their comment');
+  const row = await db('guide_comments').where({ id }).first();
+  assert.equal(row.role, 'bursar'); assert.equal(row.section_key, 'sell'); assert.equal(row.status, 'open');
+  assert.notEqual((await as('super', 'GET', '/api/help/guide/comments')).status, 200, 'no list for any role');
+  r = await as('super', 'GET', '/api/notifications');
+  assert.ok(!r.json.items.some((i) => /guide book/.test(i.summary)), 'the Super Admin is not told');
+  r = await as('bursar', 'GET', '/api/help/guide.pdf');
+  assert.equal(r.status, 200); assert.match(r.headers['content-type'], /pdf/);
 });

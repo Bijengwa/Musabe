@@ -269,7 +269,7 @@ router.post('/:id/release', requirePage('marks'), async (req, res) => {
     const told = new Set(await trx('parent_notices').where({ ref: `EXS${set.id}` }).whereIn('student_id', pupils).pluck('student_id'));
     const notices = pupils.filter((id) => !told.has(id)).map((id) => ({ student_id: id, school_id: set.school_id, kind: 'report', title: `${set.name} results`,
       body: `The results of ${set.name} (term ${set.term} ${set.year}) are out. Ask the school for the results sheet.`, ref: `EXS${set.id}` }));
-    if (notices.length) await trx.batchInsert('parent_notices', notices, 500);
+    if (notices.length) { await trx.batchInsert('parent_notices', notices, 500); require('../lib/parents').pulse(set.school_id, trx); }
     await audit(req, 'examset.release', `Exam ${set.name}: ${papers.length} papers released`, { schoolId: set.school_id, detail: { examSetId: set.id, papers: papers.map((p) => p.id) } }, trx);
     return { released: papers.length, told: notices.length };
   });

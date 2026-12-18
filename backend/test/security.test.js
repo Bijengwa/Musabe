@@ -79,20 +79,36 @@ test('password rule: 12+ characters, not common, not the own name', { skip }, as
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
 });
 
-test('sign-in: same reply for unknown user, wrong password and lock; lock is per address', { skip }, async () => {
+test('sign-in: same reply for unknown user and wrong password; a lock says so; lock is per address', { skip }, async () => {
   const u = await makeUser('lock', 'aacc', null);
   const a = await login('no_such_user_zz', 'whatever-123456');
   const b = await login(u.username, 'wrong-password-123');
   assert.equal(a.status, 401); assert.equal(b.status, 401);
   assert.equal(a.json.error, b.json.error);
-  for (let i = 0; i < 4; i++) await login(u.username, 'wrong-password-123');
-  const locked = await login(u.username, password); // right password, but this address is waiting
-  assert.equal(locked.status, 401);
-  assert.equal(locked.json.error, b.json.error);
+  for (let i = 0; i < 3; i++) await login(u.username, 'wrong-password-123');
+  const fifth = await login(u.username, 'wrong-password-123');
+  assert.equal(fifth.status, 423); assert.match(fifth.json.error, /locked for 15 minutes/);
+  const locked = await login(u.username, password); // right password, but this address is waiting: not "wrong password"
+  assert.equal(locked.status, 423);
+  assert.match(locked.json.error, /locked for \d+ more minute/);
+  assert.doesNotMatch(locked.json.error, /^Wrong/);
   const other = await login(u.username, password, '127.0.0.2'); // another computer can still sign in
   assert.equal(other.status, 200, JSON.stringify(other.json));
   const failed = await db('audit_log').where({ action: 'auth.login_failed', user_id: u.id }).count('* as n');
   assert.ok(Number(failed[0].n) >= 5);
+});
+
+test('sign-in by a phone number shared by two accounts: the switched-off one is ignored, two active ones are named', { skip }, async () => {
+  const phone = `07${String(Date.now()).slice(-8)}`;
+  const on = await makeUser('ph_on', 'aacc', null, { phone });
+  await makeUser('ph_off', 'aacc', null, { phone, active: false });
+  const r = await login(phone, password);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  await makeUser('ph_on2', 'aacc', null, { phone });
+  const two = await login(phone, password);
+  assert.equal(two.status, 401);
+  assert.match(two.json.error, /more than one account/);
+  assert.equal((await login(on.username, password)).status, 200, 'the username still works');
 });
 
 test('temporary password expires', { skip }, async () => {

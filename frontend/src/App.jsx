@@ -12,6 +12,7 @@ const Home = lazy(() => import('./pages/Home'));
 const Staff = lazy(() => import('./pages/Staff'));
 const Schools = lazy(() => import('./pages/Schools'));
 const Audit = lazy(() => import('./pages/Audit'));
+const Notifications = lazy(() => import('./pages/Notifications'));
 const Items = lazy(() => import('./pages/Items'));
 const Sell = lazy(() => import('./pages/Sell'));
 const Receipts = lazy(() => import('./pages/Receipts'));
@@ -104,6 +105,7 @@ function Routed() {
             return p.path === '/' ? <Route key={p.key} index element={el} /> : <Route key={p.key} path={`${p.path.slice(1)}/*`} element={el} />;
           })}
           {/* Every role has these. */}
+          <Route path="notifications/*" element={<Notifications />} />
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
           <Route path="guide" element={<Guide />} />

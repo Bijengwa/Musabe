@@ -8,7 +8,7 @@ import { Empty, ErrorNote, ExcelButton, Icon, PageHead, Panel, SkeletonTable, fm
 
 const GROUP_ICON = { library: 'box', accounts: 'key', schools: 'building', academic: 'book', other: 'list' };
 
-// Activity: everything that happens, live. Filter by area, role, date or words. Download to Excel.
+// Activity log: everything that happens, live (who did what, when). Notifications are their own page (2026-12-17). Filter by area, role, date or words. Download to Excel.
 export default function Audit() {
   const { user } = useAuth();
   const [scope] = useScope();
@@ -43,7 +43,7 @@ export default function Audit() {
 
   return (
     <>
-      <PageHead title="Activity" sub={user.role === 'super' || user.scope === 'all' && groups.length > 2
+      <PageHead title="Activity log" sub={user.role === 'super' || user.scope === 'all' && groups.length > 2
         ? 'Everything that happens in the system, as it happens: who did it and when. Nobody can change or delete it.'
         : 'What happens in your area, as it happens: who did it and when.'}>
         <ExcelButton href={`/api/audit/export.xlsx?${params}`} />

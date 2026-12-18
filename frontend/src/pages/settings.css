@@ -1,0 +1,65 @@
+/* Settings (2026-12-18): like Opera's settings. A list of parts on the left; clicking one shows only that part
+   on the right, so the page never becomes one long scroll. No boxes inside boxes: each part is a heading and rows
+   split by thin lines. Only the danger zone has a red frame. */
+.st { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 40px; align-items: start }
+.st-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding-right: 14px; border-right: 1px solid var(--line) }
+.st-nav a { position: relative; display: flex; align-items: center; gap: 11px; height: 38px; padding: 0 12px; border-radius: 8px; text-decoration: none; color: var(--muted); font-weight: 500; white-space: nowrap }
+.st-nav a .ic { width: 20px; height: 20px; flex: none }
+.st-nav a:hover { background: var(--soft); color: var(--ink) }
+.st-nav a.on { background: var(--primary-soft); color: var(--primary); font-weight: 600 }
+.st-nav a.on::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: currentColor }
+.st-nav a.bad { color: var(--bad); margin-top: 9px }
+.st-nav a.bad::after { content: ''; position: absolute; left: 12px; right: 12px; top: -6px; border-top: 1px solid var(--line) }
+.st-nav a.bad.on, .st-nav a.bad:hover { background: var(--bad-soft); color: var(--bad) }
+
+.st-body { min-width: 0; min-height: 60vh }
+.st-head { padding-bottom: 10px; border-bottom: 1px solid var(--line) }
+.st-head h2 { font-size: 17px }
+.st-head p { margin: 3px 0 0; color: var(--muted); font-size: 13px }
+
+.st-row { display: flex; gap: 24px; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid var(--line) }
+.st-row:last-child { border-bottom: 0 }
+.st-row.wide { flex-direction: column; align-items: stretch; gap: 12px }
+.st-what { min-width: 0; flex: 1 }
+.st-what b { font-weight: 600 }
+.st-what p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; max-width: 52ch }
+.st-ctl { flex: none; display: flex; align-items: center; gap: 8px }
+.st-row.wide .st-ctl { flex: auto }
+.st-row.wide .choices { width: 100% }
+
+/* Language: two big choices, each in its own language */
+.st-lang { display: flex; gap: 8px }
+.st-lang button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 138px; padding: 9px 34px 9px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left }
+.st-lang button:hover { border-color: var(--primary) }
+.st-lang button.on { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft) }
+.st-lang button span { font-size: 12px; color: var(--muted) }
+.st-lang button .ic { position: absolute; right: 10px; top: 11px; width: 16px; height: 16px; color: var(--primary) }
+
+.st-devices { display: flex; flex-direction: column }
+.st-dev { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line) }
+.st-dev:first-child { border-top: 0; padding-top: 0 }
+.st-dev .grow { flex: 1; min-width: 0 }
+.st-dev .st-when { display: block; color: var(--muted); font-size: 12.5px }
+.st-dev .st-when i { font-style: normal }
+
+.st-sec.danger { border: 1.5px solid color-mix(in srgb, var(--bad) 45%, transparent); border-radius: var(--r); padding: 16px 18px 4px }
+.st-sec.danger .st-head { border-bottom-color: color-mix(in srgb, var(--bad) 25%, transparent) }
+.st-sec.danger .st-head h2 { color: var(--bad) }
+.st-sec.danger .st-row { border-bottom-color: color-mix(in srgb, var(--bad) 18%, transparent) }
+
+@media (max-width: 1000px) {
+  .st { grid-template-columns: minmax(0, 1fr); gap: 18px }
+  .st-nav { position: static; flex-direction: row; gap: 6px; padding: 0 0 2px; border-right: 0; overflow-x: auto; scrollbar-width: none }
+  .st-nav::-webkit-scrollbar { display: none }
+  .st-nav a { flex: none; height: 34px; padding: 0 13px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px }
+  .st-nav a.on { border-color: transparent }
+  .st-nav a.on::before, .st-nav a.bad::after { display: none }
+  .st-nav a.bad { margin-top: 0 }
+}
+@media (max-width: 620px) {
+  .st-row { flex-direction: column; align-items: stretch; gap: 10px }
+  .st-ctl { flex-wrap: wrap }
+  .st-lang { width: 100% }
+  .st-lang button { flex: 1; min-width: 0 }
+  .st-sec.danger { padding: 14px 14px 2px }
+}

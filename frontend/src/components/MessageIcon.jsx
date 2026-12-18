@@ -1,6 +1,6 @@
-// Double speech-bubble mark. Calm until parent notices are being sent, then the dots
-// bounce and a small pip shows. prefers-reduced-motion drops the motion; the pip and
-// the "Sending" label stay, so the state is still visible.
+// Double speech-bubble icon. Calm until messages or notices are being sent to parents,
+// then the dots bounce smoothly and a small active pip pulses.
+// Respects prefers-reduced-motion (keeps the pip & label without motion).
 import { useParentSending } from '../parentSend';
 import './message-icon.css';
 

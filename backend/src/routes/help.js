@@ -5,10 +5,8 @@
 const express = require('express');
 const { HttpError } = require('../lib/util');
 const { requireAuth } = require('../auth/session');
-const { ROLES, ACCESS, SCHOOL_ROLES } = require('../auth/roles');
+const { ROLES, ACCESS, SCHOOL_ROLES, roleLabelFor } = require('../auth/roles');
 const NOTES = require('../help/pages');
-const { guideFor } = require('../help/book');
-const db = require('../db');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -39,32 +37,6 @@ ${notesFor(user.role)}
 - ${NOTES._always}`;
 }
 
-// Same page filter as GET /auth/me: a subject teacher sees duty and roll call only while on duty,
-// and My teaching is hidden for a leader who is not assigned to a class.
-// Everyone reads their own book. The head office may open any role's book, and the Head Master or
-// School Admin may open a school role's book, so they can print it for their staff.
-const ANY_BOOK = ['super', 'director', 'adirector', 'manager', 'hr'];
-const SCHOOL_BOOKS = ['head', 'sadmin'];
-const booksFor = (me) => (ANY_BOOK.includes(me) ? Object.keys(ROLES) : SCHOOL_BOOKS.includes(me) ? SCHOOL_ROLES : [me]);
-
-router.get('/guide', async (req, res) => {
-  const may = booksFor(req.user.role);
-  const role = req.query.role ? String(req.query.role) : req.user.role;
-  if (!ROLES[role]) throw new HttpError(404, 'No such role.');
-  if (!may.includes(role)) throw new HttpError(403, 'You can open the guide book of your own role only.');
-  const pages = { ...(ACCESS[role] || {}) };
-  if (role === req.user.role && req.user.school_id) {
-    if (req.user.role === 'teacher' && !(await require('../lib/duty').onDuty(db, req.user.id, req.user.school_id, require('../lib/duty').today()))) {
-      delete pages.duty;
-      delete pages.rollcall;
-    }
-    if (pages.teaching && req.user.role !== 'teacher' && !(await db('class_subjects').where({ teacher_id: req.user.id, active: true }).first('id'))) delete pages.teaching;
-  }
-  const book = guideFor(role, pages);
-  book.roles = may.length > 1 ? may.map((k) => ({ key: k, label: ROLES[k].label })) : [];
-  res.json(book);
-});
-
 router.post('/chat', async (req, res) => {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new HttpError(424, 'The help chat is not set up yet. Ask the Super Admin.');
@@ -91,6 +63,98 @@ router.post('/chat', async (req, res) => {
   if (!r.ok) throw new HttpError(424, 'The help chat had a problem. Try again in a moment.');
   const text = (d?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
   res.json({ reply: text || 'Sorry, I have no answer for that. Ask the Super Admin.' });
+});
+
+// ---------- The guide book (2026-12-08) ----------
+// GET /api/help/guide?role= — the guide book of a role: who the role is, its daily and weekly work, then how to use
+// every page it can open, in the order of the menu. Everyone gets the book of their own role. The head office (Super
+// Admin, Director, Assistant Director, Manager, HR) may open any role's book; the Head Master and the School Admin
+// those of the school roles, to print them for their staff.
+const GUIDE = require('../help/guide');
+const ANY_BOOK = ['super', 'director', 'adirector', 'manager', 'hr'];
+const SCHOOL_BOOKS = ['head', 'sadmin'];
+const booksFor = (me) => (ANY_BOOK.includes(me) ? Object.keys(ROLES) : SCHOOL_BOOKS.includes(me) ? SCHOOL_ROLES : [me]);
+
+// The book is written to its reader (help/book.js): their name, the badge at the top right, the real menu labels.
+// The reader's own comments come with it, each under its part.
+const db = require('../db');
+const { publish } = require('../realtime');
+const { bookFor, partsOf } = require('../help/book');
+
+// What "My account" says about the reader's own account: signature and PIN set or not, phone and email, roles, payslips.
+async function factsFor(u) {
+  const [{ n, emp }] = await db('payroll_employees as e').leftJoin('payroll_lines as l', 'l.employee_id', 'e.id')
+    .leftJoin('payroll_runs as r', function on() { this.on('r.id', 'l.run_id').onIn('r.status', ['approved', 'paid']); })
+    .where('e.user_id', u.id).select(db.raw('count(r.id)::int as n'), db.raw('count(distinct e.id)::int as emp'));
+  const roles = (u.roles || [{ role: u.role, school_short: u.school_short }]).filter((r) => ROLES[r.role])
+    .map((r) => `${roleLabelFor(r.role, u.gender) || ROLES[r.role].label}${r.school_short ? ` (${r.school_short})` : ''}`);
+  return { hasSignature: !!u.signature_image, hasPin: !!u.signing_pin_hash, phone: u.phone || '', email: u.email || '', away: !!u.away,
+    canBeAway: (u.roles || [{ role: u.role }]).some((r) => ['manager', 'amanager'].includes(r.role)), roles,
+    onPayroll: emp > 0, payslips: n };
+}
+
+// Same page filter as GET /auth/me: a subject teacher sees duty and roll call only while on duty,
+// and My teaching is hidden for a leader who is not assigned to a class.
+async function pagesNow(u) {
+  const pages = { ...(ACCESS[u.role] || {}) };
+  if (!u.school_id) return pages;
+  const duty = require('../lib/duty');
+  if (u.role === 'teacher' && !(await duty.onDuty(db, u.id, u.school_id, duty.today()))) { delete pages.duty; delete pages.rollcall; }
+  if (pages.teaching && u.role !== 'teacher' && !(await db('class_subjects').where({ teacher_id: u.id, active: true }).first('id'))) delete pages.teaching;
+  return pages;
+}
+
+async function bookOf(req) {
+  const may = booksFor(req.user.role);
+  const role = req.query.role ? String(req.query.role) : req.user.role;
+  if (!ROLES[role]) throw new HttpError(404, 'No such role.');
+  if (!may.includes(role)) throw new HttpError(403, 'You can open the guide book of your own role only.');
+  const mine = role === req.user.role;
+  const book = bookFor(role, req.user, { mine, schoolName: req.user.school_name, facts: mine ? await factsFor(req.user) : null, pages: mine ? await pagesNow(req.user) : null });
+  return { book, may };
+}
+
+router.get('/guide', async (req, res) => {
+  const { book, may } = await bookOf(req);
+  const mine = await db('guide_comments').where({ user_id: req.user.id, role: book.role }).orderBy('id', 'desc').limit(200)
+    .select('id', 'section_key as section', 'body', 'status', 'created_at as at');
+  res.json({ ...book, comments: mine, canSeeAll: req.user.role === 'super',
+    roles: may.length > 1 ? may.map((k) => ({ key: k, label: ROLES[k].label })) : [] });
+});
+
+// ---------- The guide book as a PDF (2026-12-17): the same words, laid out for A4, the reader's name on the cover ----------
+router.get('/guide.pdf', async (req, res) => {
+  const { book } = await bookOf(req);
+  const { guidePdf } = require('../help/book-pdf');
+  const who = book.reader ? book.reader.name : '';
+  const name = `Musabe guide book - ${book.roleLabel}${who ? ` - ${who}` : ''}`.replace(/[^A-Za-z0-9 .-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}.pdf"`);
+  guidePdf(book, res);
+});
+
+// ---------- Comments on the guide book (2026-12-17) ----------
+// Anyone signed in writes, about a part of the book of their own role, what is wrong or not clear. Only saved
+// (guide_comments: who, role, school, part, words, time, status): nobody in the school is told, no role sees them.
+// A separate developer app reads the table later and sets the status (open, seen, resolved). The writer sees their own.
+// At most 20 comments an hour a person.
+const PER_HOUR_COMMENTS = 20;
+
+router.post('/guide/comments', async (req, res) => {
+  const book = bookFor(req.user.role, req.user, { mine: true, schoolName: req.user.school_name });
+  const parts = partsOf(book);
+  const section = String(req.body?.section ?? '');
+  if (!parts.has(section)) throw new HttpError(400, 'Choose a part of your guide book.');
+  const body = String(req.body?.text ?? '').replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').trim();
+  if (body.length < 3) throw new HttpError(400, 'Write what is wrong or not clear (at least 3 letters).');
+  if (body.length > 1000) throw new HttpError(400, 'Keep it under 1000 letters.');
+  const [{ n }] = await db('guide_comments').where({ user_id: req.user.id }).where('created_at', '>', db.raw("now() - interval '1 hour'")).count('* as n');
+  if (Number(n) >= PER_HOUR_COMMENTS) throw new HttpError(429, 'You sent many comments this hour. Please wait a little.');
+  const title = parts.get(section);
+  const [row] = await db('guide_comments').insert({ user_id: req.user.id, role: req.user.role, school_id: req.user.school_id || null,
+    section_key: section, section_title: title, body }).returning(['id', 'section_key as section', 'body', 'status', 'created_at as at']);
+  publish({ topics: ['guide'], userIds: [req.user.id] });
+  res.status(201).json(row);
 });
 
 module.exports = router;

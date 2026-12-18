@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { PageTitleCtx } from '../layout/pageTitle';
 
 const P = {
   home: 'M3 11l9-8 9 8M5 10v10h14V10', building: 'M4 21V6l8-3 8 3v15M9 21v-5h6v5M8 9h1M15 9h1M8 13h1M15 13h1',
@@ -15,6 +16,7 @@ const P = {
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', gear: 'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   menu: 'M3 6h18M3 12h18M3 18h18', swap: 'M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7', x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   chat: 'M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12zM8 11h.01M12 11h.01M16 11h.01',
+  send: 'M21.5 2.5L10.5 13.5M21.5 2.5l-7 19-4-8-8-4z', // a paper plane: messages (2026-12-18)
   plus: 'M12 5v14M5 12h14', check: 'M5 12l5 5L20 7', lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   eyeoff: 'M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 7.6C3.9 9.3 2 12 2 12s4 7 10 7c1.5 0 2.9-.4 4.1-1M9.9 10a3 3 0 0 0 4.1 4.1',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
@@ -30,6 +32,34 @@ const P = {
 export const Icon = ({ name, size }) => (
   <svg className="ic" viewBox="0 0 24 24" aria-hidden="true" style={size ? { width: size, height: size } : undefined}><path d={P[name] || ''} /></svg>
 );
+
+// The language icon (owner's picture, 2026-12-18): a globe with two speech bubbles, "A" top left and the
+// Chinese sign for writing bottom right. Used wherever the app shows a language choice. The mask cuts the globe
+// away behind the bubbles; its id comes from useId so many copies on one page do not clash.
+export function LanguageIcon({ size }) {
+  const id = useId();
+  const style = size ? { width: size, height: size } : undefined;
+  return (
+    <svg className="ic ic-lang" viewBox="-0.6 0.4 25.2 25.2" width={size || 24} height={size || 24} style={style} fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <defs>
+        <mask id={id}>
+          <rect x="-2" y="-1" width="28" height="28" fill="white" stroke="none" />
+          <rect x="0.2" y="1.2" width="12.6" height="10.6" rx="2.5" fill="black" stroke="none" />
+          <rect x="11.2" y="12.2" width="12.6" height="10.6" rx="2.5" fill="black" stroke="none" />
+        </mask>
+      </defs>
+      <g mask={`url(#${id})`}>
+        <circle cx="13" cy="12" r="9.2" />
+        <path d="M13 2.8c-2.6 2.6-3.8 5.8-3.8 9.2s1.2 6.6 3.8 9.2c2.6-2.6 3.8-5.8 3.8-9.2S15.6 5.4 13 2.8ZM3.8 12h18.4" />
+      </g>
+      <path d="M3 2h7a2 2 0 0 1 2 2v4.8a2 2 0 0 1-2 2H6.6L3.5 13.2v-2.4H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
+      <path strokeWidth="1.45" d="M4.7 8.7 6.5 4.3l1.8 4.4M5.3 7.3h2.4" />
+      <path d="M14 13h7a2 2 0 0 1 2 2v4.8a2 2 0 0 1-2 2h-.5v2.4l-3.1-2.4H14a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2Z" />
+      <path strokeWidth="1.45" d="M17.5 14.1v.7M15.4 15.6h4.2M16.2 15.6c.5 1.8 1.6 3 3.4 3.6M18.8 15.6c-.5 1.8-1.6 3-3.4 3.6" />
+    </svg>
+  );
+}
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 export function Modal({ title, onClose, children, footer, wide }) {
@@ -122,9 +152,19 @@ export function ToastProvider({ children }) {
 }
 export const useToast = () => useContext(ToastCtx);
 
-export const PageHead = ({ title, sub, children }) => (
-  <div className="ph1"><div className="t"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="acts">{children}</div>}</div>
-);
+// The page's title goes up to the top bar (layout/pageTitle.js); the heading here shows only on phones and on paper.
+export function PageHead({ title, sub, children }) {
+  const setTitle = useContext(PageTitleCtx);
+  useEffect(() => {
+    if (!setTitle) return undefined;
+    const mine = { title };
+    setTitle(mine);
+    return () => setTitle((t) => (t === mine ? null : t));
+  }, [setTitle, title]);
+  return (
+    <div className={`ph1${sub || children ? '' : ' bare'}`}><div className="t"><h1 className="pagetitle">{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="acts">{children}</div>}</div>
+  );
+}
 export const Panel = ({ title, sub, right, flush, children }) => (
   <section className="panel">
     {title && <div className="hd"><h2>{title}</h2>{sub && <span className="sub">{sub}</span>}{right && <div className="r">{right}</div>}</div>}

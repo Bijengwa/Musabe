@@ -88,6 +88,7 @@ a { color: inherit }
 .iconbtn:hover .ic { animation: icon-pop .28s ease both }
 
 .ic { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.ic.ic-lang { stroke-width: 1.7 } /* the language icon: globe + two speech bubbles (ui.jsx LanguageIcon) */
 .crest { width: 56px; height: 56px; border-radius: 14px; background: var(--primary); display: grid; place-items: center; color: #fff; font-family: var(--f-head); font-weight: 700; font-size: 26px; flex: none }
 .boot { height: 100%; display: grid; place-items: center }
 /* School logo: transparent PNG, no tile */
@@ -127,15 +128,22 @@ a { color: inherit }
 }
 
 /* ---------- shell ---------- */
-.app { display: grid; grid-template-columns: 252px minmax(0, 1fr); height: 100vh; height: 100dvh; transition: grid-template-columns .22s ease }
-.side { background: var(--side); color: var(--side-ink); border-right: 1px solid var(--side-line); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden }
+.app { display: grid; grid-template-columns: 252px minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: clip }
+/* Opening and closing the desktop menu (2026-12-17). The page column changes width once, at the start; animating it
+   made the browser lay out the whole page, big tables included, on every frame. What moves is cheap: the menu grows or
+   shrinks over the page (its own small layout only), and the page glides by transform (Shell.jsx, slidePage), with the
+   same curve, so their edges stay together. Icons keep their place, labels fade in. */
+.side { background: var(--side); color: var(--side-ink); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; z-index: 6; contain: layout paint; transition: width .32s cubic-bezier(.32, .72, 0, 1) }
+.side :is(.brand > div, .who > div, .navg h4, .nav > span, .sidefoot span) { white-space: nowrap }
 /* Only the menu list scrolls. Logo, name card and the bottom buttons always stay in view. */
 .sidenav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--side-line); border-bottom: 1px solid var(--side-line); padding: 4px 0 }
 .brand { display: flex; gap: 10px; align-items: center; padding: 18px 16px 14px }
 .brand .crest { width: 38px; height: 38px; font-size: 18px; border-radius: 10px }
 .brand b { color: var(--side-hi); font-family: var(--f-head); display: block; font-size: 15px }
 .brand span { font-size: 12px }
-.side .close { display: none; margin-left: auto; background: none; border: 1px solid var(--side-line); color: var(--side-ink); border-radius: 8px; width: 34px; height: 34px; align-items: center; justify-content: center; padding: 0 }
+.side .close { display: none; margin-left: auto; background: none; border: 0; color: var(--side-ink); border-radius: 10px; width: 40px; height: 40px; align-items: center; justify-content: center; padding: 0 }
+.side .close .ic { width: 22px; height: 22px }
+.side .close:hover { background: var(--side-hover); color: var(--side-hi) }
 .who { margin: 0 12px 10px; padding: 10px 12px; border-radius: var(--r); background: var(--side-tint) }
 .who b { color: var(--side-hi); display: block; font-weight: 600; font-size: 13px }
 .who span { font-size: 12px }
@@ -143,20 +151,29 @@ a { color: inherit }
 .navg h4 { margin: 8px 8px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; font-weight: 600; opacity: .7 }
 .navg h4 button { all: unset; display: flex; align-items: center; justify-content: space-between; width: 100%; cursor: pointer; padding: 2px 0 }
 .navg h4 button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
-.navg h4 .ic { width: 14px; height: 14px; transform: rotate(90deg) }
+.navg h4 .ic { width: 14px; height: 14px; transform: rotate(90deg); transition: transform .3s cubic-bezier(.32, .72, 0, 1) }
 .navg.shut h4 .ic { transform: none }
-.navg.shut .navl { display: none }
+/* A group opens and closes by sliding (2026-12-17): the row grows from 0 to its full height, the links fade with it.
+   Only the menu is laid out again, never the page. Closed links cannot be reached with Tab. */
+.navl { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .3s cubic-bezier(.32, .72, 0, 1) }
+.navl > div { min-height: 0; overflow: hidden; transition: opacity .25s ease, visibility 0s }
+.navg.shut .navl { grid-template-rows: 0fr }
+.navg.shut .navl > div { opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility 0s .3s }
 .nav { position: relative; display: flex; width: 100%; align-items: center; gap: 10px; color: var(--side-ink); padding: 8px 10px; border-radius: 8px; text-decoration: none; font-size: 13.5px }
 .nav:hover { background: var(--side-hover); color: var(--side-hi) }
 .nav.on { background: var(--side-act); color: #fff; font-weight: 600 }
+.nav > .ic { width: 20px; height: 20px } /* icons stand alone, a little bigger (owner, 2026-12-18) */
 .nav .vo { margin-left: auto; font-size: 10.5px; opacity: .75; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px }
 .sidefoot { margin-top: auto; padding: 12px }
-.sidefoot button { width: 100%; background: none; border: 1px solid var(--side-line); color: var(--side-ink); border-radius: 8px; padding: 8px; display: flex; gap: 8px; align-items: center; justify-content: center }
+.sidefoot button { width: 100%; background: none; border: 1px solid transparent; color: var(--side-ink); border-radius: 8px; padding: 8px 10px; display: flex; gap: 10px; align-items: center; justify-content: flex-start; font-size: 13.5px }
 .sidefoot button:hover { color: var(--side-hi) }
 .main { min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden }
 .top { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; padding: 10px max(20px, env(safe-area-inset-right)) 10px 20px }
-.top .menu { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 0 }
-.top .menu:hover { border-color: var(--primary) }
+.top .menu { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; background: none; border: 0; border-radius: 10px; padding: 0; color: var(--ink) }
+.top .menu .ic { width: 22px; height: 22px }
+.top .menu:hover { background: var(--soft) }
+.top .menu { transition: transform .12s ease-out, background-color .18s ease }
+.top .menu:active { transform: scale(.94) }
 .crumb { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .top .right { margin-left: auto; display: flex; gap: 8px; align-items: center }
 .seg { display: inline-flex; background: var(--soft); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap }
@@ -168,23 +185,109 @@ a { color: inherit }
 .content > * { flex: none }
 .scrim { display: none }
 @media (min-width: 901px) {
+  /* One surface (2026-12-17). The owner felt the floating panel looked apart from the app. Like the "inset" layout of
+     Linear, Notion or shadcn/ui: the menu sits straight on the app's frame (same colour, no box of its own) and the page
+     is a sheet with round corners laid on that frame. Menu and frame read as one thing; the page is what you work on.
+     Open: 252px column. Closed: 72px rail. Every icon sits 36px from the window's left edge in both, so nothing jumps. */
+  .app { background: var(--side) }
+  .side { width: 252px; background: var(--side) }
+  .main { margin: 8px 8px 8px 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg);
+    box-shadow: 0 1px 2px rgba(12, 58, 41, .05), 0 8px 24px -12px rgba(12, 58, 41, .14) }
+  .top .menu { display: none }
+  .top { padding-left: 34px } /* room for the round button on the seam */
+  .sidenav { border: 0; padding: 2px 0 }
+  .brand { padding: 16px 28px 12px 15px }
+  .who { margin: 0 10px 8px; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--side-line) 70%, transparent) }
+  .navg { padding: 4px 10px }
+  .navg + .navg::before { content: ''; display: block; height: 1px; margin: 4px 6px 6px; background: linear-gradient(90deg, transparent, var(--side-line), transparent) }
+  .navg h4 { margin: 6px 6px 4px }
+  .nav { padding: 8px 10px 8px 17px; border-radius: 12px; border: 1px solid transparent; transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .12s ease-out }
+  .nav:active { transform: scale(.98) }
+  .nav.on { background: color-mix(in srgb, var(--primary) 12%, var(--side)); color: var(--side-hi); border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 4px 12px -6px color-mix(in srgb, var(--primary) 55%, transparent) }
+  .nav.on .ic { color: var(--primary) }
+  :root[data-theme="dark"] .nav.on { color: #fff }
+  :root[data-theme="dark"] .nav.on .ic { color: #7fd8a8 }
+  /* Sub-pages: a thin line from the parent's icon, a curve into each one and a coloured dot. */
+  .nav.subnav { padding-left: 48px; font-size: 13px }
+  .nav.subnav > .ic { display: none }
+  .nav.subnav::before { content: ''; position: absolute; left: 25px; top: -2px; bottom: -2px; width: 1.5px; background: var(--side-line) }
+  .nav.subnav::after { content: ''; position: absolute; left: 25px; top: -2px; height: calc(50% + 2px); width: 12px; border: 1.5px solid var(--side-line); border-top: 0; border-right: 0; border-bottom-left-radius: 9px }
+  .nav.subnav:not(:has(+ .nav.subnav))::before { display: none }
+  .nav.subnav > span:first-of-type::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 9px; vertical-align: 1px; background: var(--dot, var(--primary)) }
+  .nav.subnav:nth-child(4n+1) { --dot: var(--boys) } .nav.subnav:nth-child(4n+2) { --dot: var(--pre) } .nav.subnav:nth-child(4n+3) { --dot: var(--girls) }
+  .sidefoot { padding: 10px }
+  /* "Toa maoni" looks and behaves like the other menu rows (the owner: it was a boxed button that did not blend in). */
+  .sidefoot button { justify-content: flex-start; padding: 8px 10px 8px 17px; border-radius: 12px; border-color: transparent; font-size: 13.5px;
+    transition: background-color .18s ease, color .18s ease, transform .12s ease-out }
+  .sidefoot button:hover { background: var(--side-hover); color: var(--side-hi) }
+  .sidefoot button:active { transform: scale(.98) }
+
+  /* The round button on the seam between menu and page (34px, the owner wanted it easier to see). It is not inside the
+     menu (the menu clips), so it moves with the same curve. With the pointer anywhere on the menu or on it, it opens
+     into a green pill that says what it will do, and the page name in the top bar steps aside to make room. */
+  .sidetoggle { position: fixed; z-index: 7; left: 0; top: 12px; height: 34px; min-width: 34px; border-radius: 999px; display: flex; align-items: center; gap: 0; padding: 0 9px; cursor: pointer;
+    background: var(--surface); color: var(--primary); border: 1.5px solid color-mix(in srgb, var(--primary) 45%, var(--line)); box-shadow: 0 2px 10px rgba(12, 58, 41, .18);
+    font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden;
+    translate: 235px 0; transition: translate .32s cubic-bezier(.32, .72, 0, 1), scale .12s ease-out, background-color .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease }
+  /* The position is in "translate", not "transform": with transform the press-scale below also shrank the move, so the
+     button jumped away under the pointer and the click never landed. */
+  .sidetoggle .ic { width: 15px; height: 15px; flex: none; stroke-width: 2.4; transform: rotate(180deg); transition: transform .32s cubic-bezier(.32, .72, 0, 1) }
+  .sidetoggle > span { max-width: 0; opacity: 0; transition: max-width .26s cubic-bezier(.32, .72, 0, 1), opacity .16s ease, margin .26s cubic-bezier(.32, .72, 0, 1) }
+  .app.side-hover .sidetoggle { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); box-shadow: 0 6px 18px -4px color-mix(in srgb, var(--primary) 60%, transparent) }
+  .app.side-hover .sidetoggle > span { max-width: 130px; opacity: 1; margin-left: 7px; margin-right: 3px }
+  .sidetoggle:active { scale: .94 }
+  .app.mini .sidetoggle { translate: 55px 0 }
+  .app.mini .sidetoggle .ic { transform: none }
+  .top > :is(.crumb, .livedot) { transition: translate .26s cubic-bezier(.32, .72, 0, 1) }
+  .app.side-hover .top > :is(.crumb, .livedot) { translate: 118px 0 }
+  /* One title: on computers the top bar carries it, the big heading in the page is hidden (still printed). */
+  .ph1 h1.pagetitle { display: none }
+  .ph1.bare { display: none }
+  /* The page name next to an icon when the menu is closed (Shell.jsx). */
+  .sidetip { position: fixed; z-index: 40; left: 84px; padding: 5px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500; white-space: nowrap; pointer-events: none;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px -6px rgba(12, 58, 41, .28); transform: translateY(-50%);
+    animation: sidetip .14s ease-out both }
+
   .app.mini { grid-template-columns: 72px minmax(0, 1fr) }
-  .app.mini .brand { justify-content: center; padding-inline: 0 }
-  .app.mini .brand > div:not(.crest), .app.mini .who, .app.mini .navg h4, .app.mini .nav > span, .app.mini .sidefoot span { display: none }
-  .app.mini .navg { padding: 4px 10px }
-  .app.mini .navg.shut .navl { display: block }
-  .app.mini .navg + .navg { border-top: 1px solid var(--side-line) }
-  .app.mini .nav { justify-content: center; padding: 10px 0 }
-  .app.mini .sidefoot { padding: 12px 10px }
+  .app.mini .side { width: 72px }
+  /* Like a door: while it closes, the full menu stays as it is and the moving edge covers it; the icon layout takes over
+     once the edge has stopped. While it opens, the edge uncovers the full menu. */
+  .app.mini:not(.side-closing) :is(.brand > div:not(.crest), .who, .navg h4, .nav > span, .sidefoot span, .roleswitch) { display: none }
+  .app.mini:not(.side-closing) .navg.shut .navl { grid-template-rows: 1fr }
+  .app.mini:not(.side-closing) .navg.shut .navl > div { opacity: 1; visibility: visible }
+  .app.mini:not(.side-closing) .navg + .navg::before { width: 24px; margin: 6px auto 8px; background: var(--side-line) }
+  .app.mini:not(.side-closing) .nav, .app.mini:not(.side-closing) .nav.subnav { padding: 9px 0 9px 17px }
+  .app.mini:not(.side-closing) .nav.subnav > .ic { display: block; width: 16px; height: 16px; margin-left: 1px }
+  .app.mini:not(.side-closing) .nav.subnav::before, .app.mini:not(.side-closing) .nav.subnav::after { display: none }
+  /* Groups do not slide while the layouts swap; the list settles with a short fade once the door is shut. */
+  .app.mini:not(.side-closing) .navl, .app.side-opening .navl, .app.mini .navl > div, .app.side-opening .navl > div { transition: none }
+  .app.mini:not(.side-closing) .sidenav { animation: side-settle .2s ease-out both }
+  /* Closed rail: no scrollbar (it took 10px on the right, so the icons sat right of the middle). It still scrolls. Every
+     row is centred on the 72px rail, with the icon on the middle line. */
+  .app.mini .sidenav { scrollbar-width: none }
+  .app.mini .sidenav::-webkit-scrollbar { display: none }
+  .app.mini:not(.side-closing) :is(.nav, .nav.subnav, .sidefoot button) { justify-content: center; padding-left: 0; padding-right: 0 }
+  .app.mini:not(.side-closing) .nav.subnav > .ic { margin-left: 0 }
+  .app.mini:not(.side-closing) .brand { justify-content: center; padding-left: 0; padding-right: 0 }
+  /* The full menu keeps its full width while the edge moves, so it is covered or uncovered, never squeezed. */
+  .app:not(.mini) .side > *, .app.side-closing .side > * { min-width: 252px }
+  .app:not(.mini) .side > .who, .app.side-closing .side > .who { min-width: 232px }
 }
+@media (max-width: 900px) { .sidetoggle, .sidetip { display: none } }
+@keyframes sidetip { from { opacity: 0; transform: translate(-4px, -50%) } to { opacity: 1; transform: translateY(-50%) } }
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr }
-  .side { position: fixed; inset: 0 auto 0 0; width: 270px; z-index: 30; transform: translateX(-100%); transition: transform .2s }
+  .side { position: fixed; inset: 0 auto 0 0; width: 270px; border-right: 1px solid var(--side-line); z-index: 30; transform: translateX(-100%); transition: transform .32s cubic-bezier(.32, .72, 0, 1), box-shadow .32s ease }
   .app.open .side { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, .35) }
-  .app.open .scrim { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 20 }
+  .scrim { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 20; opacity: 0; pointer-events: none; transition: opacity .32s ease }
+  .app.open .scrim { opacity: 1; pointer-events: auto }
   .side .close { display: inline-flex }
   .top { padding-left: 16px; padding-right: 16px }
   .top .seg { display: none }
+  /* Phones: the top bar is too narrow for the name, so the page's own big heading shows and the top bar one hides. */
+  .top .crumb { display: none }
+  .livedot { font-size: 0; gap: 0 }
   .scope-sel { display: block }
   .content { --cpad: 16px; --cpt: 18px }
 }
@@ -364,10 +467,10 @@ input:disabled, select:disabled { background: var(--soft) }
 .sidefoot { display: flex; flex-direction: column; gap: 6px }
 
 .umenu { position: relative }
-.ubtn { background: none; border: 0; padding: 0; border-radius: 50%; display: inline-flex }
+.ubtn { background: none; border: 0; padding: 0; border-radius: 50%; display: inline-flex; cursor: pointer }
 .ubtn:hover .avatar, .ubtn[aria-expanded="true"] .avatar { box-shadow: 0 0 0 3px var(--primary-soft) }
 .udrop { position: absolute; right: 0; top: calc(100% + 10px); z-index: 40; width: 292px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 50px rgba(12, 36, 24, .18); padding: 8px; display: flex; flex-direction: column; gap: 4px }
-:root[data-theme="dark"] .udrop { box-shadow: 0 18px 50px rgba(0, 0, 0, .5) }
+:root[data-theme="dark"] .udrop { box-shadow: 0 18px 50px rgba(0, 0, 0, .52) }
 .uhead { display: flex; gap: 12px; align-items: center; padding: 12px 12px 14px; margin: 0 0 2px; border-bottom: 1px solid var(--line); min-width: 0 }
 .uhead .avatar { width: 46px; height: 46px; font-size: 16px }
 .uhead > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px }
@@ -376,12 +479,15 @@ input:disabled, select:disabled { background: var(--soft) }
 .uuname { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums }
 .ugroup { display: flex; flex-direction: column; gap: 2px }
 .udiv { height: 1px; margin: 4px 8px; background: var(--line) }
-.uitem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 6px 8px; border-radius: 10px; text-decoration: none; background: none; border: 0; text-align: left; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer }
+.uitem { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px; text-decoration: none; background: none; border: 0; text-align: left; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; transition: background .15s ease }
 .uitem:hover, .uitem:focus-visible { background: var(--soft); outline: none }
 .uitem:focus-visible { box-shadow: inset 0 0 0 2px var(--primary) }
-.islot { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--soft); color: var(--ink); flex: none }
-.uitem:hover .islot, .uitem:focus-visible .islot { background: var(--primary-soft); color: var(--primary); --msg-paper: var(--primary-soft); --msg-hole: var(--primary-soft) }
-.islot .ic, .islot .msg-icon { width: 16px; height: 16px }
+/* Each icon stands by itself next to its words: no little box behind it (owner, 2026-12-18). */
+.uitem > .ic, .uitem > .msg-icon { width: 22px; height: 22px; stroke-width: 1.9; color: var(--ink); transition: color .15s ease }
+.uitem > .ic.ic-lang { stroke-width: 1.75 }
+.uitem:hover, .uitem:focus-visible { --msg-paper: var(--soft); --msg-hole: var(--soft) }
+.uitem:hover > .ic, .uitem:hover > .msg-icon, .uitem:focus-visible > .ic, .uitem:focus-visible > .msg-icon { color: var(--primary) }
+.uval { margin-left: auto; font-style: normal; font-size: 12.5px; font-weight: 500; color: var(--muted) }
 .udrop .uout { color: var(--bad); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px }
 .utheme { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 4px; margin: 4px 0 0; border-top: 1px solid var(--line) }
 .utheme button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 1px solid transparent; background: var(--soft); border-radius: 8px; padding: 7px 4px; font-size: 11.5px; color: var(--muted) }
@@ -420,7 +526,8 @@ input:disabled, select:disabled { background: var(--soft) }
 .sw-system i:nth-child(1) { background: linear-gradient(135deg, #0c3a29 50%, #08120d 50%) }
 .sw-system i:nth-child(2) { background: linear-gradient(135deg, #fff 50%, #14211b 50%) }
 .sw-system i:nth-child(3) { background: linear-gradient(135deg, #f4f8f5 50%, #0d1612 50%) }
-.devic { width: 36px; height: 36px; border-radius: 8px; background: var(--soft); display: grid; place-items: center; flex: none; color: var(--muted) }
+.devic { width: 32px; height: 36px; display: grid; place-items: center; flex: none; color: var(--muted) }
+.devic .ic { width: 24px; height: 24px }
 .li .grow b .pill { margin-left: 6px; vertical-align: 1px }
 .row.spread { justify-content: space-between }
 .anchor { scroll-margin-top: 70px; height: 0; margin-bottom: -18px }
@@ -477,17 +584,18 @@ input.bad { border-color: var(--warn) }
 .grouptabs .ic { width: 15px; height: 15px }
 .datein { flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px }
 .datein input { width: auto; padding: 7px 8px }
-.gic { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--soft); color: var(--muted) }
-.gic .ic { width: 16px; height: 16px }
-.g-library { background: var(--primary-soft); color: var(--primary) }
-.g-accounts { background: color-mix(in srgb, var(--boys) 15%, transparent); color: var(--boys) }
-.g-schools { background: color-mix(in srgb, var(--pre) 18%, transparent); color: var(--pre) }
-.g-academic { background: color-mix(in srgb, var(--girls) 15%, transparent); color: var(--girls) }
+.gic { width: 28px; height: 28px; display: grid; place-items: center; flex: none; color: var(--muted) }
+.gic .ic { width: 22px; height: 22px }
+.g-library { color: var(--primary) }
+.g-accounts { color: var(--boys) }
+.g-schools { color: var(--pre) }
+.g-academic { color: var(--girls) }
 
 /* notification bell */
 .bell { position: relative }
-.bbtn { position: relative; width: 36px; height: 36px; border: 1px solid var(--line); background: none; border-radius: 50%; display: inline-grid; place-items: center; padding: 0 }
-.bbtn:hover { border-color: var(--primary) }
+.bbtn { position: relative; width: 40px; height: 40px; border: 0; background: none; border-radius: 50%; display: inline-grid; place-items: center; padding: 0; color: var(--ink); transition: background-color .18s ease }
+.bbtn .ic { width: 22px; height: 22px }
+.bbtn:hover, .bbtn[aria-expanded="true"] { background: var(--soft) }
 .bcount { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; border: 2px solid var(--surface) }
 .bdrop { position: absolute; right: -48px; top: calc(100% + 8px); z-index: 40; width: min(380px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); display: flex; flex-direction: column; max-height: min(560px, 75vh) }
 .bhead { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line) }
@@ -655,9 +763,7 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0 }
 .reviewtable td[data-l="Phone"], .stafftable td[data-l="Phone"] { white-space: nowrap }
 
 /* Student page and the Students sidebar group */
-.nav.subnav { padding-left: 22px; font-size: 13px }
-.nav.subnav .ic { width: 16px; height: 16px }
-.app.mini .nav.subnav { padding-left: 0 }
+@media (max-width: 900px) { .nav.subnav { padding-left: 22px; font-size: 13px } .nav.subnav .ic { width: 16px; height: 16px } }
 .crumbs { font-size: 13px }
 .crumbs a { color: var(--primary); text-decoration: none; font-weight: 500 }
 .stuhead { display: flex; gap: 16px; align-items: center; flex-wrap: wrap }
@@ -850,7 +956,6 @@ th.ck, td.ck { width: 34px; text-align: center } th.ck input, td.ck input { widt
 /* "Working as" (one person, many roles) */
 .roleswitch { display: flex; flex-direction: column; gap: 3px; margin: -4px 12px 10px; font-size: 11px; color: var(--side-ink, inherit); text-transform: uppercase; letter-spacing: .04em }
 .roleswitch select { font-size: 13px; text-transform: none; letter-spacing: 0; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink) }
-.app.mini .roleswitch { display: none }
 
 /* Admission interviews (2026-11-20) */
 .warnnote.info { background: var(--primary-soft) } .warnnote.info .ic { color: var(--primary) }
@@ -899,7 +1004,8 @@ td.nowrap { white-space: nowrap }
 @media (max-width: 900px) { .app-skeleton { grid-template-columns: minmax(0, 1fr) } .app-skeleton .side { display: none } }
 /* Empty states */
 .empty.rich { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 34px 16px }
-.empty-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--soft); color: var(--primary); margin-bottom: 4px }
+.empty-ic { display: grid; place-items: center; width: 52px; height: 52px; color: var(--primary); margin-bottom: 4px }
+.empty-ic .ic { width: 34px !important; height: 34px !important; stroke-width: 1.6 }
 .empty-t { color: var(--ink); font-size: 15px }
 .empty-a { margin-top: 8px }
 /* Sortable headers + pager */
@@ -1019,3 +1125,12 @@ input[type="file"]::file-selector-button:active { transform: translateY(1px) }
 .list-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
 .warnbox { padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-weight: 500; margin: 0 0 12px }
 @media (max-width: 700px) { .facts { grid-template-columns: 1fr; gap: 2px } .facts dt { margin-top: 8px } }
+
+/* The skeleton row at the end of a long table while the next rows are drawn (components/moreRows.jsx). */
+.morerow td { pointer-events: none }
+@keyframes side-settle { from { opacity: .55 } to { opacity: 1 } }
+@media print { .ph1 h1.pagetitle { display: block !important } .ph1.bare { display: flex !important } }
+
+/* Menu links are QuietLink spans (no address preview), so they need the hand pointer a real link has. */
+[role="link"] { cursor: pointer }
+[role="link"]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }

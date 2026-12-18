@@ -233,6 +233,7 @@ DECLARE
     "parent_codes":         "SELECT, INSERT, UPDATE, DELETE",
     "parent_requests":      "SELECT, INSERT, UPDATE",
     "feedback":             "SELECT, INSERT, UPDATE",
+    "guide_comments":       "SELECT, INSERT, UPDATE",
     "payment_requests":     "SELECT, INSERT, UPDATE",
     "payment_lines":        "SELECT, INSERT",
     "login_codes":          "SELECT, INSERT, UPDATE, DELETE",
@@ -260,6 +261,8 @@ DECLARE
     "store_folders":        "SELECT, INSERT, UPDATE",
     "store_book_items":     "SELECT, INSERT, UPDATE",
     "store_book_entries":   "SELECT, INSERT",
+    "mcc_costs":            "SELECT, INSERT, UPDATE, DELETE",
+    "mcc_usage":            "SELECT, INSERT",
     "knex_migrations":      "",
     "knex_migrations_lock": ""
   }';

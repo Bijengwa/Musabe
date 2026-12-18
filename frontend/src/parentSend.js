@@ -1,7 +1,7 @@
 // Parent-message activity.
-// True while this browser is sending a notice to parents (a receipt, a give, an issue,
-// a return, released results, or a school announcement), and for a few seconds after
-// the server says notices were just written (the live "parentmsg" event). Calm otherwise.
+// True while this browser is sending a message or notice to parents (Messages to parents,
+// a receipt, giving paid items, an issue/return, released results, or a discipline notice),
+// and for a few seconds after the server emits the live "parentmsg" event. Calm otherwise.
 import { useSyncExternalStore } from 'react';
 
 let inflight = 0;

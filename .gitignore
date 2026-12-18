@@ -23,3 +23,16 @@ docs/imports/
 docs/musabe-students-*.xlsx
 
 .neon
+
+# Local agent, test, backup and screenshot artifacts - never push to GitHub
+.agents/
+.claude/
+test-run/
+test-screenshots/
+backups/
+screenshots/
+docs/class/
+docs/test-data/
+
+# Local agent skill list
+skills-lock.json

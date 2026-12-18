@@ -178,6 +178,12 @@ for (const r of ['super', 'director', 'adirector', 'manager', 'fm', 'afm', 'acc'
 // Fees: the finance office, the accountants and the bursars work on it. School Admin and the others only look (2026-11-27).
 for (const r of ['fm', 'manager', 'director', 'bursar', 'acc', 'aacc']) ACCESS[r].fees = 'f';
 for (const r of ['afm', 'head', 'super', 'sadmin']) ACCESS[r].fees = 'v';
+// Payments of each student on the Students page (2026-12-16): school fees (with graduation, trips, exams ... by fee line),
+// what was paid, the balance, and the things bought from the bursar. Only the money offices see it: the Bursar (own school),
+// the Finance Manager and Assistant, the Accountant and Assistant, the Manager, the Director and the Super Admin.
+// The Store-keeper, the Cashier and the school offices (Head Master, School Admin, Academic, Second, Discipline,
+// Secretary, Assistant Director) see the students without any money.
+for (const r of ['super', 'director', 'manager', 'fm', 'afm', 'acc', 'aacc', 'bursar']) ACCESS[r].studentmoney = 'v';
 // Payroll (2026-12-08): the Accountant's work only (not the Assistant Accountant). The leaders and HR look.
 ACCESS.acc.payroll = 'f';
 for (const r of ['super', 'director', 'manager', 'fm', 'hr']) ACCESS[r].payroll = 'v';
@@ -301,8 +307,12 @@ for (const r of ['disc', 'second', 'head']) Object.assign(ACCESS[r], { disciplin
 ACCESS.teacher.discipline = 'f'; ACCESS.teacher.prefects = 'v';
 Object.assign(ACCESS.acad, { discipline: 'v', prefects: 'v' });
 for (const r of ['super', 'director', 'adirector', 'manager']) Object.assign(ACCESS[r], { discipline: 'v', prefects: 'v' });
-// Holiday packages (2026-12-08): every person who teaches writes the work of his/her own classes and subjects; the
-// Academic Master approves, gives the package out and closes it. The Head Master and the leaders look.
+// Holiday packages (2026-12-08): every person who teaches writes the work of his/her own classes and subjects.
+// That includes a Librarian, School Store-keeper or Patron when they have been given a class (the role guide:
+// they teach, and they write that holiday work). It is not a duty to review other teachers' packages. The server
+// (routes/holiday.js) shows them only their own unpublished work and only the marks of the work they teach.
+// The Academic Master approves, gives the package out and closes it. The Head Master and the leaders look at every
+// work, file and mark list.
 for (const r of TEACHING_ROLES) ACCESS[r].holiday = 'f';
 for (const r of ['head', 'super', 'director', 'adirector', 'manager']) ACCESS[r].holiday = 'v';
 // Messages to parents, ready for WhatsApp (2026-12-08): the school offices, the bursar and the head office write and send them.

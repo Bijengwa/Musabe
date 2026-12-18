@@ -70,24 +70,18 @@
 @keyframes lg-turn { to { transform: rotate(360deg) } }
 .lg-back { align-self: center; border: 0; background: none; padding: 8px 12px; color: var(--primary); font-weight: 600; font-size: 14.5px }
 
-.lg-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px }
-.lg-or::before, .lg-or::after { content: ''; flex: 1; height: 1px; background: var(--line) }
-.lg-bio { display: flex; align-items: center; justify-content: center; gap: 10px; height: clamp(46px, 6.6dvh, 52px); border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; font-size: 14.5px }
-.lg-bio:disabled { opacity: .65 }
-.lg-bio .ic { color: var(--primary) }
-.lg-bio small { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary) }
 
-.lg-schools { list-style: none; margin: 2px 0 0; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px }
-.lg-guide { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--line)); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); color: var(--ink); cursor: pointer }
-.lg-guide:hover { border-color: var(--primary); background: var(--primary-soft) }
+.lg-guide { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--line)); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); color: var(--ink); cursor: pointer; transition: border-color .15s ease, background .15s ease }
+.lg-guide:hover, .lg-guide:focus-visible { border-color: var(--primary); background: var(--primary-soft); outline: none }
 .lg-guide .ic { width: 18px; height: 18px; color: var(--primary); flex: none }
-.lg-guide b { display: block; font-size: 13.5px }
+.lg-guide b { display: block; font-size: 13.5px; line-height: 1.3 }
 .lg-guide small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.35 }
 .lg-guidebook { display: flex; flex-direction: column; gap: 8px }
-.lg-guidebook p { margin: 0 0 4px; line-height: 1.5 }
-.lg-guidebook h3 { font-size: 15px; margin-top: 8px }
-.lg-guidebook ol { margin: 0; padding-left: 1.15em; display: flex; flex-direction: column; gap: 8px }
-.lg-guidebook li { line-height: 1.45 }
+.lg-guidebook p { margin: 0 0 4px; line-height: 1.5; color: var(--muted) }
+.lg-guidebook h3 { font-size: 14.5px; margin: 8px 0 2px; color: var(--ink) }
+.lg-guidebook ol { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 7px }
+.lg-guidebook li { line-height: 1.48 }
+.lg-schools { list-style: none; margin: 2px 0 0; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px }
 .lg-schools li { display: flex; align-items: center; gap: 6px }
 .lg-schools .dot { width: 8px; height: 8px }
 
@@ -102,3 +96,10 @@
 }
 @media (max-height: 600px) { .lg-logo { display: none } .lg-or, .lg-bio { display: none } }
 @media (prefers-reduced-motion: reduce) { .lg-orb, .lg-logo { animation: none !important } }
+
+/* English / Kiswahili, top right (2026-12-17) */
+.lg-lang { position: absolute; top: 14px; right: 14px; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); backdrop-filter: blur(8px) }
+.lg-lang { align-items: center }
+.lg-lang > .ic { margin: 0 4px 0 7px; color: var(--muted) }
+.lg-lang button { border: 0; background: none; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted) }
+.lg-lang button.on { background: var(--primary); color: var(--primary-ink) }

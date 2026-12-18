@@ -1,8 +1,8 @@
-// Notices for the parents' app: what their child received, paid for, returned, or was told.
+// Notices for the parents' app: what their child received from the library, paid for, returned, or was told.
 // Written in the same transaction as the action, so a notice exists only if the action was saved.
-// The app reads parent_notices and sets sent_at when the parent has been shown it.
+// The app reads parent_notices for the children of the parent, and sets sent_at when delivered.
 // A burst of notices (one per child) is one "parentmsg" event, after the transaction commits,
-// so the staff screens can show that messages are going out to parents.
+// so the staff screens can animate the message icon while notices go out to parents.
 const { publish } = require('../realtime');
 
 const timers = new Map();
