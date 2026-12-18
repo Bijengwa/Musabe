@@ -124,7 +124,7 @@ function bookFor(role, user, { mine, schoolName, facts } = {}) {
     hello: mine && w.first ? `Hello ${w.first}. This book is yours: the work of the ${roleLabel}, step by step.` : `The work of the ${roleLabel}, step by step.`,
     intro: f(r.intro), daily: (r.daily || []).map(f), weekly: (r.weekly || []).map(f),
     todo: acc.todo.map(f),
-    howTo: 'The menu is on the left. On a phone, press the ☰ button at the top left to open it. "Menu → A → B" means: click A in the menu, then B under it (a group opens when you click its name).',
+    howTo: 'The menu is on the left. On a computer, the round arrow button at the top edge of the menu makes it small (icons only) or big again; put the pointer on the menu and the button shows **Funga menyu** / **Fungua menyu** (Close menu / Open menu). When the menu is small, put the pointer on an icon to see its name. On a phone, press the ☰ button at the top left to open it. "Menu → A → B" means: click A in the menu, then B under it (a group opens when you click its name).',
     groups,
     always: entry('always', acc, { where: `Top right: the round badge **${w.initials}**, or your name at the top of the menu` }),
   };

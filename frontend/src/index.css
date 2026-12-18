@@ -212,7 +212,11 @@ a { color: inherit }
   .nav.subnav > span:first-of-type::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 9px; vertical-align: 1px; background: var(--dot, var(--primary)) }
   .nav.subnav:nth-child(4n+1) { --dot: var(--boys) } .nav.subnav:nth-child(4n+2) { --dot: var(--pre) } .nav.subnav:nth-child(4n+3) { --dot: var(--girls) }
   .sidefoot { padding: 10px }
-  .sidefoot button { justify-content: flex-start; padding: 8px 10px 8px 16px; border-radius: 12px }
+  /* "Toa maoni" looks and behaves like the other menu rows (the owner: it was a boxed button that did not blend in). */
+  .sidefoot button { justify-content: flex-start; padding: 8px 10px 8px 17px; border-radius: 12px; border-color: transparent; font-size: 13.5px;
+    transition: background-color .18s ease, color .18s ease, transform .12s ease-out }
+  .sidefoot button:hover { background: var(--side-hover); color: var(--side-hi) }
+  .sidefoot button:active { transform: scale(.98) }
 
   /* The round button on the seam between menu and page (34px, the owner wanted it easier to see). It is not inside the
      menu (the menu clips), so it moves with the same curve. With the pointer anywhere on the menu or on it, it opens
@@ -254,6 +258,13 @@ a { color: inherit }
   /* Groups do not slide while the layouts swap; the list settles with a short fade once the door is shut. */
   .app.mini:not(.side-closing) .navl, .app.side-opening .navl, .app.mini .navl > div, .app.side-opening .navl > div { transition: none }
   .app.mini:not(.side-closing) .sidenav { animation: side-settle .2s ease-out both }
+  /* Closed rail: no scrollbar (it took 10px on the right, so the icons sat right of the middle). It still scrolls. Every
+     row is centred on the 72px rail, with the icon on the middle line. */
+  .app.mini .sidenav { scrollbar-width: none }
+  .app.mini .sidenav::-webkit-scrollbar { display: none }
+  .app.mini:not(.side-closing) :is(.nav, .nav.subnav, .sidefoot button) { justify-content: center; padding-left: 0; padding-right: 0 }
+  .app.mini:not(.side-closing) .nav.subnav > .ic { margin-left: 0 }
+  .app.mini:not(.side-closing) .brand { justify-content: center; padding-left: 0; padding-right: 0 }
   /* The full menu keeps its full width while the edge moves, so it is covered or uncovered, never squeezed. */
   .app:not(.mini) .side > *, .app.side-closing .side > * { min-width: 252px }
   .app:not(.mini) .side > .who, .app.side-closing .side > .who { min-width: 232px }
