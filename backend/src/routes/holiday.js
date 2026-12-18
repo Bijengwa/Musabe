@@ -7,7 +7,11 @@
 //   parents app. The work can be printed class by class (a booklet).
 // - When the pupils come back, the teacher ticks who brought the work back and writes the marks (decimals allowed).
 //   The Academic Master closes the package when marking is finished; then nothing changes. Excel of the marks.
-// Nothing is deleted: a package is cancelled while a draft, a work is withdrawn with a reason.
+// Who may read: the Academic Master and the leaders who only look (Head, Director, Assistant Director, Manager,
+// Super Admin) see every work, file and mark list of their school. A subject teacher, and anyone else who teaches
+// (Discipline Master, Second Master, or a Librarian, School Store-keeper or Patron who has been given a class),
+// sees only their own unpublished work and the marks of the work they teach. Approved work (ready to go out) may
+// be read by anyone with this page. Nothing is deleted: a package is cancelled while a draft, a work is withdrawn with a reason.
 const express = require('express');
 const db = require('../db');
 const { HttpError, audit } = require('../lib/util');
@@ -55,6 +59,14 @@ async function schoolOf(req, wanted) {
   return id;
 }
 const must = (req) => { if (!isOffice(req.user)) throw new HttpError(403, 'Only the Academic Master does this.'); };
+// Leaders who review or oversee a package. Everyone else with the page writes only the classes they teach.
+const OVERSEE = ['acad', 'head', 'super', 'director', 'adirector', 'manager'];
+const oversees = (u) => OVERSEE.includes(u.role) && !!pageAccess(u.role, 'holiday');
+const ownsWork = (u, w) => w.teacher_id === u.id;
+// Own work at any stage, or work the Academic Master has already approved.
+const maySeeWork = (u, w) => oversees(u) || ownsWork(u, w) || w.status === 'approved';
+// Pupil names, admission numbers, marks and comments.
+const maySeeMarks = (u, w) => oversees(u) || ownsWork(u, w);
 
 // The class / subject pairs a person teaches in a school.
 const myPairs = (userId, schoolId) => db('class_subjects as cs').join('classes as c', 'c.id', 'cs.class_id').join('academic_subjects as s', 's.id', 'cs.subject_id')
@@ -88,6 +100,7 @@ const workOut = (w, user, h) => ({
   canReview: h.status === 'draft' && w.status === 'sent' && isOffice(user),
   canWithdraw: h.status === 'draft' && w.status !== 'withdrawn' && (w.teacher_id === user.id || isOffice(user)),
   canMark: h.status === 'given' && w.status === 'approved' && (w.teacher_id === user.id || isOffice(user)),
+  canSeeMarks: maySeeMarks(user, w),
 });
 async function workFor(req, id) {
   const w = await workBase().where('w.id', intOf(id, 'Work')).first();
@@ -125,6 +138,7 @@ router.get('/', requirePage('holiday'), async (req, res) => {
   const ids = rows.map((h) => h.id);
   const works = ids.length ? await db('holiday_works').whereIn('package_id', ids).whereNot('status', 'withdrawn').groupBy('package_id', 'status').select('package_id', 'status', db.raw('count(*)::int as n')) : [];
   const marks = ids.length ? await db('holiday_marks as m').join('holiday_works as w', 'w.id', 'm.work_id').whereIn('w.package_id', ids).where('w.status', 'approved')
+    .modify((q) => { if (!oversees(req.user)) q.where('w.teacher_id', req.user.id); })
     .groupBy('w.package_id').select('w.package_id', db.raw('count(*) filter (where m.returned)::int as back'), db.raw('count(m.mark)::int as marked')) : [];
   const mineIds = new Set((await db('holiday_works').whereIn('package_id', ids.length ? ids : [0]).where({ teacher_id: req.user.id }).whereNot('status', 'withdrawn').pluck('package_id')));
   res.json({ packages: rows.map((h) => {
@@ -231,10 +245,17 @@ router.get('/:id', requirePage('holiday'), async (req, res) => {
   const have = new Set(live.map((w) => `${w.class_id}:${w.subject_id}`));
   const missing = h.status === 'draft' ? pairs.filter((p) => !have.has(`${p.class_id}:${p.subject_id}`)).map((p) => ({ classId: p.class_id, className: classLabel(p), subjectId: p.subject_id, subject: p.subject, teacher: p.teacher || null,
     canAdd: canWrite(req.user) && (isOffice(req.user) || p.teacher_id === req.user.id) })) : [];
-  const classes = [...new Map(live.filter((w) => w.status === 'approved').map((w) => [w.class_id, { id: w.class_id, label: classLabel(w), level: w.level }])).values()];
+  const printable = (w) => maySeeWork(req.user, w) && (h.status === 'draft' ? ['approved', 'sent', 'draft', 'returned'].includes(w.status) : w.status === 'approved');
+  const classes = [...new Map(live.filter(printable).map((w) => [w.class_id, { id: w.class_id, label: classLabel(w), level: w.level }])).values()];
   res.json({ package: pkgOut(h), office: isOffice(req.user), canEdit: isOffice(req.user) && ['draft', 'given'].includes(h.status),
-    works: works.map((w) => { const m = marks.find((x) => x.work_id === w.id); return { ...workOut(w, req.user, h), pupils: sizes.find((x) => x.class_id === w.class_id)?.n || 0,
-      back: m?.back || 0, marked: m?.marked || 0, average: m?.avg == null ? null : Math.round(m.avg * 100) / 100 }; }),
+    canExportMarks: oversees(req.user) || works.some((w) => w.status === 'approved' && w.teacher_id === req.user.id),
+    works: works.map((w) => {
+      const see = maySeeWork(req.user, w); const seeMarks = maySeeMarks(req.user, w);
+      const shown = see ? w : { ...w, instructions: null, file_id: null, file_name: null, file_size: null, review_note: null };
+      const m = marks.find((x) => x.work_id === w.id);
+      return { ...workOut(shown, req.user, h), pupils: seeMarks ? (sizes.find((x) => x.class_id === w.class_id)?.n || 0) : null,
+        back: seeMarks ? (m?.back || 0) : null, marked: seeMarks ? (m?.marked || 0) : null, average: seeMarks && m?.avg != null ? Math.round(m.avg * 100) / 100 : null };
+    }),
     missing, classes });
 });
 
@@ -263,7 +284,10 @@ const sendFile = (res, f) => {
 router.get('/files/:fid', requirePage('holiday'), async (req, res) => {
   const f = await db('holiday_files').where({ id: intOf(req.params.fid, 'File') }).first();
   if (!f || (!allSchools(req.user) && f.school_id !== req.user.school_id)) throw new HttpError(404, 'File not found.');
-  sendFile(res, f);
+  if (oversees(req.user) || f.created_by === req.user.id) return sendFile(res, f);
+  const linked = await db('holiday_works').where({ file_id: f.id }).select('teacher_id', 'status');
+  if (linked.some((w) => maySeeWork(req.user, w))) return sendFile(res, f);
+  throw new HttpError(403, 'This file is not approved yet, and it is not your work.');
 });
 router.sendFile = sendFile;
 
@@ -336,6 +360,7 @@ router.post('/works/:wid/withdraw', requirePage('holiday', 'f'), async (req, res
 // ---------- Marks ----------
 router.get('/works/:wid/marks', requirePage('holiday'), async (req, res) => {
   const { w, h } = await workFor(req, req.params.wid);
+  if (!maySeeMarks(req.user, w)) throw new HttpError(403, 'Only the teacher of this subject, the Academic Master, or a school leader can see these marks.');
   const [pupils, marks] = await Promise.all([pupilsOf(w.class_id), db('holiday_marks as m').join('users as u', 'u.id', 'm.updated_by').where('m.work_id', w.id).select('m.*', 'u.full_name as by_name')]);
   const by = new Map(marks.map((m) => [m.student_id, m]));
   // A pupil who has left the class but has a mark still shows.
@@ -380,7 +405,8 @@ router.put('/works/:wid/marks', requirePage('holiday', 'f'), async (req, res) =>
 router.get('/:id/print.html', requirePage('holiday'), async (req, res) => {
   const h = await pkgFor(req, req.params.id, req.query.school);
   const classId = intOf(req.query.class, 'Class');
-  const works = await workBase().where({ 'w.package_id': h.id, 'w.class_id': classId }).whereIn('w.status', h.status === 'draft' ? ['approved', 'sent', 'draft', 'returned'] : ['approved']).orderBy('s.name');
+  const works = (await workBase().where({ 'w.package_id': h.id, 'w.class_id': classId }).whereIn('w.status', h.status === 'draft' ? ['approved', 'sent', 'draft', 'returned'] : ['approved']).orderBy('s.name'))
+    .filter((w) => maySeeWork(req.user, w));
   if (!works.length) throw new HttpError(404, 'No holiday work for this class.');
   const school = await db('schools').where({ id: h.school_id }).first('name');
   const draft = h.status === 'draft';
@@ -397,7 +423,8 @@ ${draft ? '<p class="draft">DRAFT: not yet given out</p>' : ''}<div class="who">
 
 router.get('/:id/export.xlsx', requirePage('holiday'), async (req, res) => {
   const h = await pkgFor(req, req.params.id, req.query.school);
-  const works = await workBase().where('w.package_id', h.id).where('w.status', 'approved').orderBy('c.level').orderBy('c.stream').orderBy('s.name');
+  let works = await workBase().where('w.package_id', h.id).where('w.status', 'approved').orderBy('c.level').orderBy('c.stream').orderBy('s.name');
+  if (!oversees(req.user)) works = works.filter((w) => w.teacher_id === req.user.id);
   if (!works.length) throw new HttpError(404, 'No approved holiday work in this package.');
   const marks = await db('holiday_marks').whereIn('work_id', works.map((w) => w.id)).select('work_id', 'student_id', 'returned', 'mark', 'comment');
   const sheets = [];
