@@ -88,6 +88,7 @@ a { color: inherit }
 .iconbtn:hover .ic { animation: icon-pop .28s ease both }
 
 .ic { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.ic.ic-lang { stroke-width: 1.7 } /* the language icon: globe + two speech bubbles (ui.jsx LanguageIcon) */
 .crest { width: 56px; height: 56px; border-radius: 14px; background: var(--primary); display: grid; place-items: center; color: #fff; font-family: var(--f-head); font-weight: 700; font-size: 26px; flex: none }
 .boot { height: 100%; display: grid; place-items: center }
 /* School logo: transparent PNG, no tile */
@@ -140,7 +141,9 @@ a { color: inherit }
 .brand .crest { width: 38px; height: 38px; font-size: 18px; border-radius: 10px }
 .brand b { color: var(--side-hi); font-family: var(--f-head); display: block; font-size: 15px }
 .brand span { font-size: 12px }
-.side .close { display: none; margin-left: auto; background: none; border: 1px solid var(--side-line); color: var(--side-ink); border-radius: 8px; width: 34px; height: 34px; align-items: center; justify-content: center; padding: 0 }
+.side .close { display: none; margin-left: auto; background: none; border: 0; color: var(--side-ink); border-radius: 10px; width: 40px; height: 40px; align-items: center; justify-content: center; padding: 0 }
+.side .close .ic { width: 22px; height: 22px }
+.side .close:hover { background: var(--side-hover); color: var(--side-hi) }
 .who { margin: 0 12px 10px; padding: 10px 12px; border-radius: var(--r); background: var(--side-tint) }
 .who b { color: var(--side-hi); display: block; font-weight: 600; font-size: 13px }
 .who span { font-size: 12px }
@@ -159,15 +162,17 @@ a { color: inherit }
 .nav { position: relative; display: flex; width: 100%; align-items: center; gap: 10px; color: var(--side-ink); padding: 8px 10px; border-radius: 8px; text-decoration: none; font-size: 13.5px }
 .nav:hover { background: var(--side-hover); color: var(--side-hi) }
 .nav.on { background: var(--side-act); color: #fff; font-weight: 600 }
+.nav > .ic { width: 20px; height: 20px } /* icons stand alone, a little bigger (owner, 2026-12-18) */
 .nav .vo { margin-left: auto; font-size: 10.5px; opacity: .75; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px }
 .sidefoot { margin-top: auto; padding: 12px }
-.sidefoot button { width: 100%; background: none; border: 1px solid var(--side-line); color: var(--side-ink); border-radius: 8px; padding: 8px; display: flex; gap: 8px; align-items: center; justify-content: center }
+.sidefoot button { width: 100%; background: none; border: 1px solid transparent; color: var(--side-ink); border-radius: 8px; padding: 8px 10px; display: flex; gap: 10px; align-items: center; justify-content: flex-start; font-size: 13.5px }
 .sidefoot button:hover { color: var(--side-hi) }
 .main { min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden }
 .top { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; padding: 10px max(20px, env(safe-area-inset-right)) 10px 20px }
-.top .menu { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 0 }
-.top .menu:hover { border-color: var(--primary) }
-.top .menu { transition: transform .12s ease-out, border-color .18s ease }
+.top .menu { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; background: none; border: 0; border-radius: 10px; padding: 0; color: var(--ink) }
+.top .menu .ic { width: 22px; height: 22px }
+.top .menu:hover { background: var(--soft) }
+.top .menu { transition: transform .12s ease-out, background-color .18s ease }
 .top .menu:active { transform: scale(.94) }
 .crumb { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .top .right { margin-left: auto; display: flex; gap: 8px; align-items: center }
@@ -462,15 +467,27 @@ input:disabled, select:disabled { background: var(--soft) }
 .sidefoot { display: flex; flex-direction: column; gap: 6px }
 
 .umenu { position: relative }
-.ubtn { background: none; border: 0; padding: 0; border-radius: 50%; display: inline-flex }
-.ubtn:hover .avatar { box-shadow: 0 0 0 3px var(--primary-soft) }
-.udrop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); padding: 6px; display: flex; flex-direction: column }
-.uhead { display: flex; gap: 10px; align-items: center; padding: 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; min-width: 0 }
-.uhead > div { min-width: 0 }
-.uhead > div > b, .uhead > div > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.uhead > div > span { font-size: 12.5px; color: var(--muted) }
-.udrop > a, .udrop > [role="link"], .udrop > button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; background: none; border: 0; text-align: left; font-size: 13.5px }
-.udrop > a:hover, .udrop > [role="link"]:hover, .udrop > button:hover { background: var(--soft) }
+.ubtn { background: none; border: 0; padding: 0; border-radius: 50%; display: inline-flex; cursor: pointer }
+.ubtn:hover .avatar, .ubtn[aria-expanded="true"] .avatar { box-shadow: 0 0 0 3px var(--primary-soft) }
+.udrop { position: absolute; right: 0; top: calc(100% + 10px); z-index: 40; width: 292px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 50px rgba(12, 36, 24, .18); padding: 8px; display: flex; flex-direction: column; gap: 4px }
+:root[data-theme="dark"] .udrop { box-shadow: 0 18px 50px rgba(0, 0, 0, .52) }
+.uhead { display: flex; gap: 12px; align-items: center; padding: 12px 12px 14px; margin: 0 0 2px; border-bottom: 1px solid var(--line); min-width: 0 }
+.uhead .avatar { width: 46px; height: 46px; font-size: 16px }
+.uhead > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px }
+.uhead > div > b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; letter-spacing: -.01em }
+.urole { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 11.5px; font-weight: 700; line-height: 1.35 }
+.uuname { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums }
+.ugroup { display: flex; flex-direction: column; gap: 2px }
+.udiv { height: 1px; margin: 4px 8px; background: var(--line) }
+.uitem { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px; text-decoration: none; background: none; border: 0; text-align: left; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; transition: background .15s ease }
+.uitem:hover, .uitem:focus-visible { background: var(--soft); outline: none }
+.uitem:focus-visible { box-shadow: inset 0 0 0 2px var(--primary) }
+/* Each icon stands by itself next to its words: no little box behind it (owner, 2026-12-18). */
+.uitem > .ic, .uitem > .msg-icon { width: 22px; height: 22px; stroke-width: 1.9; color: var(--ink); transition: color .15s ease }
+.uitem > .ic.ic-lang { stroke-width: 1.75 }
+.uitem:hover, .uitem:focus-visible { --msg-paper: var(--soft); --msg-hole: var(--soft) }
+.uitem:hover > .ic, .uitem:hover > .msg-icon, .uitem:focus-visible > .ic, .uitem:focus-visible > .msg-icon { color: var(--primary) }
+.uval { margin-left: auto; font-style: normal; font-size: 12.5px; font-weight: 500; color: var(--muted) }
 .udrop .uout { color: var(--bad); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px }
 .utheme { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 4px; margin: 4px 0 0; border-top: 1px solid var(--line) }
 .utheme button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 1px solid transparent; background: var(--soft); border-radius: 8px; padding: 7px 4px; font-size: 11.5px; color: var(--muted) }
@@ -509,7 +526,8 @@ input:disabled, select:disabled { background: var(--soft) }
 .sw-system i:nth-child(1) { background: linear-gradient(135deg, #0c3a29 50%, #08120d 50%) }
 .sw-system i:nth-child(2) { background: linear-gradient(135deg, #fff 50%, #14211b 50%) }
 .sw-system i:nth-child(3) { background: linear-gradient(135deg, #f4f8f5 50%, #0d1612 50%) }
-.devic { width: 36px; height: 36px; border-radius: 8px; background: var(--soft); display: grid; place-items: center; flex: none; color: var(--muted) }
+.devic { width: 32px; height: 36px; display: grid; place-items: center; flex: none; color: var(--muted) }
+.devic .ic { width: 24px; height: 24px }
 .li .grow b .pill { margin-left: 6px; vertical-align: 1px }
 .row.spread { justify-content: space-between }
 .anchor { scroll-margin-top: 70px; height: 0; margin-bottom: -18px }
@@ -566,17 +584,18 @@ input.bad { border-color: var(--warn) }
 .grouptabs .ic { width: 15px; height: 15px }
 .datein { flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px }
 .datein input { width: auto; padding: 7px 8px }
-.gic { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--soft); color: var(--muted) }
-.gic .ic { width: 16px; height: 16px }
-.g-library { background: var(--primary-soft); color: var(--primary) }
-.g-accounts { background: color-mix(in srgb, var(--boys) 15%, transparent); color: var(--boys) }
-.g-schools { background: color-mix(in srgb, var(--pre) 18%, transparent); color: var(--pre) }
-.g-academic { background: color-mix(in srgb, var(--girls) 15%, transparent); color: var(--girls) }
+.gic { width: 28px; height: 28px; display: grid; place-items: center; flex: none; color: var(--muted) }
+.gic .ic { width: 22px; height: 22px }
+.g-library { color: var(--primary) }
+.g-accounts { color: var(--boys) }
+.g-schools { color: var(--pre) }
+.g-academic { color: var(--girls) }
 
 /* notification bell */
 .bell { position: relative }
-.bbtn { position: relative; width: 36px; height: 36px; border: 1px solid var(--line); background: none; border-radius: 50%; display: inline-grid; place-items: center; padding: 0 }
-.bbtn:hover { border-color: var(--primary) }
+.bbtn { position: relative; width: 40px; height: 40px; border: 0; background: none; border-radius: 50%; display: inline-grid; place-items: center; padding: 0; color: var(--ink); transition: background-color .18s ease }
+.bbtn .ic { width: 22px; height: 22px }
+.bbtn:hover, .bbtn[aria-expanded="true"] { background: var(--soft) }
 .bcount { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; border: 2px solid var(--surface) }
 .bdrop { position: absolute; right: -48px; top: calc(100% + 8px); z-index: 40; width: min(380px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); display: flex; flex-direction: column; max-height: min(560px, 75vh) }
 .bhead { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line) }
@@ -985,7 +1004,8 @@ td.nowrap { white-space: nowrap }
 @media (max-width: 900px) { .app-skeleton { grid-template-columns: minmax(0, 1fr) } .app-skeleton .side { display: none } }
 /* Empty states */
 .empty.rich { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 34px 16px }
-.empty-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--soft); color: var(--primary); margin-bottom: 4px }
+.empty-ic { display: grid; place-items: center; width: 52px; height: 52px; color: var(--primary); margin-bottom: 4px }
+.empty-ic .ic { width: 34px !important; height: 34px !important; stroke-width: 1.6 }
 .empty-t { color: var(--ink); font-size: 15px }
 .empty-a { margin-top: 8px }
 /* Sortable headers + pager */

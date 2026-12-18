@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../api';
-import { Icon } from '../components/ui';
+import { Icon, LanguageIcon, Modal } from '../components/ui';
+import { LANGS, getLang } from '../i18n';
+import { setLocalLang } from '../prefs';
 import './login.css';
 
 // Three ways in. Phone is the default (easiest for parents). The server accepts all three in the same field.
@@ -11,6 +13,54 @@ const METHODS = [
   { key: 'username', label: 'Username', icon: 'user', field: 'Username', hint: 'Type your username' },
 ];
 const SCHOOLS = [['pre', 'Nursery & Primary'], ['boys', 'Boys Secondary'], ['girls', 'Girls Secondary']];
+
+// English / Kiswahili before signing in. After sign-in the person's own choice (Settings > Language) is used.
+function LangSwitch({ lang, onLang }) {
+  return (
+    <div className="lg-lang" role="radiogroup" aria-label="Language · Lugha" data-no-t>
+      <LanguageIcon size={20} />
+      {LANGS.map((l) => (
+        <button key={l.key} type="button" role="radio" aria-checked={lang === l.key} className={lang === l.key ? 'on' : ''}
+          onClick={() => { setLocalLang(l.key); onLang(l.key); }}>{l.label}</button>
+      ))}
+    </div>
+  );
+}
+
+function LoginGuideModal({ lang, onClose }) {
+  const sw = lang === 'sw';
+  return (
+    <Modal title={sw ? 'Mwongozo wa matumizi' : 'User guide'} onClose={onClose}
+      footer={<button type="button" className="btn p" onClick={onClose}>{sw ? 'Funga' : 'Close'}</button>}>
+      <div className="lg-guidebook" data-no-t>
+        <p>{sw
+          ? 'Kila nafasi ya kazi ndani ya Musabe ina mwongozo wake kamili unaoonyesha kurasa na hatua za kazi yako tu.'
+          : 'Every role in Musabe has its own customized guide showing only the pages and steps for your work.'}</p>
+        <h3>{sw ? '1. Jinsi ya kuingia (Sign in)' : '1. How to sign in'}</h3>
+        <ol>
+          <li>{sw
+            ? <>Chagua <b>Phone</b> (namba 9 baada ya <b>+255</b>), <b>Email</b> au <b>Username</b>, kisha weka nenosiri lako na ubonyeze <b>Sign in</b>.</>
+            : <>Choose <b>Phone</b> (9 digits after <b>+255</b>), <b>Email</b> or <b>Username</b>, type your password, and press <b>Sign in</b>.</>}</li>
+          <li>{sw
+            ? <>Umesahau nenosiri? Bonyeza <b>Forgot password?</b>, andika taarifa zako na utume ombi. Msimamizi wako atakupa nenosiri la muda ana kwa ana.</>
+            : <>Forgot your password? Press <b>Forgot password?</b>, enter your details and send a request. Your administrator will give you a temporary password in person.</>}</li>
+          <li>{sw
+            ? <>Kwa lugha, badilisha kati ya <b>English</b> na <b>Kiswahili</b> juu kulia kabla au baada ya kuingia.</>
+            : <>Switch between <b>English</b> and <b>Kiswahili</b> at the top right before signing in, or anytime in Settings.</>}</li>
+        </ol>
+        <h3>{sw ? '2. Mahali pa kupata My guide book na Toa maoni' : '2. Where to find My guide book & Toa maoni'}</h3>
+        <ol>
+          <li>{sw
+            ? <>Ukishaingia, bonyeza duara lenye herufi za jina lako juu kulia → <b>My guide book</b>. Unaweza kutafuta hatua, kuchapisha (<b>Print</b>) au kupakua <b>PDF</b>.</>
+            : <>Once signed in, click the round badge with your initials at the top right → <b>My guide book</b>. You can search steps, <b>Print</b>, or <b>Download PDF</b>.</>}</li>
+          <li>{sw
+            ? <>Ukitaka kupendekeza maboresho au kuripoti hitilafu, bonyeza <b>Toa maoni</b> kwenye menu hiyo ya juu kulia au chini ya menyu ya kushoto.</>
+            : <>To suggest an improvement or report an issue, click <b>Toa maoni</b> in the top-right profile menu or at the bottom of the left sidebar.</>}</li>
+        </ol>
+      </div>
+    </Modal>
+  );
+}
 
 const nationalDigits = (v) => {
   let d = String(v || '').replace(/\D/g, '');
@@ -31,14 +81,6 @@ export default function Login() {
   // When the account is in use on another device, the owner proves it with a code sent by SMS.
   const [ch, setCh] = useState(null);   // { challenge, phoneHint, minutes }
   const [code, setCode] = useState('');
-  // Fingerprint / face sign-in only appears on a device that has a reader (and a secure page); otherwise nothing is shown.
-  const [bio, setBio] = useState(false);
-  useEffect(() => {
-    let live = true;
-    const ask = window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable;
-    if (window.isSecureContext && typeof ask === 'function') ask.call(window.PublicKeyCredential).then((ok) => { if (live) setBio(!!ok); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
   const [method, setMethod] = useState('phone');
   const [forgot, setForgot] = useState(false);
   const [values, setValues] = useState({ phone: '', email: '', username: '' });
@@ -46,6 +88,8 @@ export default function Login() {
   const [remember, setRemember] = useState(true);
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
+  const [lang, setLang] = useState(getLang);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -89,6 +133,7 @@ export default function Login() {
     return (
       <div className="lg-page">
         <i className="lg-orb a" /><i className="lg-orb b" />
+        <LangSwitch lang={lang} onLang={setLang} />
         <form className="lg-form" ref={form} onSubmit={checkCode} noValidate>
           <header className="lg-top">
             <img className="lg-logo" src="/musabe-logo.png" alt="Musabe Schools" />
@@ -115,6 +160,7 @@ export default function Login() {
   return (
     <div className="lg-page">
       <i className="lg-orb a" /><i className="lg-orb b" />
+      <LangSwitch lang={lang} onLang={setLang} />
 
       <form className="lg-form" ref={form} onSubmit={submit} noValidate>
         <header className="lg-top">
@@ -179,20 +225,21 @@ export default function Login() {
           {busy ? <><span className="lg-spin" /> Please wait…</> : forgot ? 'Send request' : 'Sign in'}
         </button>
 
-        {forgot ? (
-          <button type="button" className="lg-back" onClick={flip}>Back to sign in</button>
-        ) : (
-          <>
-            {bio && <div className="lg-or"><span>Or</span></div>}
-            {/* Fingerprint / face sign-in: shown only on a device that has it (fingerprint reader, Windows Hello, Face ID...). */}
-            {bio && <button type="button" className="lg-bio" disabled title="Coming soon"><Icon name="scan" /> Use fingerprint or face <small>Soon</small></button>}
-          </>
-        )}
+        {forgot && <button type="button" className="lg-back" onClick={flip}>Back to sign in</button>}
+
+        <button type="button" className="lg-guide" onClick={() => setGuideOpen(true)} data-no-t>
+          <Icon name="book" />
+          <span>
+            <b>{lang === 'sw' ? 'Mwongozo wa matumizi' : 'User guide'}</b>
+            <small>{lang === 'sw' ? 'Jinsi ya kuingia na mahali pa kupata My guide book' : 'How to sign in and where to find My guide book'}</small>
+          </span>
+        </button>
 
         <ul className="lg-schools" aria-label="Musabe schools">
           {SCHOOLS.map(([c, n]) => <li key={c}><i className={`dot d-${c}`} />{n}</li>)}
         </ul>
       </form>
+      {guideOpen && <LoginGuideModal lang={lang} onClose={() => setGuideOpen(false)} />}
     </div>
   );
 }

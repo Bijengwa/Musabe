@@ -1,0 +1,35 @@
+.msg-icon { display: block; flex: none; overflow: visible; color: inherit }
+.msg-icon .back { fill: var(--msg-paper, var(--surface)); stroke: currentColor; stroke-width: 3.25; stroke-linejoin: round }
+.msg-icon .front { fill: currentColor }
+.msg-icon .back-dots .dot { fill: currentColor }
+.msg-icon .hole { fill: var(--msg-hole, var(--surface)) }
+.msg-icon .dot { transform-box: fill-box; transform-origin: center }
+.msg-icon .pip { fill: var(--primary); opacity: 0; transform-box: fill-box; transform-origin: center }
+
+.msg-icon.on .dot { animation: msg-bob 1.05s ease-in-out infinite }
+.msg-icon.on .dots .dot:nth-child(2) { animation-delay: .14s }
+.msg-icon.on .dots .dot:nth-child(3) { animation-delay: .28s }
+.msg-icon.on .front-dots .dot { animation-duration: 1.05s }
+.msg-icon.on .pip { opacity: 1; animation: msg-pip 1.35s ease-in-out infinite }
+
+@keyframes msg-bob {
+  0%, 70%, 100% { transform: translateY(0); opacity: .45 }
+  35% { transform: translateY(-3.2px); opacity: 1 }
+}
+@keyframes msg-pip {
+  0%, 100% { transform: scale(1) }
+  50% { transform: scale(1.28) }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-icon.on .dot { animation: none; opacity: 1; transform: none }
+  .msg-icon.on .pip { animation: none; opacity: 1; transform: none }
+}
+
+.msg-status { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 9px; border-radius: 999px; color: var(--muted); flex: none; transition: background .2s ease, color .2s ease, box-shadow .2s ease }
+.msg-status.on { color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent) }
+.msg-status.on .msg-icon { --msg-paper: var(--primary-soft); --msg-hole: var(--primary-soft) }
+.msg-status em { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .01em }
+.sidefoot .msg-icon { --msg-paper: var(--side-bg, #0d2219); --msg-hole: var(--side-bg, #0d2219) }
+.hc-fab .msg-icon { --msg-paper: transparent; --msg-hole: #146b42; color: #fff }
+:root[data-theme="dark"] .hc-fab .msg-icon { --msg-hole: #0f5a38 }

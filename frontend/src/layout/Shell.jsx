@@ -4,12 +4,14 @@ import QuietLink from '../components/quietLink';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { ALL_PAGES, MY_PAGES, navAccess, navFor } from '../nav';
-import { Avatar, Icon, PageSkeleton, SchoolPill } from '../components/ui';
+import { Avatar, Icon, LanguageIcon, PageSkeleton, SchoolPill } from '../components/ui';
 import { useSchools, useScope } from './scope';
 import { useLiveStatus } from '../live';
 import Bell from './Bell';
 import Shortcuts from '../components/shortcuts';
 import Suggest from '../components/Suggest';
+import MessageIcon from '../components/MessageIcon';
+import { useParentSending } from '../parentSend';
 import { PageTitleCtx } from './pageTitle';
 
 const PHONE = 900;
@@ -88,7 +90,7 @@ export default function Shell() {
         <Menu pages={me.pages} role={user.role} activeKey={activeKey} onPick={() => setOpen(false)} />
         </nav>
         <div className="sidefoot">
-          <button type="button" data-tip="Toa maoni · Suggest" onClick={() => { setOpen(false); setSuggest(true); }}><Icon name="chat" /><span>Toa maoni</span></button>
+          <button type="button" data-tip="Toa maoni · Suggest" onClick={() => { setOpen(false); setSuggest(true); }}><MessageIcon size={20} /><span>Toa maoni</span></button>
           <QuietLink to="/settings" data-tip="Settings" onClick={() => setOpen(false)} className={({ isActive }) => `nav${isActive ? ' on' : ''}`}><Icon name="gear" /><span>Settings</span></QuietLink>
         </div>
       </aside>
@@ -112,6 +114,7 @@ export default function Shell() {
             ) : (
               <SchoolPill code={user.school?.code} name={user.school?.shortName} />
             )}
+            <MessageStatus />
             <Bell />
             <UserMenu onSuggest={() => setSuggest(true)} />
           </div>
@@ -177,10 +180,24 @@ function RoleSwitch({ onDone }) {
 
 // Top-right: the person's initials. Opens a small menu with profile and settings.
 // Sign out and Light/Dark are only on the Settings page.
+function MessageStatus() {
+  const sending = useParentSending();
+  return (
+    <span className={`msg-status${sending ? ' on' : ''}`} role="status" aria-live="polite"
+      title={sending ? 'Sending messages to parents…' : 'Messages to parents (animates when sending)'}>
+      <MessageIcon active={sending} size={22} />
+      {sending && <em>Sending</em>}
+    </span>
+  );
+}
+
 function UserMenu({ onSuggest }) {
   const { user } = useAuth();
+  const sending = useParentSending();
+  const sw = user.preferences?.lang === 'sw';
   const [open, setOpen] = useState(false);
   const box = useRef(null);
+  const shut = () => setOpen(false);
   useEffect(() => {
     if (!open) return undefined;
     const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
@@ -197,11 +214,26 @@ function UserMenu({ onSuggest }) {
       </button>
       {open && (
         <div className="udrop" role="menu">
-          <div className="uhead"><Avatar name={user.fullName} /><div><b>{user.fullName}</b><span>{user.roleLabel}</span><span>@{user.username}</span></div></div>
-          <QuietLink role="menuitem" to="/profile" onClick={() => setOpen(false)}><Icon name="user" /> My profile</QuietLink>
-          <QuietLink role="menuitem" to="/settings" onClick={() => setOpen(false)}><Icon name="gear" /> Settings</QuietLink>
-          <QuietLink role="menuitem" to="/guide" onClick={() => setOpen(false)}><Icon name="book" /> My guide book</QuietLink>
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onSuggest(); }}><Icon name="chat" /> Toa maoni</button>
+          <div className="uhead">
+            <Avatar name={user.fullName} />
+            <div>
+              <b>{user.fullName}</b>
+              <span className="urole">{user.roleLabel}</span>
+              <span className="uuname">@{user.username}</span>
+            </div>
+          </div>
+          <div className="ugroup">
+            <QuietLink role="menuitem" className="uitem" to="/profile" onClick={shut}><Icon name="user" /><span>My profile</span></QuietLink>
+            <QuietLink role="menuitem" className="uitem" to="/settings" onClick={shut}><Icon name="gear" /><span>Settings</span></QuietLink>
+            <QuietLink role="menuitem" className="uitem" to="/settings#language" onClick={shut}><LanguageIcon /><span>Language</span><em className="uval" data-no-t>{sw ? 'Kiswahili' : 'English'}</em></QuietLink>
+            <QuietLink role="menuitem" className="uitem" to="/guide" onClick={shut}><Icon name="book" /><span>My guide book</span></QuietLink>
+          </div>
+          <div className="udiv" role="separator" />
+          <div className="ugroup">
+            <button type="button" role="menuitem" className="uitem" onClick={() => { shut(); onSuggest(); }}>
+              <MessageIcon active={sending} size={22} /><span>Toa maoni</span>
+            </button>
+          </div>
         </div>
       )}
     </div>

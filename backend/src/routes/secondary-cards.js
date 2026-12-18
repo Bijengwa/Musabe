@@ -136,6 +136,7 @@ router.post('/release', requirePage('academics'), view, async (req, res) => {
     await trx('secondary_report_cards').whereIn('id', cards.map((c) => c.id)).update({ status: 'released', released_by: req.user.id, released_at: trx.fn.now(), updated_at: trx.fn.now() });
     await trx.batchInsert('parent_notices', cards.map((c) => ({ student_id: c.student_id, school_id: schoolId, kind: 'report', title: `Report card: term ${term} ${year}`,
       body: `The term ${term} ${year} report card is out: average ${Number(c.average).toFixed(1)}%${c.division ? `, division ${c.division}` : ''}. See it in the parents app or collect it at the school.`, ref: `SRC${c.id}` })), 500);
+    if (cards.length) require('../lib/parents').pulse(schoolId, trx);
     await audit(req, 'seccard.release', `Secondary report cards released: ${FORM[level]}, term ${term} ${year}, ${cards.length} students`, { schoolId, detail: { level, year, term } }, trx);
     return cards.length;
   });

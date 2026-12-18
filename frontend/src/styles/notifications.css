@@ -10,8 +10,8 @@
 .nrow:last-child { border-bottom: 0 }
 .nrow.unread { background: color-mix(in srgb, var(--k) 6%, var(--surface)) }
 .nrow.unread::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--k) }
-.nic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--k); background: color-mix(in srgb, var(--k) 14%, var(--surface)) }
-.nic .ic { width: 17px; height: 17px }
+.nic { width: 30px; height: 30px; display: grid; place-items: center; flex: none; color: var(--k) }
+.nic .ic { width: 22px; height: 22px }
 .nmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px }
 .nbody { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; cursor: pointer; border-radius: 6px; outline-offset: 3px }
 .ntop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11.5px; color: var(--muted); min-width: 0 }
@@ -57,8 +57,8 @@
 .nkinds button:first-child { padding-left: 12px }
 .nkinds button:active { transform: scale(0.97) }
 .nkinds button.on { border-color: var(--k, var(--primary)); background: color-mix(in srgb, var(--k, var(--primary)) 12%, var(--surface)) }
-.nkinds .kdot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: var(--k); background: color-mix(in srgb, var(--k) 14%, var(--surface)) }
-.nkinds .kdot .ic { width: 12px; height: 12px }
+.nkinds .kdot { width: 18px; height: 18px; display: grid; place-items: center; color: var(--k) }
+.nkinds .kdot .ic { width: 16px; height: 16px }
 .nkinds .kn { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px }
 .nlist { overflow: hidden }
 .nday { margin: 0; padding: 8px 16px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--soft); border-bottom: 1px solid var(--line) }

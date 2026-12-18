@@ -16,9 +16,18 @@ async function send(phone, text) {
   if (process.env.AT_SENDER_ID) body.set('from', process.env.AT_SENDER_ID);
   const base = process.env.AT_USERNAME === 'sandbox' ? 'https://api.sandbox.africastalking.com' : 'https://api.africastalking.com';
   const r = await fetch(`${base}/version1/messaging`, { method: 'POST', headers: { apiKey: process.env.AT_API_KEY, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) return false;
-  const j = await r.json().catch(() => null);
+  const j = r.ok ? await r.json().catch(() => null) : null;
   const rec = j?.SMSMessageData?.Recipients?.[0];
-  return !!rec && /success/i.test(rec.status || '');
+  const ok = !!rec && /success/i.test(rec.status || '');
+  countUsage(ok, rec?.cost);
+  return ok;
+}
+
+// Every live SMS is counted for the Control Center costs page (mcc_usage): sent or not, and the cost Africa's Talking
+// reported ("TZS 25.0000"). No phone number and no text are kept. A failure here never stops the SMS.
+function countUsage(ok, costText) {
+  const m = /^([A-Z]{3})\s+([\d.]+)$/.exec(String(costText || '').trim());
+  const row = { service: 'sms', ok, cost_cents: m ? Math.round(Number(m[2]) * 100) : null, currency: m ? m[1] : null };
+  require('../db')('mcc_usage').insert(row).catch(() => {});
 }
 module.exports = { send, mode, hint, intl };

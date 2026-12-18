@@ -156,6 +156,7 @@ router.post('/', requirePage('messages', 'f'), async (req, res) => {
     if (toApp) {
       await trx.batchInsert('parent_notices', pupils.map((p) => ({ student_id: p.id, school_id: schoolId, kind: 'message', title,
         body: fill(body, { child: p.full_name, cls: p.class_id ? classLabel(p) : '', school: sname }, lang).slice(0, 1000), ref: `MSG${m.id}` })), 1000);
+      require('../lib/parents').pulse(schoolId, trx);
     }
     const who = audience === 'classes' ? `${classIds.length} class${classIds.length > 1 ? 'es' : ''}` : audience === 'pupils' ? `${pupils.length} chosen pupil${pupils.length > 1 ? 's' : ''}` : 'the whole school';
     await audit(req, 'pmsg.send', `Message to parents "${title}": ${who}, ${pupils.length} pupil${pupils.length > 1 ? 's' : ''}${toApp ? ', in the parents app' : ''}`,

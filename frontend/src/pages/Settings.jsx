@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useLive } from '../live';
 import { chime } from '../layout/Bell';
 import { useAuth } from '../auth/AuthContext';
-import { ErrorNote, Icon, Modal, PageHead, Panel, fmtWhen, useToast, Loading } from '../components/ui';
+import { LANGS } from '../i18n';
+import { ErrorNote, Icon, LanguageIcon, Modal, PageHead, fmtWhen, useConfirm, useToast, Loading } from '../components/ui';
+import './settings.css';
 
 const THEMES = [
   { key: 'light', label: 'Light', icon: 'sun', hint: 'White pages' },
@@ -13,84 +15,208 @@ const THEMES = [
 ];
 const TEXT = [
   { key: 'normal', label: 'Normal' },
-  { key: 'large', label: 'Large', hint: 'Bigger text on pages and forms' },
+  { key: 'large', label: 'Large' },
+];
+const MOTION = [
+  { key: 'normal', label: 'Normal' },
+  { key: 'reduce', label: 'Less movement' },
+];
+const DEFAULTS = { theme: 'system', textSize: 'normal', motion: 'normal', lang: 'en', sound: true };
+
+// The parts of the page, in order. Clicking one in the list on the left shows only that part.
+const SECTIONS = [
+  { id: 'appearance', label: 'Appearance', icon: 'sun' },
+  { id: 'language', label: 'Language', icon: 'lang' }, // the globe with two speech bubbles
+  { id: 'notifications', label: 'Notifications', icon: 'bell' },
+  { id: 'security', label: 'Password & devices', icon: 'lock' },
+  { id: 'help', label: 'Help', icon: 'book' },
+  { id: 'danger', label: 'Danger zone', icon: 'alert' },
 ];
 
-// My settings: how the app looks, password, devices, sign out.
+// A row: what it is on the left, the control on the right.
+const Row = ({ title, hint, children, wide }) => (
+  <div className={`st-row${wide ? ' wide' : ''}`}>
+    <div className="st-what"><b>{title}</b>{hint && <p>{hint}</p>}</div>
+    <div className="st-ctl">{children}</div>
+  </div>
+);
+
+const Section = ({ id, title, hint, children, danger }) => (
+  <section id={id} className={`st-sec${danger ? ' danger' : ''}`} aria-labelledby={`${id}-h`}>
+    <div className="st-head"><h2 id={`${id}-h`}>{title}</h2>{hint && <p>{hint}</p>}</div>
+    {children}
+  </section>
+);
+
+function Seg({ label, value, options, onPick }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.key} type="button" role="radio" aria-checked={value === o.key} className={value === o.key ? 'on' : ''} onClick={() => onPick(o.key)}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+// My settings: how the app looks and speaks, notifications, password and devices, help, and the danger zone.
+// Everything here is for this person only and follows them to every phone or computer they sign in on.
 export default function Settings() {
   const { user, savePrefs, askLogout } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const { hash } = useLocation();
+  const navigate = useNavigate();
   const [pwOpen, setPwOpen] = useState(false);
-  const prefs = { theme: 'system', textSize: 'normal', lang: 'en', ...user.preferences };
+  const [devices, setDevices] = useState(null);
+  const [devError, setDevError] = useState('');
+  const here = SECTIONS.some((x) => x.id === hash.slice(1)) ? hash.slice(1) : SECTIONS[0].id;
+  const prefs = { ...DEFAULTS, ...user.preferences };
+  const sound = prefs.sound !== false;
 
-  // "Change password" links from the profile land on the Security part.
-  useEffect(() => {
-    if (hash === '#security') document.getElementById('security')?.scrollIntoView({ block: 'start' });
-  }, [hash]);
+  // The part shown is kept in the address (#security etc.), so links from elsewhere open on their part
+  // and the phone's back button goes to the part seen before.
+  const show = (id) => { navigate({ hash: id === SECTIONS[0].id ? '' : id }); window.scrollTo({ top: 0 }); };
+  // On a phone the list is one row that slides sideways: keep the chosen part in view.
+  useEffect(() => { document.querySelector('.st-nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [here]);
 
   const set = async (change) => {
     try { await savePrefs(change); } catch (e) { toast(e.message); }
   };
 
+  const loadDevices = useCallback(() => api.get('/me/sessions').then((d) => { setDevices(d.sessions); setDevError(''); }).catch((e) => setDevError(e.message)), []);
+  useEffect(() => { loadDevices(); }, [loadDevices]);
+  useLive(['auth'], loadDevices);
+  const others = devices ? devices.filter((s) => !s.current).length : 0;
+
+  const endDevice = async (s) => {
+    try { await api.post(`/me/sessions/${s.id}/end`); toast('That device is signed out'); loadDevices(); } catch (e) { toast(e.message); }
+  };
+  const endOthers = async () => {
+    if (!await confirm({ title: 'Sign out all other devices?', body: `${others} other device${others === 1 ? '' : 's'} will be signed out. You stay signed in here.`, ok: 'Sign them out', danger: true })) return;
+    try {
+      const r = await api.post('/me/sessions/end-others');
+      toast(r.ended ? `Signed out ${r.ended} other device${r.ended > 1 ? 's' : ''}` : 'No other devices were signed in');
+      loadDevices();
+    } catch (e) { toast(e.message); }
+  };
+  const reset = async () => {
+    if (!await confirm({ title: 'Put my settings back?', body: 'Theme, text size, movement, language and sound go back to how they were at the start. Your password and devices do not change.', ok: 'Put them back', danger: true })) return;
+    await set(DEFAULTS);
+    toast('Settings put back to the start');
+  };
+  const showShortcuts = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+
   return (
     <>
-      <PageHead title="Settings" sub="These settings are only for your account. They follow you to every phone or computer you sign in on." />
+      <PageHead title="Settings" />
 
-      <Panel title="Appearance">
-        <div className="stack">
-          <div>
-            <h3 className="sh">Theme</h3>
-            <div className="choices" role="radiogroup" aria-label="Theme">
-              {THEMES.map((t) => (
-                <button key={t.key} type="button" role="radio" aria-checked={prefs.theme === t.key}
-                  className={`choice${prefs.theme === t.key ? ' on' : ''}`} onClick={() => set({ theme: t.key })}>
-                  <span className={`swatch sw-${t.key}`}><i /><i /><i /></span>
-                  <span className="cl"><Icon name={t.icon} /> {t.label}{prefs.theme === t.key && <Icon name="check" />}</span>
-                  <span className="ch">{t.hint}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <h3 className="sh">Text size</h3>
-            <div className="seg" role="radiogroup" aria-label="Text size">
-              {TEXT.map((t) => (
-                <button key={t.key} role="radio" aria-checked={prefs.textSize === t.key} className={prefs.textSize === t.key ? 'on' : ''}
-                  onClick={() => set({ textSize: t.key })}>{t.label}</button>
-              ))}
-            </div>
-            <p className="small muted" style={{ margin: '6px 0 0' }}>Large makes the words on every page a little bigger.</p>
-          </div>
-          <div>
-            <h3 className="sh">Language · Lugha</h3>
-            <div className="seg" role="radiogroup" aria-label="Language">
-              {[['en', 'English'], ['sw', 'Kiswahili']].map(([k, label]) => (
-                <button key={k} role="radio" aria-checked={prefs.lang === k} className={prefs.lang === k ? 'on' : ''}
-                  onClick={() => set({ lang: k })}>{label}</button>
-              ))}
-            </div>
-            <p className="small muted" style={{ margin: '6px 0 0' }}>Used now for the menu button (Close menu / Funga menyu). Other pages are still in English.</p>
-          </div>
+      <div className="st">
+        <nav className="st-nav" aria-label="Parts of the settings">
+          {SECTIONS.map((x) => (
+            <a key={x.id} href={`#${x.id}`} aria-current={here === x.id ? 'page' : undefined}
+              className={`${here === x.id ? 'on' : ''}${x.id === 'danger' ? ' bad' : ''}`}
+              onClick={(e) => { e.preventDefault(); show(x.id); }}>
+              {x.icon === 'lang' ? <LanguageIcon /> : <Icon name={x.icon} />} {x.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="st-body">
+          {here === 'appearance' && (
+            <Section id="appearance" title="Appearance" hint="How the app looks on your screens.">
+              <Row title="Theme" wide>
+                <div className="choices" role="radiogroup" aria-label="Theme">
+                  {THEMES.map((x) => (
+                    <button key={x.key} type="button" role="radio" aria-checked={prefs.theme === x.key}
+                      className={`choice${prefs.theme === x.key ? ' on' : ''}`} onClick={() => set({ theme: x.key })}>
+                      <span className={`swatch sw-${x.key}`}><i /><i /><i /></span>
+                      <span className="cl"><Icon name={x.icon} /> {x.label}{prefs.theme === x.key && <Icon name="check" />}</span>
+                      <span className="ch">{x.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </Row>
+              <Row title="Text size" hint="Large makes the words on every page a little bigger.">
+                <Seg label="Text size" value={prefs.textSize} options={TEXT} onPick={(k) => set({ textSize: k })} />
+              </Row>
+              <Row title="Movement" hint="Less movement stops pages, menus and windows from sliding. Good on slow phones, or if movement bothers you.">
+                <Seg label="Movement" value={prefs.motion} options={MOTION} onPick={(k) => set({ motion: k })} />
+              </Row>
+            </Section>
+          )}
+
+          {here === 'language' && (
+            <Section id="language" title="Language" hint="The words on menus, buttons, pages and messages.">
+              <Row title="Language of the app" hint="Paper forms such as receipts, requisitions and vouchers keep the words of the school's printed forms.">
+                <div className="st-lang" role="radiogroup" aria-label="Language" data-no-t>
+                  {LANGS.map((l) => (
+                    <button key={l.key} type="button" role="radio" aria-checked={prefs.lang === l.key} className={prefs.lang === l.key ? 'on' : ''} onClick={() => set({ lang: l.key })}>
+                      <b>{l.label}</b><span>{l.key === 'sw' ? 'Tumia Kiswahili' : 'Use English'}</span>
+                      {prefs.lang === l.key && <Icon name="check" />}
+                    </button>
+                  ))}
+                </div>
+              </Row>
+            </Section>
+          )}
+
+          {here === 'notifications' && <Notifications sound={sound} set={set} />}
+
+          {here === 'security' && (
+            <Section id="security" title="Password & devices" hint="Keep your account safe. Money and records are signed in your name.">
+              <Row title="Password" hint="At least 12 characters, not your name. A short sentence is easiest, e.g. “mama neema 2026”. Changing it signs out your other devices.">
+                <button type="button" className="btn" onClick={() => setPwOpen(true)}><Icon name="key" /> Change password</button>
+              </Row>
+              <div className="st-row wide">
+                <div className="st-what"><b>Where you are signed in</b>{devices && <p>{`${devices.length} device${devices.length === 1 ? '' : 's'}. If you see one you do not know, sign it out and change your password.`}</p>}</div>
+                <ErrorNote error={devError} />
+                {!devices ? <Loading /> : (
+                  <div className="st-devices">
+                    {devices.map((s) => {
+                      const d = describe(s.userAgent);
+                      return (
+                        <div className="st-dev" key={s.id}>
+                          <span className="devic"><Icon name={d.phone ? 'phone' : 'monitor'} /></span>
+                          <div className="grow">
+                            <b translate="no">{d.name}</b> {s.current && <span className="pill ok">This device</span>}
+                            <span className="st-when">{`Signed in ${fmtWhen(s.signedInAt)} · last used ${fmtWhen(s.lastSeenAt)}`}{s.ip && <i translate="no"> · {s.ip}</i>}</span>
+                          </div>
+                          {!s.current && <button type="button" className="btn sm" onClick={() => endDevice(s)}>Sign out</button>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </Section>
+          )}
+
+          {here === 'help' && (
+            <Section id="help" title="Help" hint="Where to learn the app and tell us what to fix.">
+              <Row title="My guide book" hint="Step by step help for the pages you use, written for your role.">
+                <Link className="btn" to="/guide"><Icon name="book" /> Open the guide</Link>
+              </Row>
+              <Row title="Keyboard shortcuts" hint="Move around faster on a computer. Press ? on any page to see them.">
+                <button type="button" className="btn" onClick={showShortcuts}><Icon name="text" /> Show shortcuts</button>
+              </Row>
+            </Section>
+          )}
+
+          {here === 'danger' && (
+            <Section id="danger" title="Danger zone" hint="These take effect at once. Each one asks you first." danger>
+              <Row title="Sign out all other devices" hint={others ? `Signs out the ${others} other phone${others === 1 ? '' : 's'} or computer${others === 1 ? '' : 's'} where you are signed in. You stay signed in here.` : 'You are not signed in anywhere else.'}>
+                <button type="button" className="btn danger" disabled={!others} onClick={endOthers}><Icon name="logout" /> Sign out others</button>
+              </Row>
+              <Row title="Put my settings back" hint="Theme, text size, movement, language and sound go back to how they were at the start.">
+                <button type="button" className="btn danger" onClick={reset}><Icon name="swap" /> Put back</button>
+              </Row>
+              <Row title="Sign out of this device" hint="Your work is saved. You need your password to come back.">
+                <button type="button" className="btn danger-bg" onClick={askLogout}><Icon name="logout" /> Sign out</button>
+              </Row>
+            </Section>
+          )}
         </div>
-      </Panel>
-
-      <div id="notifications" className="anchor" />
-      <Notifications sound={user.preferences?.sound !== false} set={set} />
-
-      <div id="security" className="anchor" />
-      <Panel title="Password" right={<button className="btn sm" onClick={() => setPwOpen(true)}><Icon name="key" /> Change password</button>}>
-        <p style={{ margin: 0 }} className="muted">Use a password only you know: at least 12 characters, not your name. A short sentence is easiest, e.g. “mama neema 2026”. When you change it, your other devices are signed out.</p>
-      </Panel>
-
-      <Devices />
-
-      <Panel title="Sign out">
-        <div className="row spread">
-          <p style={{ margin: 0 }} className="muted">Sign out of this device. Your work is saved.</p>
-          <button className="btn danger" onClick={askLogout}><Icon name="logout" /> Sign out</button>
-        </div>
-      </Panel>
+      </div>
 
       {pwOpen && <PasswordModal onClose={() => setPwOpen(false)} />}
     </>
@@ -102,27 +228,20 @@ function Notifications({ sound, set }) {
   const [perm, setPerm] = useState(supported ? window.Notification.permission : 'unsupported');
   const ask = async () => { try { setPerm(await window.Notification.requestPermission()); } catch { /* ignore */ } };
   return (
-    <Panel title="Notifications">
-      <div className="stack">
-        <div className="row spread">
-          <div><b className="fw5">Sound</b><p className="small muted" style={{ margin: 0 }}>Play a short sound when something new happens.</p></div>
-          <div className="row">
-            <button className="btn sm" onClick={chime}><Icon name="volume" /> Test</button>
-            <div className="seg" role="radiogroup" aria-label="Sound">
-              <button role="radio" aria-checked={sound} className={sound ? 'on' : ''} onClick={() => set({ sound: true })}>On</button>
-              <button role="radio" aria-checked={!sound} className={!sound ? 'on' : ''} onClick={() => set({ sound: false })}>Off</button>
-            </div>
-          </div>
+    <Section id="notifications" title="Notifications" hint="How the app tells you that something needs you.">
+      <Row title="Sound" hint="Play a short sound when something new comes in.">
+        <div className="row">
+          <button type="button" className="btn sm" onClick={chime}><Icon name="volume" /> Test</button>
+          <Seg label="Sound" value={sound ? 'on' : 'off'} options={[{ key: 'on', label: 'On' }, { key: 'off', label: 'Off' }]} onPick={(k) => set({ sound: k === 'on' })} />
         </div>
-        <div className="row spread">
-          <div><b className="fw5">Pop-ups on this device</b><p className="small muted" style={{ margin: 0 }}>Show a message on the screen even when the app is in the background.</p></div>
-          {perm === 'granted' ? <span className="pill ok"><Icon name="check" /> On</span>
-            : perm === 'denied' ? <span className="pill">Blocked in browser settings</span>
-              : perm === 'unsupported' ? <span className="pill">Not available here</span>
-                : <button className="btn sm" onClick={ask}>Turn on</button>}
-        </div>
-      </div>
-    </Panel>
+      </Row>
+      <Row title="Pop-ups on this device" hint="Show a message on the screen even when the app is in the background. This is set on each phone or computer.">
+        {perm === 'granted' ? <span className="pill ok"><Icon name="check" /> On</span>
+          : perm === 'denied' ? <span className="pill">Blocked in browser settings</span>
+            : perm === 'unsupported' ? <span className="pill">Not available here</span>
+              : <button type="button" className="btn sm" onClick={ask}>Turn on</button>}
+      </Row>
+    </Section>
   );
 }
 
@@ -134,52 +253,6 @@ function describe(ua = '') {
     : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : null;
   const phone = /iPhone|Android|Mobile/.test(ua);
   return { name: browser && os ? `${browser} on ${os}` : browser || os || 'Unknown device', phone };
-}
-
-function Devices() {
-  const toast = useToast();
-  const [rows, setRows] = useState(null);
-  const [error, setError] = useState('');
-  const load = useCallback(() => api.get('/me/sessions').then((d) => { setRows(d.sessions); setError(''); }).catch((e) => setError(e.message)), []);
-  useEffect(() => { load(); }, [load]);
-  useLive(['auth'], load);
-
-  const end = async (s) => {
-    try { await api.post(`/me/sessions/${s.id}/end`); toast('That device is signed out'); load(); } catch (e) { toast(e.message); }
-  };
-  const endOthers = async () => {
-    try {
-      const r = await api.post('/me/sessions/end-others');
-      toast(r.ended ? `Signed out ${r.ended} other device${r.ended > 1 ? 's' : ''}` : 'No other devices were signed in');
-      load();
-    } catch (e) { toast(e.message); }
-  };
-  const others = rows ? rows.filter((s) => !s.current).length : 0;
-
-  return (
-    <Panel title="Where you are signed in" sub={rows ? `${rows.length} device${rows.length === 1 ? '' : 's'}` : ''} flush
-      right={others > 0 && <button className="btn sm danger" onClick={endOthers}>Sign out all other devices</button>}>
-      <ErrorNote error={error} />
-      {!rows ? <Loading /> : (
-        <div className="list">
-          {rows.map((s) => {
-            const d = describe(s.userAgent);
-            return (
-              <div className="li" key={s.id}>
-                <span className="devic"><Icon name={d.phone ? 'phone' : 'monitor'} /></span>
-                <div className="grow">
-                  <b>{d.name} {s.current && <span className="pill ok">This device</span>}</b>
-                  <span>Signed in {fmtWhen(s.signedInAt)} · last used {fmtWhen(s.lastSeenAt)}{s.ip ? ` · ${s.ip}` : ''}</span>
-                </div>
-                {!s.current && <button className="btn sm" onClick={() => end(s)}>Sign out</button>}
-              </div>
-            );
-          })}
-        </div>
-      )}
-      <p className="note pad"><Icon name="shield" /> If you see a device you do not know, sign it out and change your password.</p>
-    </Panel>
-  );
 }
 
 function PasswordModal({ onClose }) {

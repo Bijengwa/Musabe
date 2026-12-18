@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PageTitleCtx } from '../layout/pageTitle';
 
@@ -32,6 +32,34 @@ const P = {
 export const Icon = ({ name, size }) => (
   <svg className="ic" viewBox="0 0 24 24" aria-hidden="true" style={size ? { width: size, height: size } : undefined}><path d={P[name] || ''} /></svg>
 );
+
+// The language icon (owner's picture, 2026-12-18): a globe with two speech bubbles, "A" top left and the
+// Chinese sign for writing bottom right. Used wherever the app shows a language choice. The mask cuts the globe
+// away behind the bubbles; its id comes from useId so many copies on one page do not clash.
+export function LanguageIcon({ size }) {
+  const id = useId();
+  const style = size ? { width: size, height: size } : undefined;
+  return (
+    <svg className="ic ic-lang" viewBox="-0.6 0.4 25.2 25.2" width={size || 24} height={size || 24} style={style} fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <defs>
+        <mask id={id}>
+          <rect x="-2" y="-1" width="28" height="28" fill="white" stroke="none" />
+          <rect x="0.2" y="1.2" width="12.6" height="10.6" rx="2.5" fill="black" stroke="none" />
+          <rect x="11.2" y="12.2" width="12.6" height="10.6" rx="2.5" fill="black" stroke="none" />
+        </mask>
+      </defs>
+      <g mask={`url(#${id})`}>
+        <circle cx="13" cy="12" r="9.2" />
+        <path d="M13 2.8c-2.6 2.6-3.8 5.8-3.8 9.2s1.2 6.6 3.8 9.2c2.6-2.6 3.8-5.8 3.8-9.2S15.6 5.4 13 2.8ZM3.8 12h18.4" />
+      </g>
+      <path d="M3 2h7a2 2 0 0 1 2 2v4.8a2 2 0 0 1-2 2H6.6L3.5 13.2v-2.4H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
+      <path strokeWidth="1.45" d="M4.7 8.7 6.5 4.3l1.8 4.4M5.3 7.3h2.4" />
+      <path d="M14 13h7a2 2 0 0 1 2 2v4.8a2 2 0 0 1-2 2h-.5v2.4l-3.1-2.4H14a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2Z" />
+      <path strokeWidth="1.45" d="M17.5 14.1v.7M15.4 15.6h4.2M16.2 15.6c.5 1.8 1.6 3 3.4 3.6M18.8 15.6c-.5 1.8-1.6 3-3.4 3.6" />
+    </svg>
+  );
+}
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 export function Modal({ title, onClose, children, footer, wide }) {
