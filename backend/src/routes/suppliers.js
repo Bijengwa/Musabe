@@ -171,7 +171,9 @@ router.post('/price-lists/:id/file', requirePage('suppliers', 'f'), uploadLimit,
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Choose the photo or PDF.');
   // The real content is checked; a photo is saved again so only the picture is kept (src/lib/uploads.js).
   const f = await checkFile(req.body, ['jpg', 'png', 'pdf'], 3000000);
-  await db('price_lists').where({ id: p.id }).update({ photo: f.data, photo_mime: f.mime });
+  // Saved only while there is still no photo, so two uploads at once give a clear answer, not a server error.
+  const saved = await db('price_lists').where({ id: p.id }).whereNull('photo').update({ photo: f.data, photo_mime: f.mime });
+  if (!saved) throw new HttpError(409, `${p.number} already has its photo. It is never replaced.`);
   await audit(req, 'pricelist.file', `${p.number}: photo of the paper added`, { detail: { priceListId: p.id } });
   res.json({ ok: true });
 });

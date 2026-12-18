@@ -138,7 +138,9 @@ router.post('/:id/scan', requirePage('contracts', 'f'), uploadLimit, express.raw
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Choose the photo or PDF.');
   // The real content is checked; a photo is saved again so only the picture is kept (src/lib/uploads.js).
   const f = await checkFile(req.body, ['jpg', 'png', 'pdf'], 3000000);
-  await db('contracts').where({ id: c.id }).update({ scan: f.data, scan_mime: f.mime, updated_at: db.fn.now() });
+  // Saved only while there is still no copy, so two uploads at once cannot replace each other.
+  const saved = await db('contracts').where({ id: c.id }).whereNull('scan').update({ scan: f.data, scan_mime: f.mime, updated_at: db.fn.now() });
+  if (!saved) throw new HttpError(409, `${c.number} already has the copy of the signed paper.`);
   await audit(req, 'contract.scan', `${c.number}: copy of the signed paper added`, { schoolId: c.school_id, detail: { contractId: c.id } });
   res.json({ ok: true });
 });
