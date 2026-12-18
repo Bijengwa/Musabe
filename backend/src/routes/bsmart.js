@@ -347,7 +347,8 @@ async function registerStudents(f, user) {
             class_id: classOf.get(level), status: 'active', created_by: user.id }).returning('id');
           const gn = G.nameOf(r.parent);
           // The phone is kept even when the parent's name is not complete: it is how the school reaches the parent.
-          if (ph) await trx('student_guardians').insert({ student_id: id, school_id: f.school_id, full_name: (gn.name || 'NAME NOT GIVEN').slice(0, 120), phone: ph, relationship: 'guardian', created_by: user.id });
+          if (ph) await trx('student_guardians').insert({ student_id: id, school_id: f.school_id, full_name: (gn.name || 'NAME NOT GIVEN').slice(0, 120), phone: ph,
+            relationship: G.guessRelation(gn.name, { middleName: nm.middle, lastName: nm.last }), created_by: user.id });
           added++;
         }
       }

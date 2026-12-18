@@ -681,5 +681,61 @@ async function parentStatement(st, year) {
     refunds: refunds.map((r) => ({ id: r.id, number: r.number, amount: r.amount, paid: r.status === 'paid' })) };
 }
 
+// ---------- Students page (2026-12-16) ----------
+// The fee year shown on the Students page: the newest year with approved fees, never more than one year ahead
+// (in December the next year's fees are already being paid). Without approved fees: this year.
+async function feeYear(schoolIds) {
+  const q = db('fee_lines').where({ status: 'approved' }).where('year', '<=', thisYear() + 1);
+  if (schoolIds?.length) q.whereIn('school_id', schoolIds);
+  const r = await q.max('year as y').first();
+  return Number(r?.y) || thisYear();
+}
+
+// Fee figures of many students at once (the Students list). students: rows with id, school_id, residence, class_level.
+// Returns a Map: student id -> { due, off, net, paid, balance, hasFees }.
+async function moneyFor(students, year) {
+  const bySchool = new Map();
+  for (const s of students) { if (!bySchool.has(s.school_id)) bySchool.set(s.school_id, []); bySchool.get(s.school_id).push(s); }
+  const out = new Map();
+  for (const [schoolId, list] of bySchool) {
+    const [lines, paid, ex] = await Promise.all([dueFor(db, schoolId, year),
+      db('fee_payments').where({ school_id: schoolId, year }).groupBy('student_id').select('student_id', db.raw('sum(amount)::int as paid')), extrasFor(db, schoolId, year)]);
+    const P = Object.fromEntries(paid.map((p) => [p.student_id, p.paid]));
+    for (const s of list) {
+      const st = { id: s.id, level: s.class_level, residence: s.residence };
+      const f = figures(lines, st, P[s.id] || 0, ex);
+      out.set(s.id, { due: f.due, off: f.off, net: f.net, paid: f.paid, balance: f.balance, hasFees: f.due > 0 });
+    }
+  }
+  return out;
+}
+
+// One student's money for the staff (the Payments tab of the student's page): the parents' statement, plus who received
+// and who confirmed each payment, what is due and paid in each part of the year, and the B-SMART (bank) numbers.
+async function staffStatement(st, year) {
+  const s = await parentStatement(st, year);
+  const lines = (await dueFor(db, st.school_id, year)).filter((l) => applies(l, st));
+  const ex = await extrasFor(db, st.school_id, year, st.id);
+  const [pays, bbills, bpays] = await Promise.all([
+    db('fee_payments as p').join('users as u', 'u.id', 'p.received_by').leftJoin('users as c', 'c.id', 'p.confirmed_by').where({ 'p.student_id': st.id, 'p.year': year })
+      .select('p.id', 'p.payer', 'u.full_name as by', 'c.full_name as confirmed_by'),
+    db('bsmart_bills').where({ student_id: st.id, year }).orderBy('id').select('id', 'control_no', 'amount'),
+    db('bsmart_payments').where({ student_id: st.id, year }).orderBy('paid_on').orderBy('id').select('id', 'control_no', 'amount', 'channel', db.raw('paid_on::text as paid_on_t')),
+  ]);
+  const who = Object.fromEntries(pays.map((p) => [p.id, p]));
+  // Payments are not tied to one part: what was paid (and any scholarship) covers the parts in order, January first.
+  let left = Math.max(0, s.paid + s.off);
+  const parts = partsOf(lines, ex.C?.[st.id] || []).map((p) => { const covered = Math.min(p.amount, left); left -= covered; return { ...p, covered }; });
+  return { ...s,
+    lines: s.lines.map((l) => ({ ...l, termLabel: TERM(l.term), own: String(l.id).startsWith('c') })).sort((a, b) => a.term - b.term || a.name.localeCompare(b.name)),
+    payments: s.payments.map((p) => ({ ...p, termLabel: TERM(p.term), methodLabel: METHODS[p.method] || p.method, payer: who[p.id]?.payer || null, by: who[p.id]?.by || null, confirmedBy: who[p.id]?.confirmed_by || null })),
+    parts,
+    bsmart: bbills.length || bpays.length ? { numbers: [...new Set(bbills.map((b) => b.control_no))], billed: bbills.length ? bbills[bbills.length - 1].amount : 0,
+      paid: bpays.reduce((n, p) => n + p.amount, 0), payments: bpays.map((p) => ({ id: p.id, controlNo: p.control_no, amount: p.amount, channel: p.channel || null, paidOn: p.paid_on_t })) } : null };
+}
+
 module.exports = router;
 module.exports.parentStatement = parentStatement;
+module.exports.staffStatement = staffStatement;
+module.exports.moneyFor = moneyFor;
+module.exports.feeYear = feeYear;

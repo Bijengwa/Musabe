@@ -171,6 +171,12 @@ for (const r of ['super', 'director', 'adirector', 'manager', 'fm', 'afm', 'acc'
 // Fees: the finance office, the accountants and the bursars work on it. School Admin and the others only look (2026-11-27).
 for (const r of ['fm', 'manager', 'director', 'bursar', 'acc', 'aacc']) ACCESS[r].fees = 'f';
 for (const r of ['afm', 'head', 'super', 'sadmin']) ACCESS[r].fees = 'v';
+// Payments of each student on the Students page (2026-12-16): school fees (with graduation, trips, exams ... by fee line),
+// what was paid, the balance, and the things bought from the bursar. Only the money offices see it: the Bursar (own school),
+// the Finance Manager and Assistant, the Accountant and Assistant, the Manager, the Director and the Super Admin.
+// The Store-keeper, the Cashier and the school offices (Head Master, School Admin, Academic, Second, Discipline,
+// Secretary, Assistant Director) see the students without any money.
+for (const r of ['super', 'director', 'manager', 'fm', 'afm', 'acc', 'aacc', 'bursar']) ACCESS[r].studentmoney = 'v';
 // Payroll (2026-12-08): the Accountant's work only (not the Assistant Accountant). The leaders and HR look.
 ACCESS.acc.payroll = 'f';
 for (const r of ['super', 'director', 'manager', 'fm', 'hr']) ACCESS[r].payroll = 'v';

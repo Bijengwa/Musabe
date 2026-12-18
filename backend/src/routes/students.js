@@ -189,7 +189,7 @@ router.patch('/classes/:id', requirePage('classlist', 'f'), async (req, res) => 
 // ---------- Students ----------
 // Guardians (2026-11-23): only in student_guardians (lib/guardians.js). The screen, the Excel download,
 // the bulk editor and the student's page all read the same list.
-const COLS = ['s.*', 'c.name as class_name', 'c.short_name as class_short', 'c.stream as class_stream', 'sc.short_name as school_short', 'sc.code as school_code'];
+const COLS = ['s.*', 'c.level as class_level', 'c.name as class_name', 'c.short_name as class_short', 'c.stream as class_stream', 'sc.short_name as school_short', 'sc.code as school_code'];
 const base = () => db('students as s').leftJoin('classes as c', 'c.id', 's.class_id').join('schools as sc', 'sc.id', 's.school_id');
 const out = (s, guardians) => ({
   id: s.id, schoolId: s.school_id, school: s.school_short, schoolCode: s.school_code,
@@ -236,8 +236,21 @@ router.get('/', requirePage('students'), async (req, res) => {
   if (req.query.guardians === 'none') query.whereNotExists(db('student_guardians as gx').whereRaw('gx.student_id = s.id'));
   if (q) search(query, q);
   const rows = await query.orderBy('s.full_name').limit(3000).select(COLS);
-  res.json({ students: await withGuardians(rows) });
+  const students = await withGuardians(rows);
+  // The money offices also get each student's fees of the year: to pay, paid, balance (2026-12-16). Never the others.
+  if (!pageAccess(req.user.role, 'studentmoney')) return res.json({ students });
+  const fees = require('./fees');
+  const year = await feeYearOf(req, schoolId);
+  const money = await fees.moneyFor(rows, year);
+  res.json({ students: students.map((x) => ({ ...x, fees: money.get(x.id) || null })), feeYear: year });
 });
+
+// The fee year for the money columns: ?year= when given, otherwise the newest year with approved fees.
+async function feeYearOf(req, schoolId) {
+  const y = Number(req.query.year);
+  if (y >= 2020 && y <= 2100) return y;
+  return require('./fees').feeYear(schoolId ? [schoolId] : null);
+}
 
 // The picker used by other screens (e.g. Sell). Own school, active students, best matches first.
 router.get('/search', async (req, res) => {
@@ -298,13 +311,20 @@ router.get('/export.xlsx', requirePage('students'), async (req, res) => {
   const cls = req.query.class && req.query.class !== 'none' ? await db('classes').where({ id: Number(req.query.class), school_id: schoolId }).first() : null;
   const gmap = await G.forStudents(db, rows.map((s) => s.id));
   const n = Math.max(2, ...rows.map((s) => (gmap.get(s.id) || []).length));
+  // The money offices get the fees of the year in the file too (the same columns as on the screen).
+  const withMoney = !!pageAccess(req.user.role, 'studentmoney');
+  const year = withMoney ? await feeYearOf(req, schoolId) : null;
+  const money = withMoney ? await require('./fees').moneyFor(rows, year) : null;
+  const moneyCols = withMoney ? [{ header: `Fees ${year} to pay`, key: 'net', type: 'money', width: 14 }, { header: `Paid ${year}`, key: 'paid', type: 'money', width: 14 },
+    { header: `Balance ${year}`, key: 'balance', type: 'money', width: 14 }] : [];
   await sendExcel(res, `musabe-students${cls ? `-${classLabel(cls).replace(/\W+/g, '-')}` : ''}`, [{
     name: 'Students', title: `Musabe Schools: ${cls ? classLabel(cls) : 'students'} (${rows[0]?.school_short || ''})`,
-    columns: [...BASE_COLUMNS, ...guardianColumns(n), { header: 'Class', key: 'cls', width: 10 }, { header: 'Status', key: 'status', width: 9 }],
+    columns: [...BASE_COLUMNS, ...guardianColumns(n), { header: 'Class', key: 'cls', width: 10 }, { header: 'Status', key: 'status', width: 9 }, ...moneyCols],
     notes: HOW,
     rows: rows.map((s, i) => {
       const r = { sn: i + 1, adm: s.admission_no, first: s.first_name, middle: s.middle_name, last: s.last_name, sex: s.sex, residence: RESIDENCE[s.residence] || '',
         cls: classLabel({ name: s.class_name, short_name: s.class_short, stream: s.class_stream }), status: s.status === 'left' ? 'Left' : 'Active' };
+      if (money) { const m = money.get(s.id); Object.assign(r, { net: m?.net ?? 0, paid: m?.paid ?? 0, balance: m?.balance ?? 0 }); }
       (gmap.get(s.id) || []).forEach((g, k) => { r[`g${k + 1}name`] = g.full_name; r[`g${k + 1}phone`] = g.phone; r[`g${k + 1}rel`] = G.LABEL[g.relationship] || g.relationship; });
       return r;
     }),
@@ -342,11 +362,12 @@ function columnOf(h) {
   return null;
 }
 
-// The guardians written on one Excel row, in order.
-function rowGuardians(get, cols) {
+// The guardians written on one Excel row, in order. child = the row's names: a single "Parent" column without a
+// relationship is the father when the parent's names are the child's middle name and surname, else "guardian".
+function rowGuardians(get, cols, child) {
   const list = [];
   if (cols.parentName !== undefined || cols.parentPhone !== undefined) {
-    list.push({ fullName: get('parentName'), phone: get('parentPhone'), relationship: get('parentRel') || 'guardian', old: true });
+    list.push({ fullName: get('parentName'), phone: get('parentPhone'), relationship: get('parentRel') || G.guessRelation(nameText(get('parentName')), child), old: true });
   }
   const numbers = [...new Set(Object.keys(cols).filter((k) => k.startsWith('g:')).map((k) => Number(k.split(':')[1])))].sort((a, b) => a - b);
   for (const n of numbers) list.push({ fullName: get(`g:${n}:Name`), phone: get(`g:${n}:Phone`), relationship: get(`g:${n}:Rel`) });
@@ -404,7 +425,7 @@ async function checkFile(buffer, schoolId, classId, fixes = {}) {
     if (!nameText(input.firstName) && !nameText(input.lastName) && !admOf(input.admissionNo)) continue;
     // What the row says, to fill the "Fix" form on the review page.
     const typedIn = { ...input, middleName: eraseMiddle ? '' : input.middleName, className: get('className'), status: get('status'),
-      guardians: fix && !fix.skip && fix.guardians ? fix.guardians : rowGuardians(cell, cols).map(({ old, ...g }) => g) }; // eslint-disable-line no-unused-vars
+      guardians: fix && !fix.skip && fix.guardians ? fix.guardians : rowGuardians(cell, cols, input).map(({ old, ...g }) => g) }; // eslint-disable-line no-unused-vars
     if (fix?.skip || fix?.deleted) {
       // Deleted: taken out of this upload (never saved, not in the left-out file). Skipped: left out when the upload is saved.
       lines.push({ row: r.row, admissionNo: admOf(input.admissionNo), fullName: [input.firstName, input.middleName, input.lastName].map(nameText).filter(Boolean).join(' '),
@@ -424,7 +445,7 @@ async function checkFile(buffer, schoolId, classId, fixes = {}) {
     const st = String(get('status')).trim().toLowerCase();
     const leftNow = /^(left|left school|ameondoka|ameacha)$/.test(st);
     if (st && !leftNow && !/^(active|at school|yupo)$/.test(st)) errors.push(`Status "${get('status')}" is not known. Write Active or Left.`);
-    const typed = fix && fix.guardians ? fix.guardians : rowGuardians(cell, cols);
+    const typed = fix && fix.guardians ? fix.guardians : rowGuardians(cell, cols, input);
     const gc = G.check(typed);
     errors.push(...gc.errors);
     const guardians = gc.list;
@@ -763,9 +784,11 @@ async function getStudent(req) {
 
 router.get('/:id', requirePage('students'), async (req, res) => {
   const s = await getStudent(req);
+  // What the student bought (money) is shown only to the money offices (2026-12-16).
+  const money = !!pageAccess(req.user.role, 'studentmoney');
   const [by, receipts, history, imp, mates, gmap] = await Promise.all([
     db('users').whereIn('id', [s.created_by, s.updated_by].filter(Boolean)).select('id', 'full_name'),
-    db('receipts as r').where('r.student_id', s.id).orderBy('r.sold_at', 'desc').limit(50)
+    !money ? [] : db('receipts as r').where('r.student_id', s.id).orderBy('r.sold_at', 'desc').limit(50)
       .select('r.id', 'r.number', 'r.total', 'r.status', 'r.sold_at', 'r.method',
         db.raw(`(SELECT string_agg(l.qty || ' × ' || l.item_name, ', ' ORDER BY l.id) FROM receipt_lines l WHERE l.receipt_id = r.id) as items`)),
     db('audit_log as a').leftJoin('users as u', 'u.id', 'a.user_id')
@@ -790,10 +813,33 @@ router.get('/:id', requirePage('students'), async (req, res) => {
       addedFrom: imp ? { fileName: imp.file_name, at: imp.decided_at, by: imp.by } : null,
       interview: iv ? require('./interviews').ivOut(iv) : null },
     siblings: siblings.map((x) => ({ id: x.id, fullName: x.full_name, status: x.status, className: classLabel({ name: x.class_name, short_name: x.class_short, stream: x.class_stream }) })),
+    money,
     receipts: receipts.map((r) => ({ id: r.id, number: r.number, total: r.total, status: r.status, soldAt: r.sold_at, method: r.method, items: r.items })),
     history: history.map((h) => ({ id: h.id, at: h.at, action: h.action, summary: h.summary, by: h.by })),
     place: at < 0 ? null : { index: at + 1, of: mates.length, prev: mates[at - 1] || null, next: mates[at + 1] || null },
   });
+});
+
+// One student's payments (2026-12-16), only for the money offices: school fees of the year by fee line (graduation, trips,
+// exams ...), scholarships, every payment with who received and confirmed it, refunds, B-SMART (bank) numbers and payments,
+// and the control numbers made for things bought. ?year= one of `years`.
+router.get('/:id/money', requirePage('studentmoney'), async (req, res) => {
+  const s = await getStudent(req);
+  const fees = require('./fees');
+  const [payYears, lineYears] = await Promise.all([
+    db('fee_payments').where({ student_id: s.id }).distinct('year').pluck('year'),
+    db('fee_lines').where({ school_id: s.school_id, status: 'approved' }).distinct('year').pluck('year'),
+  ]);
+  const def = await fees.feeYear([s.school_id]);
+  const years = [...new Set([def, ...payYears, ...lineYears])].filter((y) => y <= def).sort((a, b) => b - a);
+  const year = years.includes(Number(req.query.year)) ? Number(req.query.year) : def;
+  const st = { id: s.id, school_id: s.school_id, residence: s.residence, level: s.class_level };
+  const [statement, bills] = await Promise.all([fees.staffStatement(st, year),
+    db('bills').where({ student_id: s.id }).orderBy('created_at', 'desc').limit(50).select('id', 'control_no', 'total', 'status', 'expires_at', 'created_at', 'paid_at')]);
+  const now = new Date();
+  res.json({ years, ...statement,
+    bills: bills.map((b) => { const status = b.status === 'pending' && new Date(b.expires_at) < now ? 'expired' : b.status;
+      return { id: b.id, controlNo: b.control_no, total: b.total, status, createdAt: b.created_at, paidAt: b.paid_at }; }) });
 });
 
 async function checkClass(classId, schoolId) {

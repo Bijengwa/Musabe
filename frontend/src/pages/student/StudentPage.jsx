@@ -1,19 +1,19 @@
-// One student: details, what they bought, every change, and the actions (edit, move class, left school).
+// One student: details, payments (money offices only), every change, and the actions (edit, move class, left school).
 // Previous / Next go through the class one by one (e.g. to check a class after an upload).
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { useLive } from '../../live';
-import { Empty, ErrorNote, Icon, Modal, Panel, Tabs, fmtPhone, fmtWhen, tsh, useToast, DetailSkeleton } from '../../components/ui';
-import { ReceiptModal, STATUS_TONE } from '../../components/receipt';
+import { Empty, ErrorNote, Icon, Modal, Panel, Tabs, fmtPhone, fmtWhen, useToast, DetailSkeleton } from '../../components/ui';
+import { ReceiptModal } from '../../components/receipt';
 import StudentForm from './StudentForm';
 import { IdCardPanel } from '../../components/idcard';
 import { InterviewPanel } from '../Interviews';
 import { classOption, useClasses } from './shared';
+import StudentMoney from './StudentMoney';
 
 const VERIFIERS = ['sadmin', 'head', 'acad', 'teacher', 'super'];
-const RSTATUS = { waiting: 'Waiting at library', part: 'Partly given', given: 'Given' };
 
 export default function StudentPage() {
   const { id } = useParams();
@@ -23,7 +23,9 @@ export default function StudentPage() {
   const toast = useToast();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('overview');
+  // The money offices open a student on the Payments tab; everyone else on the Overview (2026-12-16).
+  const money = can('studentmoney');
+  const [tab, setTab] = useState(money ? 'payments' : 'overview');
   const [modal, setModal] = useState(null); // edit | move | left | receipt id | verify guardian
   const load = useCallback(() => api.get(`/students/${id}`).then((x) => { setD({ id, ...x }); setError(''); }).catch((e) => setError(e.message)), [id]);
   useEffect(() => { load(); }, [load]);
@@ -48,7 +50,6 @@ export default function StudentPage() {
 
   if (!d || d.id !== id) return <><div className="crumbs"><Link to="/students">← Students</Link></div><ErrorNote error={error} />{!error && <DetailSkeleton />}</>;
   const { student: s, receipts, history, place } = d;
-  const spent = receipts.reduce((n, r) => n + r.total, 0);
 
   return (
     <>
@@ -87,7 +88,8 @@ export default function StudentPage() {
       <ErrorNote error={error} />
 
       <Tabs label="Student sections" value={tab} onChange={setTab} tabs={[
-        ['overview', 'Overview'], ['guardians', 'Guardians', s.guardians.length], ['receipts', 'Receipts', receipts.length || null],
+        ...(d.money ? [['payments', 'Payments']] : []),
+        ['overview', 'Overview'], ['guardians', 'Guardians', s.guardians.length],
         ['card', 'ID card'], ['history', 'History', history.length || null],
       ]} />
 
@@ -135,20 +137,7 @@ export default function StudentPage() {
             )}
           </Panel>
       </>}
-      {tab === 'receipts' && <>
-          <Panel title="Receipts" sub={receipts.length ? `${receipts.length} · TSh ${tsh(spent)}` : ''} flush>
-            {!receipts.length ? <Empty>Nothing bought yet.</Empty> : (
-              <div className="list">
-                {receipts.map((r) => (
-                  <button key={r.id} className="li libtn" disabled={!can('receipts')} onClick={() => setModal(r.id)}>
-                    <div className="grow"><b><span className="rnum sm">{r.number}</span> · TSh {tsh(r.total)}</b><span>{r.items} · {fmtWhen(r.soldAt)}</span></div>
-                    <span className={`pill ${STATUS_TONE[r.status]}`}>{RSTATUS[r.status]}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </Panel>
-      </>}
+      {tab === 'payments' && d.money && <StudentMoney id={s.id} receipts={receipts} onReceipt={(rid) => setModal(rid)} />}
       {tab === 'card' && <IdCardPanel kind="student" id={s.id} />}
       {tab === 'history' && <>
         <Panel title="History" sub="Every change to this student" flush>
