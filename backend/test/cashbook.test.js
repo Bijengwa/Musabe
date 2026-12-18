@@ -24,7 +24,7 @@ test.before(async () => {
   if (!URL) return;
   ({ server, port } = await listen(app));
   school = await db('schools').where({ code: 'pre' }).first();
-  for (const [key, role, sid] of [['acc', 'acc', null], ['aacc', 'aacc', null], ['cashier', 'cashier', null], ['fm', 'fm', null], ['bursar', 'bursar', school.id]]) {
+  for (const [key, role, sid] of [['acc', 'acc', null], ['aacc', 'aacc', null], ['cashier', 'cashier', null], ['fm', 'fm', null], ['director', 'director', null], ['bursar', 'bursar', school.id]]) {
     const username = `${key}_${tag}`.toLowerCase();
     const [u] = await db('users').insert({ full_name: `Test ${key} ${tag}`, username, role, school_id: sid, password_hash: await bcrypt.hash(password, 4), must_change_password: false }).returning('id');
     const r = await request({ port, method: 'POST', path: '/api/auth/login', body: { username, password } });
@@ -48,6 +48,31 @@ test('cash book, day book and bank reconciliation', { skip }, async () => {
   assert.equal((await as('acc', 'POST', '/api/cashbook/accounts', { name: `Cash two ${tag}`, kind: 'cash', schoolId: sch.id, openingOn: d(1), sources: ['fees:cash'] })).status, 409, 'one source, one account');
   r = await as('acc', 'POST', '/api/cashbook/accounts', { name: `CRDB ${tag}`, kind: 'bank', bankName: 'CRDB', accountNo: '0150', schoolId: sch.id, openingOn: d(1), openingBalance: 0, sources: ['fees:bank'] });
   assert.equal(r.status, 201); const bank = r.json.id;
+  r = await as('acc', 'POST', '/api/cashbook/accounts', { name: `Mpesa ${tag}`, kind: 'mobile', accountNo: '0755000111', schoolId: sch.id, openingOn: d(1), openingBalance: 0, sources: ['fees:mobile'] });
+  assert.equal(r.status, 201, JSON.stringify(r.json)); const mobile = r.json.id;
+
+  const listed = await as('cashier', 'GET', '/api/cashbook/accounts');
+  assert.equal(listed.status, 200);
+  assert.equal(listed.json.cashOnly, true);
+  assert.ok(listed.json.accounts.some((a) => a.id === cash));
+  assert.equal(listed.json.accounts.some((a) => a.id === bank || a.id === mobile), false);
+  assert.ok(listed.json.accounts.every((a) => a.kind === 'cash'));
+  assert.equal(listed.json.accounts.some((a) => a.accountNo), false, 'a cash list has no bank or mobile account numbers');
+  for (const path of [`/api/cashbook/accounts/${bank}/book`, `/api/cashbook/accounts/${bank}/book.xlsx`, `/api/cashbook/accounts/${bank}/days`, `/api/cashbook/accounts/${bank}/days/${d(10)}`, `/api/cashbook/accounts/${bank}/statements`,
+    `/api/cashbook/accounts/${mobile}/book`, `/api/cashbook/accounts/${mobile}/book.xlsx`, `/api/cashbook/accounts/${mobile}/days`, `/api/cashbook/accounts/${mobile}/statements`]) {
+    assert.equal((await as('cashier', 'GET', path)).status, 403, path);
+  }
+  assert.equal((await as('cashier', 'GET', `/api/cashbook/accounts/${cash}/book`)).status, 200);
+  assert.equal((await as('cashier', 'GET', `/api/cashbook/accounts/${cash}/book.xlsx`)).status, 200);
+  assert.equal((await as('cashier', 'GET', `/api/cashbook/accounts/${cash}/days`)).status, 200);
+  for (const who of ['acc', 'aacc', 'fm', 'director']) {
+    const all = await as(who, 'GET', '/api/cashbook/accounts');
+    assert.equal(all.json.cashOnly, false, who);
+    assert.ok(all.json.accounts.some((a) => a.id === bank && a.accountNo), who);
+    assert.ok(all.json.accounts.some((a) => a.id === mobile), who);
+    assert.equal((await as(who, 'GET', `/api/cashbook/accounts/${bank}/book`)).status, 200, who);
+    assert.equal((await as(who, 'GET', `/api/cashbook/accounts/${mobile}/book.xlsx`)).status, 200, who);
+  }
 
   const fee = (n, amount, method, day) => ({ school_id: sch.id, seq: n, number: `FP${tag}${n}`.slice(0, 30), student_id: st.id, student_name: st.full_name, year, amount, method, paid_on: day, received_by: P.bursar.id, reference: method === 'bank' ? 'SLIP9' : null });
   await db('fee_payments').insert([fee(1, 50000, 'cash', d(10)), fee(2, 70000, 'bank', d(10))]);
@@ -81,6 +106,10 @@ test('cash book, day book and bank reconciliation', { skip }, async () => {
   // Bank statement from Excel: two credits that are in the book, bank charges that are not.
   r = await as('aacc', 'POST', `/api/cashbook/accounts/${bank}/statements`, { year, month, openingBalance: 0, closingBalance: '165,000' });
   assert.equal(r.status, 201, JSON.stringify(r.json)); const sid = r.json.id;
+  assert.equal((await as('cashier', 'GET', `/api/cashbook/statements/${sid}`)).status, 403);
+  assert.equal((await as('acc', 'GET', `/api/cashbook/statements/${sid}`)).status, 200);
+  assert.equal((await as('director', 'GET', `/api/cashbook/statements/${sid}`)).status, 200);
+  assert.equal((await as('fm', 'GET', `/api/cashbook/statements/${sid}`)).status, 200);
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Statement');
   ws.addRow(['CRDB BANK STATEMENT']); ws.addRow(['Posting Date', 'Details', 'Reference', 'Debit', 'Credit', 'Balance']);
   ws.addRow([`11/${mm}/${year}`, 'Cash deposit', 'SLIP9', '', '70,000', '70000']);

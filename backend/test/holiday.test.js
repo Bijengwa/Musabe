@@ -10,6 +10,7 @@ if (URL) process.env.DATABASE_URL = URL;
 const app = URL ? require('../src/server') : null;
 const db = URL ? require('../src/db') : null;
 const { listen, request } = require('./helpers');
+const { pageAccess } = require('../src/auth/roles');
 
 const tag = `h${Date.now().toString(36)}`; const password = `Test-${tag}-9x`; const P = {}; let server; let port; let school; let cls; let sci; let eng; let kids;
 const as = (who, method, path, body) => request({ port, method, path, body, cookie: P[who].cookie });
@@ -19,9 +20,10 @@ test.before(async () => {
   if (!URL) return;
   ({ server, port } = await listen(app));
   [school] = await db('schools').insert({ code: `hs${tag}`.slice(0, 20), name: `Holiday School ${tag}`, short_name: `HS ${tag}`.slice(0, 60), receipt_prefix: `H${tag.slice(-3)}`.toUpperCase().slice(0, 4), active: true }).returning('*');
-  for (const [key, role] of [['acad', 'acad'], ['head', 'head'], ['teacher', 'teacher'], ['teacher2', 'teacher'], ['bursar', 'bursar']]) {
+  for (const [key, role, sid] of [['acad', 'acad', school.id], ['head', 'head', school.id], ['teacher', 'teacher', school.id], ['teacher2', 'teacher', school.id], ['bursar', 'bursar', school.id],
+    ['patron', 'patron', school.id], ['librarian', 'librarian', school.id], ['sstore', 'sstore', school.id], ['director', 'director', null]]) {
     const username = `hs_${key}_${tag}`.toLowerCase();
-    const [u] = await db('users').insert({ full_name: `Test ${key} ${tag}`, username, role, school_id: school.id, password_hash: await bcrypt.hash(password, 4), must_change_password: false }).returning('id');
+    const [u] = await db('users').insert({ full_name: `Test ${key} ${tag}`, username, role, school_id: sid, password_hash: await bcrypt.hash(password, 4), must_change_password: false }).returning('id');
     const r = await request({ port, method: 'POST', path: '/api/auth/login', body: { username, password } });
     P[key] = { id: u.id, cookie: (r.headers['set-cookie'] || [])[0]?.split(';')[0] };
   }
@@ -116,4 +118,140 @@ test('holiday packages: teachers write, the Academic Master approves and gives o
   await assert.rejects(db('holiday_packages').where({ id }).del(), /never deleted|permission denied/);
   await assert.rejects(db('holiday_works').where({ id: w1 }).del(), /never deleted|permission denied/);
   await assert.rejects(db('holiday_marks').where({ work_id: w1 }).del());
+});
+
+test('holiday page stays with people who teach; leaders only look', () => {
+  for (const r of ['teacher', 'acad', 'disc', 'second', 'librarian', 'sstore', 'patron']) assert.equal(pageAccess(r, 'holiday'), 'f', r);
+  for (const r of ['head', 'super', 'director', 'adirector', 'manager']) assert.equal(pageAccess(r, 'holiday'), 'v', r);
+  assert.equal(pageAccess('bursar', 'holiday'), null);
+  assert.equal(pageAccess('sadmin', 'holiday'), null);
+});
+
+test('holiday reads: unpublished work and marks stay with the owner, the Academic Master and the leaders', { skip }, async () => {
+  const secret = `SCIUNPUB${tag}`;
+  const other = `ENGDRAFT${tag}`;
+  const pk = { title: `June holiday ${tag}`, year: 2031, term: 1, givenOn: '2031-06-08', dueOn: '2031-07-12' };
+  let r = await as('acad', 'POST', '/api/holiday', pk);
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  const id = r.json.id;
+  const ownPdf = Buffer.from(`%PDF-1.4\n1 0 obj << /Type /Catalog /Piece (${tag}) >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n`, 'latin1');
+  r = await request({ port, method: 'POST', path: '/api/holiday/files', rawBody: ownPdf, cookie: P.teacher.cookie, headers: { 'X-File-Name': 'science-secret.pdf' } });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  const fileId = r.json.id;
+  r = await as('teacher', 'POST', `/api/holiday/${id}/works`, { classId: cls.id, subjectId: sci.id, instructions: `Answer every question in the file. ${secret}`, fileId, outOf: 20, send: true });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  const w1 = r.json.id;
+  r = await as('teacher2', 'POST', `/api/holiday/${id}/works`, { classId: cls.id, subjectId: eng.id, instructions: `Write two pages. ${other}`, outOf: 10 });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  const w2 = r.json.id;
+
+  const bodyOf = async (who, wid) => (await as(who, 'GET', `/api/holiday/${id}`)).json.works.find((w) => w.id === wid);
+  const mine = await bodyOf('teacher', w1);
+  const hidden = await bodyOf('teacher', w2);
+  assert.match(mine.instructions, new RegExp(secret));
+  assert.equal(mine.fileId, fileId);
+  assert.equal(mine.canSeeMarks, true);
+  assert.equal(hidden.instructions, null, 'another teacher\'s draft instructions stay hidden');
+  assert.equal(hidden.fileId, null);
+  assert.equal(hidden.canSeeMarks, false);
+  const engForOwner = await bodyOf('teacher2', w2);
+  const sciForOther = await bodyOf('teacher2', w1);
+  assert.match(engForOwner.instructions, new RegExp(other));
+  assert.equal(sciForOther.instructions, null);
+  assert.equal(sciForOther.fileId, null);
+
+  const file = (who) => request({ port, path: `/api/holiday/files/${fileId}`, cookie: P[who].cookie });
+  assert.equal((await file('teacher')).status, 200);
+  for (const who of ['teacher2', 'patron', 'librarian', 'sstore']) assert.equal((await file(who)).status, 403, `${who} cannot download unpublished work`);
+  for (const who of ['acad', 'head', 'director']) assert.equal((await file(who)).status, 200, who);
+  assert.equal((await file('bursar')).status, 403);
+
+  const marks = (who, wid = w1) => as(who, 'GET', `/api/holiday/works/${wid}/marks`);
+  r = await marks('teacher');
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.ok(r.json.pupils.some((p) => p.name && p.admissionNo));
+  for (const who of ['teacher2', 'patron', 'librarian', 'sstore']) assert.equal((await marks(who)).status, 403, `${who} cannot read another class's marks`);
+  for (const who of ['acad', 'head', 'director']) {
+    r = await marks(who);
+    assert.equal(r.status, 200, who);
+    assert.ok(r.json.pupils.some((p) => p.admissionNo));
+  }
+
+  for (const who of ['patron', 'librarian', 'sstore']) {
+    const row = await bodyOf(who, w1);
+    const row2 = await bodyOf(who, w2);
+    assert.equal(row.instructions, null, who);
+    assert.equal(row.fileId, null, who);
+    assert.equal(row2.instructions, null, who);
+    assert.equal((await as(who, 'GET', '/api/holiday/meta')).status, 200, `${who} still opens the page to write work they teach`);
+  }
+  for (const who of ['acad', 'head', 'director']) {
+    assert.match((await bodyOf(who, w1)).instructions, new RegExp(secret), who);
+    assert.match((await bodyOf(who, w2)).instructions, new RegExp(other), who);
+  }
+
+  const booklet = (who) => request({ port, path: `/api/holiday/${id}/print.html?class=${cls.id}`, cookie: P[who].cookie });
+  let page = await booklet('teacher');
+  assert.equal(page.status, 200);
+  assert.match(page.body, new RegExp(secret));
+  assert.doesNotMatch(page.body, new RegExp(other));
+  page = await booklet('teacher2');
+  assert.match(page.body, new RegExp(other));
+  assert.doesNotMatch(page.body, new RegExp(secret));
+  assert.equal((await booklet('patron')).status, 404, 'no work this patron may print');
+  page = await booklet('acad');
+  assert.match(page.body, new RegExp(secret));
+  assert.match(page.body, new RegExp(other));
+  page = await booklet('head');
+  assert.match(page.body, new RegExp(secret));
+
+  assert.equal((await as('acad', 'POST', `/api/holiday/works/${w1}/review`, { approve: true })).status, 200);
+  assert.match((await bodyOf('teacher2', w1)).instructions, new RegExp(secret), 'approved work may be read');
+  assert.match((await bodyOf('teacher2', w2)).instructions, new RegExp(other), 'the owner still sees their own draft');
+  assert.match((await bodyOf('patron', w1)).instructions, new RegExp(secret));
+  assert.equal((await bodyOf('patron', w2)).instructions, null, 'the other draft is still unpublished');
+  assert.equal((await file('patron')).status, 200, 'the approved file may be downloaded');
+  assert.equal((await file('librarian')).status, 200);
+  assert.equal((await marks('patron')).status, 403, 'approved work still hides another teacher\'s marks');
+  assert.equal((await marks('librarian')).status, 403);
+  assert.equal((await marks('sstore')).status, 403);
+  assert.equal((await marks('teacher2')).status, 403);
+
+  const ExcelJS = require('exceljs');
+  const sheetText = async (who) => {
+    const x = await request({ port, path: `/api/holiday/${id}/export.xlsx`, cookie: P[who].cookie, binary: true });
+    if (x.status !== 200) return { status: x.status, text: '' };
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(x.body);
+    let text = '';
+    wb.eachSheet((ws) => ws.eachRow((row) => { text += `${row.values.filter((v) => v != null && v !== '').join(' ')}\n`; }));
+    return { status: 200, text };
+  };
+  const ownerX = await sheetText('teacher');
+  assert.equal(ownerX.status, 200);
+  assert.match(ownerX.text, new RegExp(sci.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.doesNotMatch(ownerX.text, new RegExp(eng.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.match(ownerX.text, new RegExp(kids[0].admission_no));
+  for (const who of ['teacher2', 'patron', 'librarian', 'sstore']) assert.equal((await sheetText(who)).status, 404, `${who} has no approved work of their own`);
+  for (const who of ['acad', 'head', 'director']) {
+    const x = await sheetText(who);
+    assert.equal(x.status, 200, who);
+    assert.match(x.text, new RegExp(kids[0].admission_no));
+    assert.match(x.text, new RegExp(sci.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+
+  const [ownClass] = await db('classes').insert({ school_id: school.id, level: 'P4', name: 'PRIMARY FOUR', short_name: 'P 4', stream: `P${tag}`.slice(0, 20), curriculum: 'new', created_by: P.head.id }).returning('*');
+  const [ownSubject] = await db('academic_subjects').insert({ school_id: school.id, name: `Boarding ${tag}`, stage: 'primary', created_by: P.acad.id }).returning('*');
+  await db('class_subjects').insert({ class_id: ownClass.id, subject_id: ownSubject.id, teacher_id: P.patron.id, created_by: P.acad.id });
+  const patronPdf = Buffer.from(`%PDF-1.4\n1 0 obj << /Type /Catalog /Patron (${tag}) >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n`, 'latin1');
+  r = await request({ port, method: 'POST', path: '/api/holiday/files', rawBody: patronPdf, cookie: P.patron.cookie, headers: { 'X-File-Name': 'boarding.pdf' } });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  const patronFile = r.json.id;
+  r = await as('patron', 'POST', `/api/holiday/${id}/works`, { classId: ownClass.id, subjectId: ownSubject.id, instructions: `Boarding duties for the holiday ${tag}.`, fileId: patronFile, send: true });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  assert.equal((await request({ port, path: `/api/holiday/files/${patronFile}`, cookie: P.patron.cookie })).status, 200);
+  assert.equal((await as('patron', 'GET', `/api/holiday/works/${r.json.id}/marks`)).status, 200);
+  assert.equal((await request({ port, path: `/api/holiday/files/${patronFile}`, cookie: P.teacher.cookie })).status, 403);
+  assert.equal((await as('librarian', 'GET', `/api/holiday/works/${r.json.id}/marks`)).status, 403);
+  assert.match((await bodyOf('acad', r.json.id)).instructions, /Boarding duties/);
 });

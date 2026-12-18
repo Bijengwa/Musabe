@@ -3,6 +3,8 @@
 // - Accounts (cash boxes, bank accounts, mobile-money numbers), hand entries in any account, transfers and the bank
 //   reconciliation: the Accountant and the Assistant Accountant.
 // - The Cashier: hand entries in cash accounts and closing the day (counting the cash against the book).
+//   Reads follow the same rule: a Cashier sees only cash accounts. Bank and mobile-money books stay with the
+//   Accountant office and the leaders who look (Finance Manager, Assistant Finance Manager, Director, Manager, Super Admin).
 // - The Accountant confirms each closed day (never one he closed himself).
 // - The Finance Manager, Assistant Finance Manager, Director, Manager and Super Admin look.
 // Nothing is changed or deleted: a wrong entry is reversed by a new one; a closed day and a locked month accept no new hand entries.
@@ -50,14 +52,18 @@ const accOut = (a, balance) => ({ id: a.id, name: a.name, kind: a.kind, kindLabe
   openingOn: a.opening_on_t, openingBalance: Number(a.opening_balance), sources: a.sources, active: a.active, balance });
 // May this person type in this account?
 const mayWrite = (user, a) => KEEPERS.includes(user.role) || (CASHIERS.includes(user.role) && a.kind === 'cash');
+// May this person read this account? Anyone who passed requirePage('cashbook') may, except a Cashier, who reads cash only.
+const mayRead = (user, a) => !CASHIERS.includes(user.role) || a.kind === 'cash';
+const mustRead = (user, a) => { if (!mayRead(user, a)) throw new HttpError(403, 'The Cashier reads only cash accounts. Bank and mobile-money books are for the Accountant office.'); };
 
 // ---------- Accounts ----------
 router.get('/accounts', requirePage('cashbook'), async (req, res) => {
-  const rows = await db('money_accounts as a').leftJoin('schools as s', 's.id', 'a.school_id').select('a.*', 's.short_name as school', db.raw('a.opening_on::text as opening_on_t')).orderBy('a.active', 'desc').orderBy('a.kind').orderBy('a.name');
+  const rows = (await db('money_accounts as a').leftJoin('schools as s', 's.id', 'a.school_id').select('a.*', 's.short_name as school', db.raw('a.opening_on::text as opening_on_t')).orderBy('a.active', 'desc').orderBy('a.kind').orderBy('a.name'))
+    .filter((a) => mayRead(req.user, a));
   const t = today(); const tomorrow = new Date(Date.parse(t) + 86400000).toISOString().slice(0, 10);
   const out = [];
   for (const a of rows) out.push({ ...accOut(a, await book.balanceBefore(a, tomorrow)), canWrite: mayWrite(req.user, a) });
-  res.json({ accounts: out, sources: book.SOURCES, kinds: KINDS, categories: CATEGORIES, canManage: KEEPERS.includes(req.user.role), canClose: [...KEEPERS, ...CASHIERS].includes(req.user.role), today: t });
+  res.json({ accounts: out, sources: book.SOURCES, kinds: KINDS, categories: CATEGORIES, canManage: KEEPERS.includes(req.user.role), canClose: [...KEEPERS, ...CASHIERS].includes(req.user.role), cashOnly: CASHIERS.includes(req.user.role), today: t });
 });
 
 function readAccount(b) {
@@ -111,12 +117,12 @@ async function bookOf(a, from, to) {
   return { from: start, to, opening, closing: bal, moneyIn: lines.filter((l) => l.direction === 'in').reduce((s, l) => s + l.amount, 0), moneyOut: lines.filter((l) => l.direction === 'out').reduce((s, l) => s + l.amount, 0), lines };
 }
 router.get('/accounts/:id/book', requirePage('cashbook'), async (req, res) => {
-  const a = await account(req.params.id);
+  const a = await account(req.params.id); mustRead(req.user, a);
   const to = isDay(req.query.to) ? req.query.to : today(); const from = isDay(req.query.from) ? req.query.from : `${to.slice(0, 8)}01`;
   res.json({ account: { ...accOut(a), canWrite: mayWrite(req.user, a) }, ...(await bookOf(a, from, to)) });
 });
 router.get('/accounts/:id/book.xlsx', requirePage('cashbook'), async (req, res) => {
-  const a = await account(req.params.id);
+  const a = await account(req.params.id); mustRead(req.user, a);
   const to = isDay(req.query.to) ? req.query.to : today(); const from = isDay(req.query.from) ? req.query.from : `${to.slice(0, 8)}01`;
   const b = await bookOf(a, from, to);
   await sendExcel(res, `cash-book-${a.name.replace(/[^\w]+/g, '-').toLowerCase()}-${b.from}-to-${b.to}`, [{ name: 'Cash book', title: `${a.name}: cash book ${b.from} to ${b.to}`, columns: [
@@ -207,12 +213,12 @@ const daysQuery = () => db('cash_days as d').join('users as c', 'c.id', 'd.close
   .select('d.*', db.raw('d.day::text as day_t'), 'c.full_name as closed_name', 'k.full_name as confirmed_name');
 
 router.get('/accounts/:id/days', requirePage('cashbook'), async (req, res) => {
-  const a = await account(req.params.id);
+  const a = await account(req.params.id); mustRead(req.user, a);
   const rows = await daysQuery().where('d.account_id', a.id).orderBy('d.day', 'desc').limit(62);
   res.json({ days: rows.map(dayOut), waiting: rows.filter((d) => !d.confirmed_at).length });
 });
 router.get('/accounts/:id/days/:day', requirePage('cashbook'), async (req, res) => {
-  const a = await account(req.params.id);
+  const a = await account(req.params.id); mustRead(req.user, a);
   if (a.kind !== 'cash') throw new HttpError(400, 'The day book is for cash accounts.');
   if (!isDay(req.params.day)) throw new HttpError(400, 'Choose the day.');
   const saved = await daysQuery().where({ 'd.account_id': a.id, 'd.day': req.params.day }).first();
@@ -297,7 +303,7 @@ async function reconciliation(s) {
 }
 
 router.get('/accounts/:id/statements', requirePage('cashbook'), async (req, res) => {
-  const a = await account(req.params.id);
+  const a = await account(req.params.id); mustRead(req.user, a);
   const rows = await db('bank_statements as s').leftJoin('users as u', 'u.id', 's.locked_by').where('s.account_id', a.id).orderBy('s.year', 'desc').orderBy('s.month', 'desc').select('s.*', 'u.full_name as locked_name');
   res.json({ statements: rows.map(stmtOut), canWork: KEEPERS.includes(req.user.role) });
 });
@@ -314,7 +320,11 @@ router.post('/accounts/:id/statements', requirePage('cashbook', 'f'), async (req
     res.status(201).json({ id: s.id });
   } catch (x) { if (x.code === '23505') throw new HttpError(409, 'This month already has a statement. Open it.'); throw x; }
 });
-router.get('/statements/:id', requirePage('cashbook'), async (req, res) => res.json({ ...(await reconciliation(await statement(req.params.id))), canWork: KEEPERS.includes(req.user.role) }));
+router.get('/statements/:id', requirePage('cashbook'), async (req, res) => {
+  const s = await statement(req.params.id);
+  mustRead(req.user, await account(s.account_id));
+  res.json({ ...(await reconciliation(s)), canWork: KEEPERS.includes(req.user.role) });
+});
 
 const openStatement = async (req) => { can(KEEPERS, req); const s = await statement(req.params.id); if (s.status === 'locked') throw new HttpError(409, 'This month is locked.'); return s; };
 function readLine(x, i) {
