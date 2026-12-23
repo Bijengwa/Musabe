@@ -79,7 +79,7 @@ router.get('/watch', requirePage('watch'), async (req, res) => {
     .select('s.id', 's.full_name', 's.admission_no', 'c.short_name', 'c.stream', db.raw('round(avg(m.percent))::int as average'));
   const absent = await db('roll_call_marks as m').join('roll_calls as r', 'r.id', 'm.roll_call_id').join('students as s', 's.id', 'm.student_id')
     .leftJoin('classes as c', 'c.id', 's.class_id')
-    .where('s.school_id', school).where('s.status', 'active').where('m.mark', 'A')
+    .where('s.school_id', school).where('s.status', 'active').where('m.status', 'A')
     .whereRaw("r.day > current_date - interval '21 days'")
     .groupBy('s.id', 's.full_name', 's.admission_no', 'c.short_name', 'c.stream')
     .havingRaw('count(*) >= 3')

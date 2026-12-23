@@ -51,3 +51,18 @@ test('The Head Master closes the year: pupils move up or repeat, and the planned
   const years = await db('academic_years').where({ school_id: school.id }).whereIn('year', [2090, 2091]).orderBy('year').pluck('status');
   assert.deepEqual(years, ['closed', 'current']);
 });
+
+// A pupil marked "promote" in the last class the school runs graduates, and is counted once (2026-12-16).
+test('Form Four marked promote in a school with no Form Five is counted as graduated, not also as promoted', { skip }, async () => {
+  const [f4] = await db('classes').insert({ school_id: school.id, level: 'F4', name: 'F4', short_name: 'F4', created_by: P.acad.id }).returning('*');
+  const [c] = await db('students').insert({ school_id: school.id, class_id: f4.id, admission_no: `${tag}-9`, first_name: 'PUPIL', last_name: `${tag}9`, full_name: `PUPIL 9 ${tag}`, sex: 'M', status: 'active', created_by: P.acad.id }).returning('*');
+  await db('academic_years').insert({ school_id: school.id, year: 2092, status: 'planned', opened_by: P.head.id });
+  const ids = await db('students').where({ school_id: school.id, status: 'active' }).pluck('id');
+  let r = await as('acad', 'PUT', '/api/years/2091/decisions', { decisions: ids.map((id) => ({ studentId: id, decision: id === c.id ? 'promote' : 'repeat' })) });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  r = await as('head', 'POST', '/api/years/2091/close', {});
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.graduate, 1);
+  assert.equal(r.json.promote, 0);
+  assert.equal(r.json.promote + r.json.repeat + r.json.graduate, ids.length);
+});
