@@ -63,7 +63,7 @@ router.get('/', requirePage('staff'), async (req, res) => {
   if (q) query = query.where((w) => w.whereILike('u.full_name', `%${q}%`).orWhereILike('u.username', `%${q}%`));
   const rows = await query.orderByRaw('u.school_id NULLS FIRST').orderBy('u.role').orderBy('u.full_name');
   const extra = await extraRoles(rows.map((r) => r.id));
-  res.json({ users: rows.map((r) => shape({ ...r, extra_roles: extra[r.id] }, req.user)) });
+  res.json({ users: rows.map((r) => shape({ ...r, extra_roles: extra[r.id] || [] }, req.user)) });
 });
 
 router.get('/export.xlsx', requirePage('staff'), async (req, res) => {
@@ -126,7 +126,7 @@ router.post('/', requirePage('staff', 'f'), async (req, res) => {
     await audit(req, 'user.create', `Created account for ${fullName} (${ROLES[role].label})`, { schoolId, detail: { userId: row.id, role, username } }, trx);
     return row.id;
   });
-  const row = await baseQuery().select(COLS).where('u.id', created).first();
+  const row = await withExtra(await baseQuery().select(COLS).where('u.id', created).first());
   res.status(201).json({ user: shape(row, actor), tempPassword: temp });
 });
 
@@ -227,7 +227,7 @@ router.post('/edit-many', requirePage('staff', 'f'), uploadLimit, express.raw({ 
     const fullName = plainName(r.cells[col.name]);
     if (!username && !fullName) continue;
     let problem = '';
-    const target = username ? await baseQuery().select(COLS).whereRaw('lower(u.username) = ?', [username]).first() : null;
+    const target = username ? await withExtra(await baseQuery().select(COLS).whereRaw('lower(u.username) = ?', [username]).first()) : null;
     if (!username) problem = 'Username is required to identify this person.';
     else if (!target) problem = `No account has the username "${username}".`;
     else if (!canManage(req.user, target) || target.id === req.user.id) problem = 'You cannot change this account.';
@@ -240,8 +240,14 @@ router.post('/edit-many', requirePage('staff', 'f'), uploadLimit, express.raw({ 
   res.json({ checked: true, people, errors });
 });
 
+// The account with its active extra roles, which canManage needs (it says no without them).
+async function withExtra(row) {
+  if (!row) return row;
+  return { ...row, extra_roles: (await extraRoles([row.id]))[row.id] || [] };
+}
+
 async function loadTarget(req) {
-  const t = await baseQuery().select(COLS).where('u.id', Number(req.params.id)).first();
+  const t = await withExtra(await baseQuery().select(COLS).where('u.id', Number(req.params.id)).first());
   if (!t) throw new HttpError(404, 'Account not found.');
   if (!canManage(req.user, t)) throw new HttpError(403, 'You cannot change this account.');
   return t;
@@ -291,7 +297,7 @@ router.patch('/:id', requirePage('staff', 'f'), async (req, res) => {
   });
   // The person whose name or username changed sees it at once on their own screens.
   if (changes.length) publish({ topics: ['me'], userIds: [t.id], onlyUsers: true });
-  const row = await baseQuery().select(COLS).where('u.id', t.id).first();
+  const row = await withExtra(await baseQuery().select(COLS).where('u.id', t.id).first());
   res.json({ user: shape(row, req.user) });
 });
 
