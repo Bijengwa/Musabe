@@ -107,6 +107,15 @@ function detectKind(buf) {
  * every part is really inflated with a cap, before any other code reads it.
  */
 function readZip(buf, maxUnpacked, maxEntries = 5000) {
+    try {
+        return readZipParts(buf, maxUnpacked, maxEntries);
+    }
+    catch (e) {
+        if (e instanceof RangeError) throw new UploadRejected("This file is damaged. Open it and save it again.");
+        throw e;
+    }
+}
+function readZipParts(buf, maxUnpacked, maxEntries) {
     const damaged = () => new UploadRejected("This file is damaged. Open it and save it again.");
     const tooBig = () => new UploadRejected("This file is too big when unpacked.");
     let eocd = -1;
@@ -224,6 +233,8 @@ const PDF_DANGER = [
     "/ImportData",
     "/GoToE",
     "/GoToR",
+    "/FileAttachment",
+    "/EF",
 ];
 /** PDF names can be written with #xx escapes (/J#61vaScript); undo that before matching. */
 const unescapeNames = (s) => s.replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
@@ -237,38 +248,178 @@ function pdfDanger(text) {
     }
     return null;
 }
+/** Filters that only hold picture data; their streams are never read as PDF objects. */
+const PDF_IMAGE_FILTERS = new Set(["/DCTDecode", "/DCT", "/JPXDecode", "/CCITTFaxDecode", "/CCF", "/JBIG2Decode"]);
+function pdfFilters(dict) {
+    const m = /\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict);
+    return m ? (m[1].match(/\/[A-Za-z0-9]+/g) ?? []) : [];
+}
+function asciiHexDecode(data) {
+    let hex = data.toString("latin1").replace(/\s+/g, "");
+    const gt = hex.indexOf(">");
+    if (gt >= 0) hex = hex.slice(0, gt);
+    if (!/^[0-9A-Fa-f]*$/.test(hex)) throw new Error("bad hex");
+    return Buffer.from(hex.length % 2 ? `${hex}0` : hex, "hex");
+}
+function ascii85Decode(data) {
+    let text = data.toString("latin1").replace(/\s+/g, "");
+    if (text.startsWith("<~")) text = text.slice(2);
+    const tilde = text.indexOf("~>");
+    if (tilde >= 0) text = text.slice(0, tilde);
+    const out = [];
+    let group = [];
+    for (const ch of text) {
+        if (ch === "z" && group.length === 0) {
+            out.push(0, 0, 0, 0);
+            continue;
+        }
+        const c = ch.charCodeAt(0) - 33;
+        if (c < 0 || c > 84) throw new Error("bad ascii85");
+        group.push(c);
+        if (group.length === 5) {
+            let n = 0;
+            for (const d of group) n = n * 85 + d;
+            out.push((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+            group = [];
+        }
+    }
+    if (group.length === 1) throw new Error("bad ascii85");
+    if (group.length > 1) {
+        const keep = group.length - 1;
+        while (group.length < 5) group.push(84);
+        let n = 0;
+        for (const d of group) n = n * 85 + d;
+        out.push(...[(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].slice(0, keep));
+    }
+    return Buffer.from(out);
+}
+/** Undoes the PNG row filters a /DecodeParms /Predictor 10-15 adds after Flate. */
+function undoPngPredictor(data, dict) {
+    const num = (key, d) => {
+        const m = new RegExp(`\\/${key}\\s+(\\d+)`).exec(dict);
+        return m ? Number(m[1]) : d;
+    };
+    const predictor = num("Predictor", 1);
+    if (predictor < 10) return data;
+    const rowBytes = Math.ceil((num("Columns", 1) * num("Colors", 1) * num("BitsPerComponent", 8)) / 8);
+    const bpp = Math.max(1, Math.ceil((num("Colors", 1) * num("BitsPerComponent", 8)) / 8));
+    const out = Buffer.alloc(Math.floor(data.length / (rowBytes + 1)) * rowBytes);
+    let prev = Buffer.alloc(rowBytes);
+    for (let r = 0, i = 0; i + rowBytes < data.length + 0 && r * rowBytes < out.length; r++, i += rowBytes + 1) {
+        const type = data[i] ?? 0;
+        const row = Buffer.from(data.subarray(i + 1, i + 1 + rowBytes));
+        for (let x = 0; x < rowBytes; x++) {
+            const left = x >= bpp ? (row[x - bpp] ?? 0) : 0;
+            const up = prev[x] ?? 0;
+            const upLeft = x >= bpp ? (prev[x - bpp] ?? 0) : 0;
+            let add = 0;
+            if (type === 1) add = left;
+            else if (type === 2) add = up;
+            else if (type === 3) add = (left + up) >> 1;
+            else if (type === 4) {
+                const pa = Math.abs(up - upLeft);
+                const pb = Math.abs(left - upLeft);
+                const pc = Math.abs(left + up - 2 * upLeft);
+                add = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+            }
+            row[x] = ((row[x] ?? 0) + add) & 255;
+        }
+        row.copy(out, r * rowBytes);
+        prev = row;
+    }
+    return out;
+}
 /**
- * Refuses PDFs that can run code or carry hidden files. Compressed streams
- * (where object streams hide dictionaries) are inflated with a cap and checked too.
+ * Unpacks one stream through its whole filter chain. Returns null when a filter
+ * is one we cannot undo. Throws UploadRejected when the stream is broken or too big.
+ */
+function decodePdfStream(data, dict, state) {
+    let out = data;
+    const filters = pdfFilters(dict);
+    for (const [i, f] of filters.entries()) {
+        if (f === "/FlateDecode" || f === "/Fl") {
+            try {
+                out = zlib.inflateSync(out, { maxOutputLength: state.budget + 1 });
+            }
+            catch (e) {
+                if (e.code === "ERR_BUFFER_TOO_LARGE") throw new UploadRejected("This PDF is too big when unpacked.");
+                try {
+                    // Many PDF makers leave the last bytes of a stream unfinished; readers accept that.
+                    out = zlib.inflateSync(out, { maxOutputLength: state.budget + 1, finishFlush: zlib.constants.Z_SYNC_FLUSH });
+                }
+                catch {
+                    throw new UploadRejected("This PDF is damaged. Open it and save it again.");
+                }
+            }
+            if (out.length > state.budget) throw new UploadRejected("This PDF is too big when unpacked.");
+            if (i === filters.length - 1) out = undoPngPredictor(out, dict);
+        }
+        else if (f === "/ASCIIHexDecode" || f === "/AHx" || f === "/ASCII85Decode" || f === "/A85") {
+            try {
+                out = f === "/ASCIIHexDecode" || f === "/AHx" ? asciiHexDecode(out) : ascii85Decode(out);
+            }
+            catch {
+                throw new UploadRejected("This PDF is damaged. Open it and save it again.");
+            }
+        }
+        else
+            return null;
+    }
+    state.budget -= out.length;
+    return out;
+}
+/**
+ * Refuses PDFs that can run code or carry hidden files.
+ *
+ * The danger names are dictionary keys, so they are looked for in the PDF text
+ * outside stream data, and inside object streams (/ObjStm), where newer PDFs
+ * pack their dictionaries. Each object stream is unpacked through its whole
+ * filter chain; one that cannot be unpacked is refused, never skipped. Picture
+ * and font data is never matched, so a "/JS" inside a photo is not a false alarm.
  */
 function checkPdf(buf, maxInflated = 100 * 1024 * 1024) {
     const raw = buf.toString("latin1");
     if (/\/Encrypt(?![A-Za-z0-9])/.test(unescapeNames(raw))) {
         throw new UploadRejected("Password-locked PDFs are not accepted. Remove the password and upload again.");
     }
-    let found = pdfDanger(raw);
-    let budget = maxInflated;
-    const streamRe = /stream\r?\n/g;
-    while (!found) {
-        const m = streamRe.exec(raw);
-        if (!m)
-            break;
+    const state = { budget: maxInflated };
+    const outside = [];
+    const packed = [];
+    // "stream" as a keyword: not the end of "endstream", followed by an end of line.
+    const streamRe = /(?<![A-Za-z])stream(\r\n|\n|\r)/g;
+    let pos = 0;
+    for (let m = streamRe.exec(raw); m; m = streamRe.exec(raw)) {
         const start = m.index + m[0].length;
-        const end = raw.indexOf("endstream", start);
-        if (end < 0)
-            break;
-        const head = raw.slice(Math.max(0, m.index - 400), m.index);
-        if (/\/FlateDecode/.test(head) && budget > 0) {
-            try {
-                const out = zlib.inflateSync(buf.subarray(start, end), { maxOutputLength: budget });
-                budget -= out.length;
-                found = pdfDanger(out.toString("latin1"));
-            }
-            catch {
-                // A stream we cannot inflate is left to the virus scanner; most are images.
-            }
+        const before = raw.slice(pos, m.index);
+        let objAt = -1;
+        for (const o of before.matchAll(/\bobj\b/g)) objAt = o.index;
+        const dict = unescapeNames(objAt >= 0 ? before.slice(objAt) : before);
+        // The stream ends at its /Length when that is a plain number that lands on
+        // "endstream"; otherwise at the next "endstream".
+        let end = -1;
+        const len = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict);
+        if (len) {
+            const n = start + Number(len[1]);
+            if (n <= raw.length && /^\s*endstream/.test(raw.slice(n, n + 32))) end = n;
         }
-        streamRe.lastIndex = end;
+        if (end < 0) end = raw.indexOf("endstream", start);
+        if (end < 0) end = raw.length;
+        outside.push(raw.slice(pos, start));
+        if (/\/Type\s*\/ObjStm(?![A-Za-z0-9])/.test(dict)) packed.push({ data: buf.subarray(start, end), dict });
+        pos = end;
+        streamRe.lastIndex = Math.min(raw.length, end + "endstream".length);
+    }
+    outside.push(raw.slice(pos));
+    let found = pdfDanger(outside.join("\n"));
+    for (const s of packed) {
+        if (found) break;
+        const filters = pdfFilters(s.dict);
+        if (filters.some((f) => PDF_IMAGE_FILTERS.has(f))) throw new UploadRejected("This PDF is damaged. Open it and save it again.");
+        const out = decodePdfStream(s.data, s.dict, state);
+        if (!out) {
+            throw new UploadRejected("This PDF is packed in an old way that cannot be checked. Print it to a new PDF and upload that.");
+        }
+        found = pdfDanger(out.toString("latin1"));
     }
     if (found) {
         throw new UploadRejected("This PDF contains scripts, attachments or actions, so it is not accepted. Print it to a new PDF and upload that.");
@@ -299,7 +450,7 @@ async function loadSharp() {
  * EXIF/GPS, appended data and anything else hidden in the file are dropped.
  * PNG stays PNG (keeps transparency); everything else becomes JPEG.
  */
-async function reencodeImage(buf, kind, maxSide = 2048, maxPixels = 40_000_000) {
+async function reencodeImage(buf, kind, maxSide = 2048, maxPixels = 40_000_000, quality = 85) {
     const sharp = await loadSharp();
     try {
         const pipeline = sharp(buf, { limitInputPixels: maxPixels, failOn: "error", animated: false })
@@ -307,7 +458,7 @@ async function reencodeImage(buf, kind, maxSide = 2048, maxPixels = 40_000_000) 
             .resize(maxSide, maxSide, { fit: "inside", withoutEnlargement: true });
         if (kind === "png")
             return { kind: "png", data: await pipeline.png({ compressionLevel: 9 }).toBuffer() };
-        return { kind: "jpg", data: await pipeline.jpeg({ quality: 85, mozjpeg: true }).toBuffer() };
+        return { kind: "jpg", data: await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer() };
     }
     catch {
         throw new UploadRejected("This is not a real picture, or it is damaged.");
@@ -404,11 +555,18 @@ function allowedList(allow) {
  *
  * `claimedName` is only used to tell txt from csv (both are plain text).
  */
+/** 3000000 -> "3 MB", 10485760 -> "10 MB", 400000 -> "0.4 MB". */
+function sizeText(bytes) {
+    const mib = bytes / (1024 * 1024);
+    if (Number.isInteger(mib)) return `${mib} MB`;
+    const mb = bytes / 1_000_000;
+    return `${Number.isInteger(mb) ? mb : Number(mb.toFixed(1))} MB`;
+}
 async function checkUpload(buf, opts, claimedName = "") {
     if (!Buffer.isBuffer(buf) || buf.length === 0)
         throw new UploadRejected("No file was received.");
     if (buf.length > opts.maxBytes) {
-        throw new UploadRejected(`The file is too big. The limit is ${Math.floor(opts.maxBytes / (1024 * 1024)) || 1} MB.`, 413);
+        throw new UploadRejected(`The file is too big. The limit is ${sizeText(opts.maxBytes)}.`, 413);
     }
     const refuse = () => new UploadRejected(`This file type is not accepted here. Allowed: ${allowedList(opts.allow)}.`, 415);
     const detected = detectKind(buf);
@@ -442,7 +600,18 @@ async function checkUpload(buf, opts, claimedName = "") {
         checkPdf(buf);
     let data = buf;
     if (kind === "jpg" || kind === "png" || kind === "webp" || kind === "gif") {
-        const out = await reencodeImage(buf, kind, opts.maxImageSide, opts.maxImagePixels);
+        let out = await reencodeImage(buf, kind, opts.maxImageSide, opts.maxImagePixels);
+        // A cleaned picture can come out bigger than the upload. Make it smaller
+        // (a PNG becomes a JPEG) until it fits, so it never breaks the size limit.
+        for (let tries = 0; out.data.length > opts.maxBytes && tries < 5; tries++) {
+            const sharp = await loadSharp();
+            const meta = await sharp(out.data).metadata();
+            const side = Math.max(200, Math.floor(Math.max(meta.width ?? 0, meta.height ?? 0) * 0.8));
+            out = await reencodeImage(out.data, "jpg", side, opts.maxImagePixels, Math.max(60, 80 - tries * 5));
+        }
+        if (out.data.length > opts.maxBytes) {
+            throw new UploadRejected(`This picture is too big. The limit is ${sizeText(opts.maxBytes)}. Choose a smaller picture.`, 413);
+        }
         kind = out.kind;
         data = out.data;
     }
